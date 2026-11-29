@@ -54,7 +54,7 @@ export const PracticalGrade = {
         PracticalGrade.s = {
             courseId, targets, groupName, setId, mode: targets.length > 1 ? 'group' : 'one',
             total: secs, startedAt: 0, pausedLeft: secs, running: false, fired: false, warned: false, tick: null, wake: null,
-            assessments: [], criteria: PracticalGrade.loadCriteria(courseId), edit, prefill: {}
+            assessments: [], templates: [], criteria: PracticalGrade.loadCriteria(courseId), edit, prefill: {}
         };
         const s0 = PracticalGrade.s;
         if (edit) {   // reopening a saved grade: its criteria, points and scores come back
@@ -134,6 +134,7 @@ export const PracticalGrade = {
             </div>`
         });
         PracticalGrade.paintTemplates();
+        PracticalGrade.loadTemplates();
         PracticalGrade.paintCriteria();
         PracticalGrade.paintMode();
         PracticalGrade.paintClock();
@@ -207,33 +208,54 @@ export const PracticalGrade = {
     },
     reset: () => { const s = PracticalGrade.s; if (s) PracticalGrade.setSeconds(s.total); },
 
-    // ---- templates: named criteria sets, kept per class on this device
-    templates: (courseId) => { try { const v = JSON.parse(store.get(key(courseId, 'templates'))); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
+    // ---- templates: named criteria sets, saved on the server and shared by this lecturer's classes with the same course title
+    loadTemplates: async () => {
+        const s = PracticalGrade.s; if (!s) return;
+        try {
+            let r = await apiFetch(`/api/practical-templates?courseId=${encodeURIComponent(s.courseId)}`);
+            // Templates saved on this phone before sharing existed are moved to the server once.
+            let old = []; try { const v = JSON.parse(store.get(key(s.courseId, 'templates'))); if (Array.isArray(v)) old = v; } catch (e) { /* none */ }
+            for (const t of old.slice(0, 30)) {
+                if (!t || !t.name || !Array.isArray(t.criteria)) continue;
+                if ((r.templates || []).some(x => x.name.toLowerCase() === String(t.name).toLowerCase())) continue;
+                try { r = await apiFetch('/api/practical-template-save', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, name: t.name, criteria: t.criteria }) }); } catch (e) { break; }
+            }
+            if (old.length) store.set(key(s.courseId, 'templates'), '[]');
+            if (PracticalGrade.s !== s) return;
+            s.templates = r.templates || []; PracticalGrade.paintTemplates();
+        } catch (e) { /* offline: no templates, criteria can still be typed */ }
+    },
     paintTemplates: (pick = '') => {
         const s = PracticalGrade.s, sel = $('pgTpl'); if (!s || !sel) return;
-        sel.innerHTML = '<option value="">Templates: choose to load</option>' + PracticalGrade.templates(s.courseId).map((t, i) => `<option value="${i}" ${String(i) === String(pick) ? 'selected' : ''}>${escapeHtml(t.name)} (${t.criteria.length} criteria, ${t.criteria.reduce((a, c) => a + Number(c.max), 0)} pts)</option>`).join('');
+        const list = s.templates || [];
+        sel.innerHTML = '<option value="">Templates: choose to load</option>' + list.map((t, i) => `<option value="${i}" ${String(i) === String(pick) ? 'selected' : ''}>${escapeHtml(t.name)} (${t.criteria.length} criteria, ${t.criteria.reduce((a, c) => a + Number(c.max), 0)} pts)</option>`).join('');
     },
-    saveTemplate: () => {
+    saveTemplate: async () => {
         const s = PracticalGrade.s; if (!s) return;
         const name = $('pgTplName').value.trim();
         if (!name) { UI.error('Type a template name first.'); $('pgTplName').focus(); return; }
         if (!s.criteria.length || s.criteria.some(c => !c.name.trim())) { UI.error('Name every criterion before saving a template.'); return; }
-        const list = PracticalGrade.templates(s.courseId), t = { name, criteria: s.criteria.map(c => ({ name: c.name.trim(), max: c.max })) };
-        const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
-        if (i >= 0) list[i] = t; else list.push(t);
-        store.set(key(s.courseId, 'templates'), JSON.stringify(list.slice(0, 30)));
-        $('pgTplName').value = ''; PracticalGrade.paintTemplates(i >= 0 ? i : list.length - 1); UI.success(`Template "${name}" saved.`);
+        try {
+            const r = await apiFetch('/api/practical-template-save', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, name, criteria: s.criteria.map(c => ({ name: c.name.trim(), max: c.max })) }) });
+            if (PracticalGrade.s !== s) return;
+            s.templates = r.templates || [];
+            const at = s.templates.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+            $('pgTplName').value = ''; PracticalGrade.paintTemplates(at); UI.success(`Template "${name}" saved for all your classes with this course title.`);
+        } catch (e) { UI.error((e && e.message) || 'Could not save the template.'); }
     },
     loadTemplate: (i) => {
-        const s = PracticalGrade.s, t = s && PracticalGrade.templates(s.courseId)[i]; if (!t) return;
+        const s = PracticalGrade.s, t = s && (s.templates || [])[i]; if (!t) return;
         s.criteria = t.criteria.map(c => ({ id: newId(), name: c.name, max: Number(c.max) || 10 }));
         PracticalGrade.saveCriteria(); PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
     },
     deleteTemplate: async (i) => {
-        const s = PracticalGrade.s, list = s ? PracticalGrade.templates(s.courseId) : [], t = list[i]; if (!t) { UI.error('Choose a template first.'); return; }
-        const yes = await UI.confirm({ title: 'Delete template?', message: `"${t.name}" will be removed. Saved grades are not affected.`, confirmText: 'Delete' });
+        const s = PracticalGrade.s, t = s && (s.templates || [])[i]; if (!t) { UI.error('Choose a template first.'); return; }
+        const yes = await UI.confirm({ title: 'Delete template?', message: `"${t.name}" will be removed from all your classes with this course title. Saved grades are not affected.`, confirmText: 'Delete' });
         if (!yes || PracticalGrade.s !== s) return;
-        list.splice(i, 1); store.set(key(s.courseId, 'templates'), JSON.stringify(list)); PracticalGrade.paintTemplates();
+        try {
+            const r = await apiFetch('/api/practical-template-delete', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, name: t.name }) });
+            s.templates = r.templates || []; PracticalGrade.paintTemplates();
+        } catch (e) { UI.error((e && e.message) || 'Could not delete the template.'); }
     },
 
     // ---- criteria (kept per class on this device; the lecturer can add, rename, change points or remove)

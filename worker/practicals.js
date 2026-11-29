@@ -2,17 +2,57 @@
 // Practical / major-term activity grading (Student Caller > Grade). Lecturer-only: not listed in auth.js RULES, so
 // courseId and assessmentId in the body must belong to the signed-in lecturer. Notes never leave these routes (README privacy rules).
 //   GET  /api/practical-grades?courseId=&activity=   saved grades of a class (one activity, or all)
+//   GET  /api/practical-templates?courseId=          criteria templates shared by this lecturer's classes with the same course title
+//   POST /api/practical-template-save | -delete     { courseId, name[, criteria] }; both return the new list
 //   POST /api/practical-grade-save                   one student or a whole group, each with a score and a note; optionally copied to an assessment
 import { ensurePracticals } from './schema.js';
 
 const MAX_SCORE_ENTRY = 100000;
 const reply = (corsHeaders, status, body) => new Response(JSON.stringify(body), { status, headers: corsHeaders });
 const clean = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max);
+const keyOf = (v) => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();   // same title/name ignoring capitals and extra spaces
 const secs = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 86400 ? n : null; };
 
 export async function handlePracticals(request, env, path, url, corsHeaders) {
-    if (path !== '/api/practical-grades' && path !== '/api/practical-grade-save') return null;
+    const TEMPLATE_PATHS = ['/api/practical-templates', '/api/practical-template-save', '/api/practical-template-delete'];
+    if (path !== '/api/practical-grades' && path !== '/api/practical-grade-save' && !TEMPLATE_PATHS.includes(path)) return null;
     await ensurePracticals(env);
+
+    if (TEMPLATE_PATHS.includes(path)) {
+        const body = request.method === 'POST' ? await request.json() : {};
+        const courseId = clean(request.method === 'POST' ? body.courseId : url.searchParams.get('courseId'), 80);
+        if (!courseId) return reply(corsHeaders, 400, { error: 'Missing courseId' });
+        const course = await env.DB.prepare('SELECT Lecturer_ID, CourseTitle FROM Courses WHERE Course_ID = ?').bind(courseId).first();
+        if (!course) return reply(corsHeaders, 404, { error: 'Class not found.' });
+        const titleKey = keyOf(course.CourseTitle);
+        const list = async () => {
+            const r = await env.DB.prepare('SELECT Name, Criteria FROM Practical_Templates WHERE Lecturer_ID = ? AND Title_Key = ? ORDER BY Name_Key').bind(course.Lecturer_ID, titleKey).all();
+            return (r.results || []).map(t => { let criteria = []; try { criteria = JSON.parse(t.Criteria); } catch (e) { /* skip */ } return { name: t.Name, criteria }; });
+        };
+        if (request.method === 'GET') return reply(corsHeaders, 200, { success: true, templates: await list() });
+        const name = clean(body.name, 40);
+        if (!name) return reply(corsHeaders, 400, { error: 'Give the template a name.' });
+        if (path === '/api/practical-template-delete') {
+            await env.DB.prepare('DELETE FROM Practical_Templates WHERE Lecturer_ID = ? AND Title_Key = ? AND Name_Key = ?').bind(course.Lecturer_ID, titleKey, keyOf(name)).run();
+            return reply(corsHeaders, 200, { success: true, templates: await list() });
+        }
+        const crit = Array.isArray(body.criteria) ? body.criteria : [];
+        if (!crit.length || crit.length > 20) return reply(corsHeaders, 400, { error: 'A template needs 1 to 20 criteria.' });
+        const clean20 = [];
+        for (const c of crit) {
+            const m = Number(c.max), n = clean(c.name, 60);
+            if (!n || !Number.isFinite(m) || m <= 0 || m > MAX_SCORE_ENTRY) return reply(corsHeaders, 400, { error: 'Every criterion needs a name and points above 0.' });
+            clean20.push({ name: n, max: m });
+        }
+        const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM Practical_Templates WHERE Lecturer_ID = ? AND Title_Key = ?').bind(course.Lecturer_ID, titleKey).first();
+        const exists = await env.DB.prepare('SELECT 1 AS x FROM Practical_Templates WHERE Lecturer_ID = ? AND Title_Key = ? AND Name_Key = ?').bind(course.Lecturer_ID, titleKey, keyOf(name)).first();
+        if (!exists && (count && count.n >= 30)) return reply(corsHeaders, 400, { error: 'Up to 30 templates per course title. Delete one first.' });
+        await env.DB.prepare(
+            `INSERT INTO Practical_Templates (Lecturer_ID, Title_Key, Name_Key, Name, Criteria, Updated_At) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT (Lecturer_ID, Title_Key, Name_Key) DO UPDATE SET Name = excluded.Name, Criteria = excluded.Criteria, Updated_At = CURRENT_TIMESTAMP`
+        ).bind(course.Lecturer_ID, titleKey, keyOf(name), name, JSON.stringify(clean20)).run();
+        return reply(corsHeaders, 200, { success: true, templates: await list() });
+    }
 
     if (request.method === 'GET' && path === '/api/practical-grades') {
         const courseId = url.searchParams.get('courseId');

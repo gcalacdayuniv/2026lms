@@ -315,6 +315,8 @@ export const ensurePracticals = once(async (env) => {
         env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_practical_course ON Practical_Grades (Course_ID)")
     ]);
     try { await env.DB.prepare("ALTER TABLE Practical_Grades ADD COLUMN Criteria TEXT").run(); } catch (e) { /* already there */ }   // JSON [{name,max,score}] per student
+    // Criteria templates, shared by one lecturer's classes that have the same course title (title and name compared without capitals or extra spaces).
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Practical_Templates (Lecturer_ID TEXT NOT NULL, Title_Key TEXT NOT NULL, Name_Key TEXT NOT NULL, Name TEXT NOT NULL, Criteria TEXT NOT NULL, Updated_At DATETIME DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (Lecturer_ID, Title_Key, Name_Key))").run();
 });
 
 // A locked seat is skipped by auto-assignment (Seat Plan).

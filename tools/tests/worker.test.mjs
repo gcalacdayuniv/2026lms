@@ -1060,6 +1060,19 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const crBad = await call('POST', '/api/practical-grade-save', { token: L1, body: body({ activity: 'Practical 2', entries: [{ studentId: 'S1', score: 99, parts }] }) });
   const crOver = await call('POST', '/api/practical-grade-save', { token: L1, body: body({ activity: 'Practical 2', entries: [{ studentId: 'S1', score: 21, parts: [{ name: 'X', max: 10, score: 21 }] }] }) });
   ok('a total that does not match, or a criterion over its points, is refused', crBad.s === 400 && crOver.s === 400, crBad.s + ' ' + crOver.s);
+  // Criteria templates are shared by one lecturer's classes with the same course title (capitals and spaces ignored).
+  sql.exec("insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID) values('CT2','CT2','  course   ONE ','L1')");
+  const tp = await call('POST', '/api/practical-template-save', { token: L1, body: { courseId: 'C1', name: 'Practical', criteria: [{ name: 'Content', max: 10 }, { name: 'Delivery', max: 5 }] } });
+  const tpOther = await call('GET', '/api/practical-templates?courseId=CT2', { token: L1 });
+  const tpDiff = await call('GET', '/api/practical-templates?courseId=C2', { token: l2.j.token });
+  const tpForeign = await call('GET', '/api/practical-templates?courseId=C1', { token: l2.j.token });
+  ok('a template saved in one class is available in the same lecturer\'s class with the same title', tp.s === 200 && tpOther.j.templates.length === 1 && tpOther.j.templates[0].criteria[1].max === 5, JSON.stringify(tpOther.j));
+  ok('another course title, and another lecturer, do not see it', tpDiff.s === 200 && tpDiff.j.templates.length === 0 && tpForeign.s === 403, tpDiff.s + ' ' + tpForeign.s);
+  const tpRe = await call('POST', '/api/practical-template-save', { token: L1, body: { courseId: 'CT2', name: ' practical ', criteria: [{ name: 'Only', max: 20 }] } });
+  ok('the same name replaces the template', tpRe.j.templates.length === 1 && tpRe.j.templates[0].criteria[0].name === 'Only', JSON.stringify(tpRe.j));
+  const tpBad = await call('POST', '/api/practical-template-save', { token: L1, body: { courseId: 'C1', name: 'Bad', criteria: [{ name: '', max: 10 }] } });
+  const tpDel = await call('POST', '/api/practical-template-delete', { token: L1, body: { courseId: 'C1', name: 'PRACTICAL' } });
+  ok('a bad template is refused and delete works', tpBad.s === 400 && tpDel.j.templates.length === 0, tpBad.s + ' ' + JSON.stringify(tpDel.j));
   const again = await call('POST', '/api/practical-grade-save', { token: L1, body: body({ entries: [{ studentId: 'S1', score: 19, notes: 'Re-checked' }] }) });
   const n1 = sql.prepare("select count(*) n, max(Score) s from Practical_Grades where Course_ID='C1' and Student_ID='S1' and Activity='Practical 1'").get();
   ok('saving again replaces the grade (one per student per activity)', again.s === 200 && n1.n === 1 && n1.s === 19, JSON.stringify(n1));

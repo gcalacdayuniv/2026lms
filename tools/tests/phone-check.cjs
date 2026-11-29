@@ -15,7 +15,11 @@ const srv = http.createServer((q, s) => {
 }).listen(PORT);
 const students = Array.from({ length: 8 }, (_, i) => ({ User_ID: 'S' + i, Name: 'Student Number ' + i, Student_Number: '26-' + (1000 + i), Seat_Number: i + 1, account_status: 'Active', Program_Course: 'BSIT', Program_Year: '2', Program_Section: 'A', eye_condition: 'None', Email: 's' + i + '@x.com' }));
 const courses = [1, 2].map(i => ({ Course_ID: 'C' + i, CourseCode: 'IT10' + i, CourseTitle: 'IT Fundamentals ' + i, ScheduleDay: 'Monday', TimePeriod: '8:00 AM - 10:00 AM', Lecturer_ID: 'L1', LecturerName: 'Prof. Cruz', StudentCount: 8, Room: 'Rm 2' }));
-const api = (url) => { const p = new URL(url).pathname;
+const tpls = [];
+const api = (url, req) => { const p = new URL(url).pathname; if (req.method() === 'OPTIONS') return {};
+    if (p === '/api/practical-templates') return { success: true, templates: tpls };
+    if (p === '/api/practical-template-save') { const b = JSON.parse(req.postData() || '{}'); const i = tpls.findIndex(t => t.name.toLowerCase() === b.name.toLowerCase()); if (i >= 0) tpls[i] = { name: b.name, criteria: b.criteria }; else tpls.push({ name: b.name, criteria: b.criteria }); return { success: true, templates: tpls }; }
+    if (p === '/api/practical-template-delete') return { success: true, templates: tpls };
     if (p === '/api/my-courses' || p === '/api/courses') return { success: true, courses };
     if (p === '/api/course-details') return { success: true, course: courses[0], students, enrolledCount: 8 };
     if (p === '/api/assessments') return { success: true, assessments: [{ Assessment_ID: 'A0', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 1', Max_Score: 20, Date: '2026-10-01' }] };
@@ -38,7 +42,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.route('**/*', r => {
         const u = r.request().url();
         if (u.startsWith('http://localhost:' + PORT)) return r.continue();
-        if (u.includes('workers.dev')) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(api(u)) });
+        if (u.includes('workers.dev')) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(api(u, r.request())) });
         if (u.includes('fontawesome')) return r.fulfill({ contentType: 'text/css', body: '' });   // icons are not what is tested here
         return r.abort();
     });

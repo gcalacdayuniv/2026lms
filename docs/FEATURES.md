@@ -816,3 +816,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Collapsible sections: **Record Scores** (link to an assessment; the summary shows the linked title or "not linked") and **Criteria** (editor + templates; the summary lists the criteria and total). Both start closed; adding a criterion opens the Criteria section. Activity name and Total pts stay in one row.
 - Tests: phone-check.cjs (sections start collapsed with a summary, `15` and `1:30` set the clock, Start locks the digits and shows Pause, Reset returns to the set time).
 - Deploy: site files only (sw `portal-shell-v156`; styles.css rule `input#pgClock.pg-clock` keeps the digits large against the global 16px form rule).
+
+## Shared criteria templates (same lecturer, same course title)
+- What: criteria templates in the grading screen are now saved on the server (`Practical_Templates`, created lazily by `ensurePracticals`) and shared by all of one lecturer's classes whose Course Title is the same (compared without capitals and extra spaces). Save in one section and the template is there in the other sections, and on any device. Another lecturer, or another course title, never sees them.
+- Routes (lecturer-only, `courseId` must be the lecturer's own): `GET /api/practical-templates?courseId=`, `POST /api/practical-template-save { courseId, name, criteria }` (same name replaces), `POST /api/practical-template-delete { courseId, name }`; saves and deletes return the new list. Up to 30 templates per course title, 1 to 20 criteria each.
+- Migration: templates kept on the phone by the earlier version are uploaded once when the grading screen opens, then cleared.
+- Tests: worker.test.mjs (shared across same-title classes, hidden from other title/lecturer, same name replaces, bad refused, delete); phone-check.cjs (save, delete, reload).
+- Deploy: Worker + site files (sw `portal-shell-v157`). The table is created automatically.
