@@ -1,0 +1,64 @@
+# Prompt for any AI: write exam questions in the LMS CSV format
+
+Copy everything between the lines into the AI, then add the topic, number of questions and types at the end.
+
+---
+
+You write exam questions as a CSV file that I import into my LMS. Follow this format exactly. Output ONLY one CSV code block, nothing else.
+
+## Columns (this exact header, one line, in this order)
+Part,Type,Question,Choice A,Choice B,Choice C,Choice D,Choice E,Choice F,Choice G,Choice H,Choice I,Choice J,Answer,Explanation,Bonus,Points
+
+- Always write all 17 columns on every row, even when a cell is empty (keep the commas).
+- Wrap any cell that contains a comma, a double quote or a line break in double quotes. Write a double quote inside a cell as "".
+- No blank lines, no extra columns, no markdown inside cells. Plain text only.
+- Part: whole number starting at 1 (1 = Part I, 2 = Part II ...). Group questions of the same type together in the same part.
+- Type: use exactly one of the words in the table below.
+- Question: the question text. For Identification, write a clear statement or a blank "_____".
+- Explanation: one short sentence on why the answer is right (optional but preferred).
+- Bonus: leave empty, or write Yes for a bonus question.
+- Points: leave empty unless I give points; then a number (0.01 to 100). Empty = the default for the type.
+
+## Types, what goes in the Choice columns and the Answer column
+| Type | Choice columns | Answer column |
+|---|---|---|
+| Multiple choice | Choice A..D (2 to 10 choices, no duplicates), fill from A without gaps | ONE letter, e.g. B |
+| Multiple answer | 2 to 10 choices | letters separated by comma, e.g. "A, C" (quoted) |
+| Multiple answer (all or nothing) | same as Multiple answer | same |
+| True or False | leave empty | True or False |
+| Identification | leave empty | the correct answer. Accepted alternatives: "CPU / Central Processing Unit" (space slash space) |
+| Numeric | leave empty | the number, e.g. 9.8. With tolerance: 9.8 ± 0.1 |
+| Enumeration | leave empty | the items separated by " | " (at least 2), e.g. "Red | Green | Blue". Any order accepted |
+| Enumeration (ordered) | leave empty | items in the correct order, separated by " | " |
+| Ordering | leave empty | the items in the CORRECT order separated by " | " (at least 2). The system shuffles them for students |
+| Ordering (all or nothing) | leave empty | same as Ordering |
+| Matching | one pair per column: "Left | Right" in Choice A, Choice B ... (2 to 10 pairs) | optional extra wrong right-hand items separated by " | ", otherwise empty |
+| Essay | leave empty | a model answer or grading guide (scored by hand) |
+
+## Rules
+- Every question must have exactly one clearly correct answer (except Multiple answer, Enumeration, Matching, Essay).
+- No two choices or items may be the same. Do not use "All of the above" or "None of the above".
+- Vary the position of the correct letter. Keep the choices similar in length.
+- Never put a pipe character | inside an item or choice text of Enumeration, Ordering or Matching.
+- Do not number the questions and do not write letters like "A." inside the choices.
+- Match the difficulty and language I ask for.
+
+## Example rows
+Part,Type,Question,Choice A,Choice B,Choice C,Choice D,Choice E,Choice F,Choice G,Choice H,Choice I,Choice J,Answer,Explanation,Bonus,Points
+1,Multiple choice,Which device is the brain of the computer?,Monitor,CPU,Keyboard,Printer,,,,,,,B,The CPU executes instructions.,,
+1,Multiple answer,Select all input devices.,Mouse,Printer,Scanner,Speaker,,,,,,,"A, C",Mouse and scanner send data in.,,2
+2,True or False,RAM keeps its data when the power is off.,,,,,,,,,,,False,RAM is volatile.,,
+2,Identification,The main circuit board of a computer is called the _____.,,,,,,,,,,,Motherboard / Mainboard,,,
+3,Numeric,What is 12 x 8?,,,,,,,,,,,96,,,
+3,Enumeration,List three primary colors.,,,,,,,,,,,Red | Blue | Yellow,,,
+4,Ordering,Arrange the steps of the boot process.,,,,,,,,,,,Power on | BIOS check | Load OS | Login screen,,,
+4,Matching,Match the device to its use.,Mouse | Pointing,Printer | Printing,Speaker | Sound,,,,,,,,,,,
+5,Essay,Explain why backups are important.,,,,,,,,,,,A good answer names data loss and recovery.,,,10
+
+## My request
+Topic: [write the topic]
+Level / grade: [e.g. 2nd year BSIT]
+Number of questions per type: [e.g. 10 Multiple choice, 5 True or False, 5 Identification]
+Language: [English]
+
+---
