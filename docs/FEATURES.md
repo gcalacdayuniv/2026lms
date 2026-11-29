@@ -834,3 +834,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Grading: activity remembered on every keystroke
 - The activity name is saved for the day as it is typed (not only on blur or Save), because a phone does not always fire `change` when Close is tapped. The next group opens with the same activity and Record Scores link. Tests: phone-check.cjs (typing alone is remembered). Deploy: site files only (sw `portal-shell-v159`).
+
+## Activity caller (renamed from Group caller, compact layout)
+- Rename: the Student Caller button is now **Activity caller** (id `openGroupCallerBtn` kept) and the screen (`groupCallerModal`, element ids unchanged) is headed **Activity caller**; code is `js/course-activity-caller.js` (`ActivityCaller`). Earlier "Group caller" sections of this file describe the same screen.
+- Student Caller: the Saved grades button was removed from its header; **Saved grades** now lives in the Activity caller header (`gcReview`).
+- Layout (saves space): one header row (title, Saved grades, close); one row with the group set dropdown and a Groups / Students switch; a shorter result card; Call and Grade with timer side by side; "Pick one yourself" (search + list) is a collapsible box that closes after a pick; the Called today list sits below with Reset. Wider screens use up to 64rem.
+- Tests: phone-check.cjs (unchanged checks: no repeats, manual pick, students, grading opens). Deploy: site files only (sw `portal-shell-v160`).

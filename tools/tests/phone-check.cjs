@@ -86,18 +86,18 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!promptText.includes('Part,Type,Question,Choice A') || !promptText.includes('Ordering (all or nothing)')) errors.push('AI prompt text not shown when the clipboard is blocked');
     await page.evaluate(() => document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click()); await page.waitForTimeout(300);
 
-    // Group caller: draws each group once until reset, then Grade with timer opens for the called group.
+    // Activity caller: draws each group once until reset, then Grade with timer opens for the called group.
     await page.evaluate(() => location.hash = '#class-C1'); await page.waitForTimeout(800);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('portal_token', 't'); localStorage.setItem('portal_user', JSON.stringify({ User_ID: 'L1', Name: 'Prof Cruz', role: 'lecturer', Username: 'l', Email: 'a@b.c', account_status: 'Active' })); });
-    await page.evaluate(() => document.getElementById('openGroupCallerBtn')?.click()); await page.waitForTimeout(700); await look('group caller');
+    await page.evaluate(() => document.getElementById('openGroupCallerBtn')?.click()); await page.waitForTimeout(700); await look('activity caller'); if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
     const names = [];
     for (let i = 0; i < 3; i++) { await page.evaluate(() => document.getElementById('gcCall').click()); await page.waitForTimeout(300); names.push(await page.evaluate(() => document.querySelector('#gcStage p')?.textContent)); }
-    if (new Set(names).size !== 3) errors.push('group caller repeated a group: ' + names.join(', '));
-    if (!(await page.evaluate(() => document.getElementById('gcCall').disabled))) errors.push('group caller allowed a call when every group was called');
+    if (new Set(names).size !== 3) errors.push('activity caller repeated a group: ' + names.join(', '));
+    if (!(await page.evaluate(() => document.getElementById('gcCall').disabled))) errors.push('activity caller allowed a call when every group was called');
     await page.evaluate(() => document.getElementById('gcGrade').click()); await page.waitForTimeout(700); await look('group grade screen');
     const gradeOpen = await page.evaluate(() => !!document.querySelector('#practicalGradeModal, [id^="practical"]'));
-    if (!gradeOpen) errors.push('Grade with timer did not open from the group caller');
+    if (!gradeOpen) errors.push('Grade with timer did not open from the Activity caller');
     // Manual pick and individual students: tap a group from the list; switch to students and grade one.
     await page.evaluate(() => document.getElementById('gcReset').click());
     await page.evaluate(() => document.querySelector('[data-gc-pick="Group 2"]').click()); await page.waitForTimeout(200);

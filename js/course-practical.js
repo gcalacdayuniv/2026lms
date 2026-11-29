@@ -464,7 +464,7 @@ export const PracticalGrade = {
         document.addEventListener('visibilitychange', () => { if (PracticalGrade.s && document.visibilityState === 'visible') PracticalGrade.paintClock(); });
     },
 
-    // The student the caller just called (the group caller sets its own targets).
+    // The student the caller just called (the Activity caller sets its own targets).
     fromCaller: async () => {
         const { CourseRecitation } = await import('./course-recitation.js');
         const courseId = window.location.hash.replace('#class-', '');

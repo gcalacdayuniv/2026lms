@@ -24,7 +24,7 @@ import { CoursePending } from './course-pending.js';
 import { CourseAttendance } from './course-attendance.js';
 import { AttendanceOutbox } from './attendance-outbox.js';
 import { PracticalGrade } from './course-practical.js';
-import { GroupCaller } from './course-group-caller.js';
+import { ActivityCaller } from './course-activity-caller.js';
 import { PracticalReview } from './practical-review.js';
 import { CourseAttendanceDates } from './course-attendance-dates.js';
 import { CourseGroups } from './course-groups.js';
@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     CourseAttendance.init();
     AttendanceOutbox.init();
     PracticalGrade.init();
-    GroupCaller.init();
+    ActivityCaller.init();
     PracticalReview.init();
     CourseSummary.init();
     CourseScores.init();
