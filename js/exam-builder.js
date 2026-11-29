@@ -6,6 +6,7 @@ import { UI } from './ui-feedback.js';
 import * as M from './exam-builder-model.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { downloadCsv } from './download-utils.js';
+import { AI_QUESTION_PROMPT } from './exam-ai-prompt.js';
 
 const ROOT_ID = 'examBuilderModal';
 const VIEW_KEY = 'exam_builder_view';
@@ -232,6 +233,8 @@ export const ExamBuilder = {
                             ${ExamBuilder.linkButton()}
                             <button type="button" id="ebImportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-import mr-1" aria-hidden="true"></i>Import CSV / Excel</button>
                             <button type="button" id="ebExportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i>Export CSV</button>
+                            <button type="button" id="ebTemplateBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-csv mr-1" aria-hidden="true"></i>Template CSV</button>
+                            <button type="button" id="ebAiPromptBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 transition"><i class="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true"></i>AI prompt</button>
                             <input type="file" id="ebCsvInput" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden">
                         </div>
                     </div>
@@ -658,6 +661,8 @@ export const ExamBuilder = {
         if (t.closest('#ebSaveBtn')) { await ExamBuilder.save(); return; }
         if (t.closest('#ebImportBtn')) { ExamBuilder.root.querySelector('#ebCsvInput').click(); return; }
         if (t.closest('#ebExportBtn')) { ExamBuilder.exportCsv(); return; }
+        if (t.closest('#ebTemplateBtn')) { ExamBuilder.downloadTemplate(); return; }
+        if (t.closest('#ebAiPromptBtn')) { ExamBuilder.copyAiPrompt(); return; }
         if (t.closest('#ebLinkBtn')) { ExamBuilder.toggleLink(); return; }
         if (t.closest('#ebFab')) { const m = ExamBuilder.root.querySelector('#ebFabMenu'); ExamBuilder.toggleTypes(m.classList.contains('hidden')); return; }
         if (t.id === 'ebFabBackdrop') { ExamBuilder.toggleTypes(false); return; }
@@ -1219,6 +1224,20 @@ export const ExamBuilder = {
         if (!s || !s.questions.length) { UI.error('There are no questions to export yet.'); return; }
         const name = (s.title.trim() || 'exam').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'exam';
         ExamBuilder.download(`${name}.csv`, M.toCsv(s.questions));
+    },
+
+    // Copies the instruction for any AI that writes questions in the import layout. Falls back to a box to copy by hand.
+    copyAiPrompt: async () => {
+        try { await navigator.clipboard.writeText(AI_QUESTION_PROMPT); UI.success('AI prompt copied. Paste it into any AI, fill in the topic, then import the CSV it gives you.', 6000); return; }
+        catch (e) { /* clipboard blocked: show the text instead */ }
+        const o = UI.overlay({
+            id: 'ebAiPromptModal', label: 'AI prompt', z: 260,
+            html: `<div class="p-4 max-w-2xl mx-auto"><h3 class="font-black text-gray-900 mb-2">AI prompt</h3><p class="text-xs text-gray-500 mb-2">Select all, copy, and paste it into any AI.</p>
+                <textarea id="ebAiPromptText" readonly rows="16" class="w-full border border-gray-300 rounded-md p-2 text-xs font-mono"></textarea>
+                <button type="button" data-overlay-close class="mt-3 min-h-[44px] px-4 rounded-lg bg-gray-100 font-bold text-gray-700">Close</button></div>`
+        });
+        const ta = document.getElementById('ebAiPromptText'); if (ta) { ta.value = AI_QUESTION_PROMPT; ta.focus(); ta.select(); }
+        return o;
     },
 
     // The sample file shown in Manage Exams: one example of every question type.

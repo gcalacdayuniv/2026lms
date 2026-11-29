@@ -50,7 +50,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Scores/grades: course-scores.js (Record Scores, group fill), course-summary.js (Class Summary), grade-base.js (`onBase`, used only by the export), class-grade-export.js + class-grade-template.js (ExcelJS), participation.js.
 - Seat Plan: course-seats.js (modal in components-class.js, tile in the Course Actions menu and card-more.js); seat-map.js (classroom floor plan: student view = own seat only; lecturer view = landscape photo boxes + attendance taking).
 - Groups/uploads: course-groups.js (lecturer Groups screen), my-groups.js (student screen), submission-edit.js (lecturer edits an upload).
-- Exams: exam-builder*.js, course-exam.js, components-exam.js, exam-secure.js, exam-sets.js, exam-share.js, exam-print.js, exam-review.js, exam-photo-review.js.
+- Exams: exam-builder*.js (+ exam-ai-prompt.js: copy-able AI instruction for the CSV import layout), course-exam.js, components-exam.js, exam-secure.js, exam-sets.js, exam-share.js, exam-print.js, exam-review.js, exam-photo-review.js.
 - Scanner/OMR: course-scanner*.js, course-scan-*.js, omr-*.js, scan-*.js, sheet-print.js, student-sheet-viewer.js, components-scanner.js.
 - Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js, date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).
 

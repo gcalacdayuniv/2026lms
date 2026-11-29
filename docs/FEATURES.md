@@ -804,3 +804,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Edit: each card in Saved grades has an Edit button. It reopens the grading screen with the activity, criteria, points, scores, notes (single student), assessment choice and members. Saving replaces the old grade (same activity, same students); a copy in Record Scores is updated if an assessment is chosen.
 - Tests: phone-check.cjs (edit restores 8/5 and total 13/15, quick scores, template save/delete/load). No Worker change.
 - Deploy: site files only (sw `portal-shell-v154`).
+
+## Exam Builder: Template CSV and AI prompt
+- What: two buttons in the Exam Builder toolbar. **Template CSV** downloads `exam_template.csv` (one example of every question type, imports with no problems). **AI prompt** copies a ready instruction (`js/exam-ai-prompt.js`, also `docs/AI-QUESTION-PROMPT.md`) that makes any AI (ChatGPT, Gemini, Claude...) write questions in the exact import layout; the lecturer fills in topic, level, counts and language, then imports the CSV it returns. If the browser blocks copying, the prompt opens in a box to copy by hand.
+- Rules: the prompt must stay in sync with `CSV_HEADER` and the type rules in `js/exam-builder-model.js`. Test it by pasting the prompt's example rows into a .csv and importing.
+- Tests: phone-check.cjs (both buttons exist, prompt shown when the clipboard is blocked); the template round-trips through `fromCsvText` with no problems.
+- Deploy: site files only (sw `portal-shell-v155`).

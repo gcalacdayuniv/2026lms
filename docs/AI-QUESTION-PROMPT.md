@@ -1,6 +1,6 @@
 # Prompt for any AI: write exam questions in the LMS CSV format
 
-Copy everything between the lines into the AI, then add the topic, number of questions and types at the end.
+The prompt text lives in `js/exam-ai-prompt.js` (Exam Builder > "AI prompt" copies it). It must match `CSV_HEADER` and the type rules in `js/exam-builder-model.js`; update both together. Test: paste the example rows at the end of the prompt into a .csv and import them.
 
 ---
 
@@ -60,5 +60,3 @@ Topic: [write the topic]
 Level / grade: [e.g. 2nd year BSIT]
 Number of questions per type: [e.g. 10 Multiple choice, 5 True or False, 5 Identification]
 Language: [English]
-
----

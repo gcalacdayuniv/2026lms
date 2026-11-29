@@ -74,6 +74,14 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!extra.shown || !extra.flagged) errors.push('over-max score was not flagged as extra credit: ' + JSON.stringify(extra));
     await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     await page.evaluate(async () => { const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600); await look('exam builder');
+    // Template CSV and AI prompt buttons are in the builder; the prompt is copied or shown to copy by hand.
+    const eb = await page.evaluate(() => ({ t: !!document.getElementById('ebTemplateBtn'), a: !!document.getElementById('ebAiPromptBtn') }));
+    if (!eb.t || !eb.a) errors.push('exam builder is missing the Template CSV or AI prompt button');
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); document.getElementById('ebAiPromptBtn').click(); }); await page.waitForTimeout(400); await look('ai prompt');
+    const promptText = await page.evaluate(() => (document.getElementById('ebAiPromptText') || {}).value || '');
+    if (!promptText.includes('Part,Type,Question,Choice A') || !promptText.includes('Ordering (all or nothing)')) errors.push('AI prompt text not shown when the clipboard is blocked');
+    await page.evaluate(() => document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click()); await page.waitForTimeout(300);
+
     // Group caller: draws each group once until reset, then Grade with timer opens for the called group.
     await page.evaluate(() => location.hash = '#class-C1'); await page.waitForTimeout(800);
     await page.emulateMedia({ reducedMotion: 'reduce' });
