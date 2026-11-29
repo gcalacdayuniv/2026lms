@@ -810,3 +810,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Rules: the prompt must stay in sync with `CSV_HEADER` and the type rules in `js/exam-builder-model.js`. Test it by pasting the prompt's example rows into a .csv and importing.
 - Tests: phone-check.cjs (both buttons exist, prompt shown when the clipboard is blocked); the template round-trips through `fromCsvText` with no problems.
 - Deploy: site files only (sw `portal-shell-v155`).
+
+## Compact grading screen
+- Timer: the big digits are an input. Tap them (when not running) and type minutes (`15`), minutes:seconds (`1:30`) or `1530` (15 min 30 s); 5 s to 4 h; Enter or leaving the field sets it (`parseTime`). Start/Pause and Reset are round icon buttons beside the digits; the time is remembered per class (`practical_seconds_<course>`). The preset buttons and the "min" box are gone.
+- Collapsible sections: **Record Scores** (link to an assessment; the summary shows the linked title or "not linked") and **Criteria** (editor + templates; the summary lists the criteria and total). Both start closed; adding a criterion opens the Criteria section. Activity name and Total pts stay in one row.
+- Tests: phone-check.cjs (sections start collapsed with a summary, `15` and `1:30` set the clock, Start locks the digits and shows Pause, Reset returns to the set time).
+- Deploy: site files only (sw `portal-shell-v156`; styles.css rule `input#pgClock.pg-clock` keeps the digits large against the global 16px form rule).

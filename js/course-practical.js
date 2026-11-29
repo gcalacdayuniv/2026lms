@@ -6,7 +6,6 @@ import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml } from './html-utils.js';
 
-const PRESETS = [5, 10, 15, 20, 30];
 const FIELD = 'w-full border border-gray-300 rounded-md px-3 py-2 text-base focus:ring-2 focus:ring-blue-500 outline-none bg-white';
 const LABEL = 'block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1';
 let uid = 0;
@@ -17,6 +16,14 @@ const DEFAULT_CRITERIA = [{ name: 'Content', max: 10 }, { name: 'Delivery', max:
 const store = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+};
+// "15" = 15 min, "1:30" = 1 min 30 s, "1530" = 15 min 30 s. Returns seconds (5 s to 4 h) or 0 when not understood.
+export const parseTime = (text) => {
+    const v = String(text || '').trim(); if (!v) return 0;
+    let sec = 0;
+    if (v.includes(':')) { const [m, x] = v.split(':'); sec = (parseInt(m, 10) || 0) * 60 + Math.min(parseInt(x, 10) || 0, 59); }
+    else { const d = v.replace(/\D/g, ''); const n = parseInt(d, 10) || 0; sec = d.length <= 3 ? n * 60 : Math.floor(n / 100) * 60 + Math.min(n % 100, 59); }
+    return sec >= 5 && sec <= 14400 ? sec : 0;
 };
 export const fmt = (s) => { const a = Math.abs(Math.round(s)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; };
 
@@ -43,10 +50,10 @@ export const PracticalGrade = {
     open: async ({ courseId, targets, groupName = '', setId = '', edit = null }) => {
         if (!courseId || !targets || !targets.length) return;
         PracticalGrade.close(true);
-        const minutes = Number(store.get(key(courseId, 'minutes'))) || 10;   // an edit shows the saved timer below
+        const secs = Number(store.get(key(courseId, 'seconds'))) || (Number(store.get(key(courseId, 'minutes'))) || 10) * 60;
         PracticalGrade.s = {
             courseId, targets, groupName, setId, mode: targets.length > 1 ? 'group' : 'one',
-            total: minutes * 60, startedAt: 0, pausedLeft: minutes * 60, running: false, fired: false, warned: false, tick: null, wake: null,
+            total: secs, startedAt: 0, pausedLeft: secs, running: false, fired: false, warned: false, tick: null, wake: null,
             assessments: [], criteria: PracticalGrade.loadCriteria(courseId), edit, prefill: {}
         };
         const s0 = PracticalGrade.s;
@@ -62,51 +69,58 @@ export const PracticalGrade = {
             onClose: () => PracticalGrade.stop(),
             html: `
             <div class="max-w-3xl mx-auto">
-                <div class="flex items-center justify-between gap-3 mb-3">
+                <div class="flex items-center justify-between gap-3 mb-2">
                     <div class="min-w-0">
-                        <h3 class="text-lg font-black text-gray-900 truncate"><i class="fa-solid fa-clipboard-check text-emerald-600 mr-2" aria-hidden="true"></i>Practical grading</h3>
+                        <h3 class="text-base font-black text-gray-900 truncate"><i class="fa-solid fa-clipboard-check text-emerald-600 mr-2" aria-hidden="true"></i>Practical grading</h3>
                         <p class="text-sm text-gray-600 truncate">${who}</p>
                     </div>
                     <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
 
-                <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 mb-4" aria-label="Timer">
-                    <div id="pgClock" role="timer" aria-live="off" class="text-center font-black tabular-nums text-6xl sm:text-7xl text-emerald-600 leading-none py-2">${fmt(minutes * 60)}</div>
-                    <p id="pgClockNote" class="text-center text-xs font-bold text-gray-500 min-h-[16px]"></p>
-                    <div class="flex flex-wrap justify-center gap-2 mt-3" id="pgPresets">
-                        ${PRESETS.map(m => `<button type="button" data-pg-min="${m}" class="min-h-[44px] min-w-[56px] px-3 rounded-md border text-sm font-bold ${m === minutes ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-700 border-gray-300'}">${m} min</button>`).join('')}
-                        <label class="flex items-center gap-1 text-sm text-gray-600"><span class="sr-only">Custom minutes</span>
-                            <input id="pgCustom" type="number" min="1" max="240" inputmode="numeric" placeholder="min" class="w-20 min-h-[44px] border border-gray-300 rounded-md px-2 text-base"></label>
-                    </div>
-                    <div class="flex justify-center gap-2 mt-3">
-                        <button type="button" id="pgStart" class="min-h-[48px] px-6 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700"><i class="fa-solid fa-play mr-1" aria-hidden="true"></i>Start</button>
-                        <button type="button" id="pgReset" class="min-h-[48px] px-4 rounded-lg bg-white border border-gray-300 text-gray-700 font-bold hover:bg-gray-100"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>Reset</button>
+                <section class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 mb-2" aria-label="Timer">
+                    <div class="flex items-center gap-2">
+                        <div class="flex-1 min-w-0">
+                            <input id="pgClock" type="text" inputmode="numeric" autocomplete="off" aria-label="Time left. Tap to set: 15 is 15 minutes, 1:30 is 1 minute 30 seconds" value="${fmt(secs)}" class="pg-clock w-full bg-transparent text-center font-black tabular-nums text-5xl leading-none text-emerald-600 outline-none border-b-2 border-dashed border-gray-300 focus:border-emerald-500 py-1">
+                            <p id="pgClockNote" class="text-center text-[11px] font-bold text-gray-500 min-h-[14px] mt-0.5"></p>
+                        </div>
+                        <button type="button" id="pgStart" aria-label="Start" class="w-12 h-12 shrink-0 rounded-full bg-emerald-600 text-white text-lg hover:bg-emerald-700"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+                        <button type="button" id="pgReset" aria-label="Reset the timer" class="w-12 h-12 shrink-0 rounded-full bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
                     </div>
                 </section>
 
-                <div id="pgError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
+                <div id="pgError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-2"></div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                    <div class="sm:col-span-2"><label for="pgActivity" class="${LABEL}">Activity</label>
+                <div class="grid grid-cols-[1fr_5.5rem] gap-2 mb-2">
+                    <div><label for="pgActivity" class="${LABEL}">Activity</label>
                         <input id="pgActivity" type="text" maxlength="80" placeholder="e.g. Practical 1" value="${escapeHtml((edit && edit.activity) || store.get(key(courseId, 'activity')) || '')}" class="${FIELD}"></div>
-                    <div><label for="pgMax" class="${LABEL}">Highest score (total of criteria)</label>
-                        <input id="pgMax" type="number" readonly class="${FIELD} bg-gray-100 font-black"></div>
-                    <div class="sm:col-span-3"><label for="pgAssessment" class="${LABEL}">Also save the grade as a score in</label>
-                        <select id="pgAssessment" class="${FIELD}"><option value="">Do not copy to Record Scores</option></select></div>
+                    <div><label for="pgMax" class="${LABEL}">Total pts</label>
+                        <input id="pgMax" type="number" readonly class="${FIELD} bg-gray-100 font-black text-center"></div>
                 </div>
 
-                <section class="rounded-xl border border-gray-200 p-3 mb-4" aria-label="Grading criteria">
-                    <div class="flex items-center justify-between mb-2"><h4 class="${LABEL} mb-0">Criteria</h4>
-                        <button type="button" id="pgAddCrit" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add criterion</button></div>
-                    <div id="pgCriteria"></div>
-                    <div class="mt-3 pt-3 border-t border-gray-100">
-                        <label class="${LABEL}" for="pgTpl">Templates</label>
-                        <div class="flex gap-2 mb-2"><select id="pgTpl" class="${FIELD}"></select>
-                            <button type="button" id="pgTplDel" class="min-w-[44px] min-h-[44px] rounded-md text-red-600 hover:bg-red-50" aria-label="Delete this template"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>
-                        <div class="flex gap-2"><input id="pgTplName" type="text" maxlength="40" placeholder="Save these criteria as... (e.g. Practical)" class="${FIELD}">
-                            <button type="button" id="pgTplSave" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold whitespace-nowrap">Save template</button></div>
+                <details id="pgLinkBox" class="rounded-xl border border-gray-200 mb-2">
+                    <summary class="flex items-center justify-between gap-2 min-h-[44px] px-3 cursor-pointer text-sm font-bold text-gray-700 list-none">
+                        <span class="min-w-0 truncate"><i class="fa-solid fa-link mr-1.5 text-gray-400" aria-hidden="true"></i>Record Scores: <span id="pgLinkNote" class="font-normal text-gray-500">not linked</span></span>
+                        <i class="fa-solid fa-chevron-down text-gray-400 text-xs" aria-hidden="true"></i></summary>
+                    <div class="px-3 pb-3"><label for="pgAssessment" class="${LABEL}">Also save the grade as a score in</label>
+                        <select id="pgAssessment" class="${FIELD}"><option value="">Do not copy to Record Scores</option></select></div>
+                </details>
+
+                <details id="pgCritBox" class="rounded-xl border border-gray-200 mb-3">
+                    <summary class="flex items-center justify-between gap-2 min-h-[44px] px-3 cursor-pointer text-sm font-bold text-gray-700 list-none">
+                        <span class="min-w-0 truncate"><i class="fa-solid fa-list-check mr-1.5 text-gray-400" aria-hidden="true"></i>Criteria: <span id="pgCritSummary" class="font-normal text-gray-500"></span></span>
+                        <i class="fa-solid fa-chevron-down text-gray-400 text-xs" aria-hidden="true"></i></summary>
+                    <div class="px-3 pb-3">
+                        <div class="flex justify-end mb-2"><button type="button" id="pgAddCrit" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add criterion</button></div>
+                        <div id="pgCriteria"></div>
+                        <div class="mt-2 pt-2 border-t border-gray-100">
+                            <label class="${LABEL}" for="pgTpl">Templates</label>
+                            <div class="flex gap-2 mb-2"><select id="pgTpl" class="${FIELD}"></select>
+                                <button type="button" id="pgTplDel" class="min-w-[44px] min-h-[44px] rounded-md text-red-600 hover:bg-red-50" aria-label="Delete this template"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>
+                            <div class="flex gap-2"><input id="pgTplName" type="text" maxlength="40" placeholder="Save these criteria as... (e.g. Practical)" class="${FIELD}">
+                                <button type="button" id="pgTplSave" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold whitespace-nowrap">Save template</button></div>
+                        </div>
                     </div>
-                </section>
+                </details>
 
                 ${many ? `<div class="flex gap-2 mb-3" role="group" aria-label="How to grade">
                     <button type="button" data-pg-mode="group" class="pg-mode flex-1 min-h-[44px] rounded-md border text-sm font-bold">Grade as a group</button>
@@ -143,7 +157,13 @@ export const PracticalGrade = {
             const last = (s.edit ? s.edit.assessmentId : store.get(key(s.courseId, 'assessment'))) || '';
             sel.innerHTML = '<option value="">Do not copy to Record Scores</option>' + s.assessments.map(a =>
                 `<option value="${escapeHtml(a.Assessment_ID)}" ${a.Assessment_ID === last ? 'selected' : ''}>${escapeHtml(a.Title || 'Untitled')} (${escapeHtml(String(a.Term || ''))}, ${a.Max_Score} pts)</option>`).join('');
+            PracticalGrade.paintLinkNote();
         } catch (err) { /* the grade can still be saved without copying it */ }
+    },
+    paintLinkNote: () => {
+        const sel = $('pgAssessment'), n = $('pgLinkNote'); if (!sel || !n) return;
+        const o = sel.options[sel.selectedIndex];
+        n.textContent = sel.value && o ? o.textContent.replace(/ \(.*$/, '') : 'not linked';
     },
 
     // ---- timer: based on clock times, so a phone that sleeps for a moment does not lose time
@@ -152,13 +172,14 @@ export const PracticalGrade = {
     paintClock: () => {
         const s = PracticalGrade.s, el = $('pgClock'); if (!s || !el) return;
         const left = PracticalGrade.left(), over = left < 0;
-        el.textContent = (over ? '+' : '') + fmt(left);
+        if (document.activeElement !== el) el.value = (over ? '+' : '') + fmt(left);   // not while the lecturer is typing a new time
+        el.readOnly = s.running;
         const warn = !over && (left <= 60 || left <= s.total * 0.2) && s.running;
-        el.className = `text-center font-black tabular-nums text-6xl sm:text-7xl leading-none py-2 ${over ? 'text-red-600' : warn ? 'text-amber-500' : 'text-emerald-600'}`;
+        el.className = `pg-clock w-full bg-transparent text-center font-black tabular-nums text-5xl leading-none outline-none border-b-2 border-dashed ${s.running ? 'border-transparent' : 'border-gray-300 focus:border-emerald-500'} py-1 ${over ? 'text-red-600' : warn ? 'text-amber-500' : 'text-emerald-600'}`;
         const note = $('pgClockNote');
-        if (note) note.textContent = over ? 'Time is up. Overtime is counted.' : s.running ? (warn ? 'Almost time' : 'Running') : (s.pausedLeft < s.total ? 'Paused' : '');
+        if (note) note.textContent = over ? 'Time is up. Overtime is counted.' : s.running ? (warn ? 'Almost time' : 'Running') : (s.pausedLeft < s.total ? 'Paused' : 'Tap the time to set it');
         const start = $('pgStart');
-        if (start) start.innerHTML = s.running ? '<i class="fa-solid fa-pause mr-1" aria-hidden="true"></i>Pause' : `<i class="fa-solid fa-play mr-1" aria-hidden="true"></i>${s.pausedLeft < s.total ? 'Resume' : 'Start'}`;
+        if (start) { start.innerHTML = `<i class="fa-solid ${s.running ? 'fa-pause' : 'fa-play'}" aria-hidden="true"></i>`; start.setAttribute('aria-label', s.running ? 'Pause' : (s.pausedLeft < s.total ? 'Resume' : 'Start')); }
         if (s.running) {
             if (!s.warned && left <= 60 && s.total > 120 && !over) { s.warned = true; alarm(false); }
             if (!s.fired && left <= 0) { s.fired = true; alarm(true); }
@@ -176,18 +197,15 @@ export const PracticalGrade = {
         }
         PracticalGrade.paintClock();
     },
-    setMinutes: (m) => {
-        const s = PracticalGrade.s; if (!s || !(m > 0)) return;
-        s.total = m * 60; s.pausedLeft = s.total; s.running = false; s.fired = false; s.warned = false; clearInterval(s.tick); s.tick = null;
-        store.set(key(s.courseId, 'minutes'), String(m));
-        document.querySelectorAll('#pgPresets [data-pg-min]').forEach(b => {
-            const on = Number(b.dataset.pgMin) === m;
-            b.classList.toggle('bg-emerald-600', on); b.classList.toggle('text-white', on); b.classList.toggle('border-emerald-600', on);
-            b.classList.toggle('bg-white', !on); b.classList.toggle('text-gray-700', !on); b.classList.toggle('border-gray-300', !on);
-        });
+    setSeconds: (sec) => {
+        const s = PracticalGrade.s; if (!s || !(sec > 0)) return;
+        s.total = sec; s.pausedLeft = sec; s.running = false; s.fired = false; s.warned = false; clearInterval(s.tick); s.tick = null;
+        try { s.wake && s.wake.release(); } catch (e) { /* not held */ }
+        store.set(key(s.courseId, 'seconds'), String(sec));
+        const el = $('pgClock'); if (el) el.value = fmt(sec);
         PracticalGrade.paintClock();
     },
-    reset: () => { const s = PracticalGrade.s; if (s) PracticalGrade.setMinutes(s.total / 60); },
+    reset: () => { const s = PracticalGrade.s; if (s) PracticalGrade.setSeconds(s.total); },
 
     // ---- templates: named criteria sets, kept per class on this device
     templates: (courseId) => { try { const v = JSON.parse(store.get(key(courseId, 'templates'))); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
@@ -237,6 +255,12 @@ export const PracticalGrade = {
             </div>`).join('') || '<p class="text-sm text-gray-500">No criteria. Add one, or grade with a single total below.</p>';
         const max = $('pgMax'); if (max) max.value = s.criteria.length ? String(PracticalGrade.total()) : (store.get(key(s.courseId, 'max')) || '');
         if (max) max.readOnly = s.criteria.length > 0, max.classList.toggle('bg-gray-100', s.criteria.length > 0);
+        PracticalGrade.paintCritSummary();
+    },
+
+    paintCritSummary: () => {
+        const s = PracticalGrade.s, el = $('pgCritSummary'); if (!s || !el) return;
+        el.textContent = s.criteria.length ? `${s.criteria.map(c => `${c.name || '?'} ${c.max}`).join(' · ')} = ${PracticalGrade.total()} pts` : 'none (one grade box)';
     },
 
     // ---- grades
@@ -329,7 +353,6 @@ export const PracticalGrade = {
             const t = e.target;
             if (t.closest('#recitationGradeBtn')) { PracticalGrade.fromCaller(); return; }
             if (!$('practicalModal') || !$('practicalModal').contains(t)) return;
-            const pre = t.closest('[data-pg-min]'); if (pre) { PracticalGrade.setMinutes(Number(pre.dataset.pgMin)); return; }
             if (t.closest('#pgStart')) { PracticalGrade.toggle(); return; }
             if (t.closest('#pgReset')) { PracticalGrade.reset(); return; }
             const m = t.closest('[data-pg-mode]'); if (m && PracticalGrade.s) { PracticalGrade.s.mode = m.dataset.pgMode; PracticalGrade.paintMode(); return; }
@@ -345,7 +368,7 @@ export const PracticalGrade = {
             if (t.closest('#pgTplDel')) { PracticalGrade.deleteTemplate($('pgTpl').value); return; }
             if (t.closest('#pgAddCrit') && st) {
                 if (st.criteria.length >= 20) { UI.error('Up to 20 criteria.'); return; }
-                st.criteria.push({ id: newId(), name: '', max: 10 }); PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
+                st.criteria.push({ id: newId(), name: '', max: 10 }); const box = $('pgCritBox'); if (box) box.open = true; PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
                 const last = st.criteria[st.criteria.length - 1]; const f = $(`pgCn-${last.id}`); if (f) f.focus(); return;
             }
             const del = t.closest('[data-pg-cdel]');
@@ -355,8 +378,8 @@ export const PracticalGrade = {
         document.addEventListener('input', (e) => {
             const st = PracticalGrade.s; if (!st || !$('practicalModal') || !$('practicalModal').contains(e.target)) return;
             const d = e.target.dataset;
-            if (d.pgCname) { const c = st.criteria.find(x => x.id === d.pgCname); if (c) c.name = e.target.value; }
-            else if (d.pgCmax) { const c = st.criteria.find(x => x.id === d.pgCmax); if (c && Number(e.target.value) > 0) { c.max = Number(e.target.value); const m = $('pgMax'); if (m) m.value = String(PracticalGrade.total()); } }
+            if (d.pgCname) { const c = st.criteria.find(x => x.id === d.pgCname); if (c) { c.name = e.target.value; PracticalGrade.paintCritSummary(); } }
+            else if (d.pgCmax) { const c = st.criteria.find(x => x.id === d.pgCmax); if (c && Number(e.target.value) > 0) { c.max = Number(e.target.value); const m = $('pgMax'); if (m) m.value = String(PracticalGrade.total()); PracticalGrade.paintCritSummary(); } }
             else if (d.pgCrit) PracticalGrade.paintTotal(d.pgCrit.split('|')[0]);
         });
         // Names/points changed: refresh the score boxes (labels and limits) once the field is left.
@@ -374,13 +397,20 @@ export const PracticalGrade = {
         });
         document.addEventListener('change', (e) => {
             if (e.target.id === 'pgTpl' && e.target.value !== '') { PracticalGrade.loadTemplate(e.target.value); return; }
-            if (e.target.id === 'pgCustom') { const v = Number(e.target.value); if (v >= 1 && v <= 240) PracticalGrade.setMinutes(v); }
+            if (e.target.id === 'pgClock' && PracticalGrade.s && !PracticalGrade.s.running) {
+                const sec = parseTime(e.target.value);
+                if (sec) PracticalGrade.setSeconds(sec); else { UI.error('Type minutes (15) or minutes:seconds (1:30).'); e.target.value = fmt(PracticalGrade.left()); }
+                return;
+            }
             if (e.target.id === 'pgAssessment' && PracticalGrade.s) {
+                PracticalGrade.paintLinkNote();
                 const a = PracticalGrade.s.assessments.find(x => x.Assessment_ID === e.target.value);
                 if (a && !$('pgMax').value) $('pgMax').value = a.Max_Score;
                 if (a && !$('pgActivity').value.trim()) $('pgActivity').value = a.Title || '';
             }
         });
+        document.addEventListener('focusin', (e) => { if (e.target.id === 'pgClock' && !e.target.readOnly) setTimeout(() => e.target.select(), 0); });
+        document.addEventListener('keydown', (e) => { if (e.target.id === 'pgClock' && e.key === 'Enter') e.target.blur(); });
         // Coming back to the app: show the true time at once.
         document.addEventListener('visibilitychange', () => { if (PracticalGrade.s && document.visibilityState === 'visible') PracticalGrade.paintClock(); });
     },
