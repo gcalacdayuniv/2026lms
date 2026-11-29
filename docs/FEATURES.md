@@ -791,3 +791,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Rules: Worker refuses a criterion score outside 0..points, more than 20 criteria, or a grade that does not match the criteria total. Lecturer-only (not in RULES); data never reaches students. Saving the same activity again replaces the grade, so a grade can be corrected from the grading screen.
 - Tests: worker.test.mjs "Practical grades" (criteria saved and returned, mismatch/over-limit refused); phone-check.cjs (review card shows criteria).
 - Deploy: Worker (new column and route fields) + site files (sw `portal-shell-v152`).
+
+## Group caller: manual pick and individual students
+- What: in the Group caller the lecturer can tap any group in the "Or pick one yourself" list (searchable) instead of drawing, and switch **Groups / Individual students**. Students mode draws or picks one student from the chosen set (everyone in its groups plus unassigned). A picked one counts as called. Grade with timer then opens for the group, or for the single student (criteria plus Notes; no group name stored).
+- Rules: called lists are separate for groups and students (per class, set, day, on this device); Reset called clears the current kind; absent students are not graded.
+- Tests: phone-check.cjs (manual pick, 6 students listed, single-student grading keeps Notes).
+- Deploy: site files only (sw `portal-shell-v153`).

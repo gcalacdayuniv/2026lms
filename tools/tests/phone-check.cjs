@@ -86,6 +86,21 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('gcGrade').click()); await page.waitForTimeout(700); await look('group grade screen');
     const gradeOpen = await page.evaluate(() => !!document.querySelector('#practicalGradeModal, [id^="practical"]'));
     if (!gradeOpen) errors.push('Grade with timer did not open from the group caller');
+    // Manual pick and individual students: tap a group from the list; switch to students and grade one.
+    await page.evaluate(() => document.getElementById('gcReset').click());
+    await page.evaluate(() => document.querySelector('[data-gc-pick="Group 2"]').click()); await page.waitForTimeout(200);
+    const manual = await page.evaluate(() => ({ stage: document.querySelector('#gcStage p')?.textContent, canGrade: !document.getElementById('gcGrade').disabled, status: document.getElementById('gcStatus').textContent }));
+    if (manual.stage !== 'Group 2' || !manual.canGrade || !manual.status.startsWith('2 of 3')) errors.push('manual group pick failed: ' + JSON.stringify(manual));
+    await page.evaluate(() => document.querySelector('[data-gc-kind="student"]').click()); await page.waitForTimeout(200);
+    const studs = await page.evaluate(() => document.querySelectorAll('#gcPick [data-gc-pick]').length);
+    await page.evaluate(() => document.querySelector('#gcPick [data-gc-pick]').click()); await page.waitForTimeout(200);
+    if (studs !== 6 || !(await page.evaluate(() => !document.getElementById('gcGrade').disabled))) errors.push('individual student pick failed (' + studs + ' students)');
+    await page.evaluate(() => document.getElementById('gcGrade').click()); await page.waitForTimeout(500);
+    if (!(await page.evaluate(() => !!document.querySelector('#practicalModal [data-pg-note]')))) errors.push('single student grading should keep the notes box');
+    await page.evaluate(() => document.querySelector('#practicalModal [data-overlay-close]').click()); await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelector('[data-gc-kind="group"]').click());
+    await page.evaluate(() => document.querySelector('[data-gc-pick="Group 2"]').click()); await page.waitForTimeout(200);
+    await page.evaluate(() => document.getElementById('gcGrade').click()); await page.waitForTimeout(500);
     // Criteria: no free notes in a group call; add a criterion; total = sum; saved score and criteria lines are posted.
     if (await page.evaluate(() => !!document.querySelector('[data-pg-note]'))) errors.push('group call still shows a notes box');
     let posted = null; page.on('request', rq => { if (rq.url().includes('/api/practical-grade-save')) posted = rq.postData(); });
