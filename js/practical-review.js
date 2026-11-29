@@ -4,7 +4,7 @@
 import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml } from './html-utils.js';
-import { fmt } from './course-practical.js';
+import { fmt, PracticalGrade } from './course-practical.js';
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => String(Math.round(Number(n) * 100) / 100);
@@ -63,11 +63,12 @@ export const PracticalReview = {
         const act = $('prvActivity').value, list = s.grades.filter(g => g.Activity === act);
         if (!list.length) { box.innerHTML = '<p class="text-sm text-gray-500">Nothing saved yet. Use Grade with timer in the Student Caller.</p>'; return; }
         const cards = PracticalReview.cards(list).sort((a, b) => (a.title || a.rows[0].Name || '').localeCompare(b.title || b.rows[0].Name || ''));
+        s.shown = cards;
         const scored = list.filter(g => g.Score != null);
         const avg = scored.length ? num(scored.reduce((a, g) => a + Number(g.Score), 0) / scored.length) : '';
         const max = list[0].Max_Score;
         box.innerHTML = `<p class="text-sm text-gray-600 mb-3">${cards.length} card${cards.length === 1 ? '' : 's'}, ${list.length} student${list.length === 1 ? '' : 's'}${avg !== '' ? ` · average ${avg}${max ? ' / ' + num(max) : ''}` : ''}</p>` +
-            cards.map(c => {
+            cards.map((c, idx) => {
                 const g = c.rows[0], parts = g.Criteria || [];
                 const names = c.rows.map(r => escapeHtml(r.Name || r.Student_ID)).join(', ');
                 const mx = g.Max_Score != null ? g.Max_Score : parts.reduce((a, p) => a + Number(p.max), 0);
@@ -80,13 +81,26 @@ export const PracticalReview = {
                     ${parts.length ? `<ul class="mt-2 space-y-1.5">${parts.map(p => `<li><div class="flex justify-between text-sm"><span class="font-medium text-gray-700">${escapeHtml(p.name)}</span><span class="font-bold tabular-nums">${num(p.score)} / ${num(p.max)}</span></div>
                         <div class="h-1.5 rounded bg-gray-100 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.max(0, Math.min(100, Number(p.max) ? p.score / p.max * 100 : 0))}%"></div></div></li>`).join('')}</ul>` : ''}
                     ${g.Notes && !parts.length ? `<p class="mt-2 text-sm text-gray-700 whitespace-pre-wrap">${escapeHtml(g.Notes)}</p>` : (g.Notes && g.Notes.split('\n').slice(1).join('\n') ? `<p class="mt-2 text-sm text-gray-700 whitespace-pre-wrap">${escapeHtml(g.Notes.split('\n').slice(1).join('\n'))}</p>` : '')}
-                    <p class="mt-2 text-xs text-gray-500">${escapeHtml(when(g.Updated_At))}${g.Timer_Seconds ? ` · time used ${fmt(g.Elapsed_Seconds || 0)} of ${fmt(g.Timer_Seconds)}` : ''}${g.Assessment_ID ? ' · copied to Record Scores' : ''}</p>
+                    <div class="mt-2 flex items-center justify-between gap-2"><p class="text-xs text-gray-500">${escapeHtml(when(g.Updated_At))}${g.Timer_Seconds ? ` · time used ${fmt(g.Elapsed_Seconds || 0)} of ${fmt(g.Timer_Seconds)}` : ''}${g.Assessment_ID ? ' · copied to Record Scores' : ''}</p>
+                        <button type="button" data-prv-edit="${idx}" class="min-h-[44px] px-4 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button></div>
                 </article>`;
             }).join('');
     },
 
+    // Reopen a saved card in the grading screen with its criteria and scores; saving replaces the old grade.
+    edit: (idx) => {
+        const s = PracticalReview.s, c = s && s.shown && s.shown[idx]; if (!c) return;
+        const g = c.rows[0];
+        PracticalGrade.open({
+            courseId: s.courseId, targets: c.rows.map(r => ({ User_ID: r.Student_ID, Name: r.Name || r.Student_ID })),
+            groupName: c.title || '', setId: g.Set_ID || '',
+            edit: { activity: g.Activity, assessmentId: g.Assessment_ID || '', criteria: g.Criteria || [], score: g.Score, notes: g.Notes || '' }
+        });
+    },
+
     init: () => {
         document.addEventListener('click', (e) => {
+            const ed = e.target.closest('[data-prv-edit]'); if (ed) { PracticalReview.edit(Number(ed.dataset.prvEdit)); return; }
             if (e.target.closest('#openPracticalReviewBtn, #gcReview')) PracticalReview.open(window.location.hash.replace('#class-', ''));
         });
         document.addEventListener('change', (e) => { if (e.target.id === 'prvActivity') PracticalReview.paint(); });

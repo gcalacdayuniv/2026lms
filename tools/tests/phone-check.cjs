@@ -121,6 +121,21 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('gcReview')?.click()); await page.waitForTimeout(700); await look('practical review');
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
     if (!rev.has || rev.one !== 1) errors.push('review did not show the saved criteria in one group card: ' + JSON.stringify(rev));
+    // Edit from Saved grades: criteria and scores come back; quick-score and templates work.
+    await page.evaluate(() => document.querySelector('[data-prv-edit]').click()); await page.waitForTimeout(600); await look('edit saved grade');
+    const ed = await page.evaluate(() => ({ act: document.getElementById('pgActivity').value, vals: [...document.querySelectorAll('[data-pg-crit]')].map(i => i.value), names: [...document.querySelectorAll('[data-pg-cname]')].map(i => i.value), total: document.getElementById('pgT-*')?.textContent, max: document.getElementById('pgMax').value }));
+    if (ed.act !== 'Practical 1' || ed.vals.join() !== '8,5' || ed.names.join() !== 'Content,Teamwork' || ed.total !== '13' || ed.max !== '15') errors.push('edit did not restore the saved grade: ' + JSON.stringify(ed));
+    await page.evaluate(() => document.querySelector('[data-pg-quick="full"]').click());
+    await page.evaluate(() => document.querySelector('[data-pg-quick="half"]').click());   // first half: criterion 1 → 5, then full on criterion 1 earlier gets replaced
+    const quick = await page.evaluate(() => [...document.querySelectorAll('[data-pg-crit]')].map(i => i.value).join());
+    if (quick !== '5,5') errors.push('quick score wrong: ' + quick);
+    await page.fill('#pgTplName', 'Major Term'); await page.evaluate(() => document.getElementById('pgTplSave').click()); await page.waitForTimeout(200);
+    await page.evaluate(() => document.getElementById('pgCn-' + document.querySelector('[data-pg-cname]').dataset.pgCname)); 
+    await page.evaluate(() => { const el = document.querySelector('[data-pg-cdel]'); el.click(); }); await page.waitForTimeout(100);
+    const afterDel = await page.evaluate(() => document.querySelectorAll('[data-pg-cname]').length);
+    await page.selectOption('#pgTpl', { index: 1 }); await page.waitForTimeout(200);
+    const loaded = await page.evaluate(() => [...document.querySelectorAll('[data-pg-cname]')].map(i => i.value).join());
+    if (afterDel !== 1 || loaded !== 'Content,Teamwork') errors.push('template did not reload the criteria: ' + afterDel + ' / ' + loaded);
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up'];   // used in index.html but never had a style (not even with the old CDN)

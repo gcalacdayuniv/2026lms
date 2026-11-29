@@ -797,3 +797,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Rules: called lists are separate for groups and students (per class, set, day, on this device); Reset called clears the current kind; absent students are not graded.
 - Tests: phone-check.cjs (manual pick, 6 students listed, single-student grading keeps Notes).
 - Deploy: site files only (sw `portal-shell-v153`).
+
+## Grading: criteria templates, quick scores, edit saved grades
+- Templates: in the Grade with timer screen, "Save these criteria as..." stores a named set (criteria + points) per class on this device (max 30); the Templates list loads one, the trash button deletes it (confirm). Saving the same name replaces it.
+- Quick scores: each criterion box has 0 / ½ / Full buttons (44px) that fill 0, half or the full points.
+- Edit: each card in Saved grades has an Edit button. It reopens the grading screen with the activity, criteria, points, scores, notes (single student), assessment choice and members. Saving replaces the old grade (same activity, same students); a copy in Record Scores is updated if an assessment is chosen.
+- Tests: phone-check.cjs (edit restores 8/5 and total 13/15, quick scores, template save/delete/load). No Worker change.
+- Deploy: site files only (sw `portal-shell-v154`).

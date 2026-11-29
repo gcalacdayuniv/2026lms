@@ -40,15 +40,20 @@ export const PracticalGrade = {
     s: null,   // state of the open screen
 
     // targets: [{ User_ID, Name }]; groupName/setId when a group was called.
-    open: async ({ courseId, targets, groupName = '', setId = '' }) => {
+    open: async ({ courseId, targets, groupName = '', setId = '', edit = null }) => {
         if (!courseId || !targets || !targets.length) return;
         PracticalGrade.close(true);
-        const minutes = Number(store.get(key(courseId, 'minutes'))) || 10;
+        const minutes = Number(store.get(key(courseId, 'minutes'))) || 10;   // an edit shows the saved timer below
         PracticalGrade.s = {
             courseId, targets, groupName, setId, mode: targets.length > 1 ? 'group' : 'one',
             total: minutes * 60, startedAt: 0, pausedLeft: minutes * 60, running: false, fired: false, warned: false, tick: null, wake: null,
-            assessments: [], criteria: PracticalGrade.loadCriteria(courseId)
+            assessments: [], criteria: PracticalGrade.loadCriteria(courseId), edit, prefill: {}
         };
+        const s0 = PracticalGrade.s;
+        if (edit) {   // reopening a saved grade: its criteria, points and scores come back
+            if (edit.criteria && edit.criteria.length) s0.criteria = edit.criteria.map(c => ({ id: newId(), name: String(c.name || ''), max: Number(c.max) || 10 }));
+            s0.prefill['*'] = { score: edit.score, notes: edit.notes || '', crit: s0.criteria.map((c, i) => (edit.criteria && edit.criteria[i] ? edit.criteria[i].score : '')) };
+        }
         const many = targets.length > 1;
         const who = many ? `${groupName ? escapeHtml(groupName) + ' · ' : ''}${targets.length} students` : escapeHtml(targets[0].Name);
         UI.overlay({
@@ -83,7 +88,7 @@ export const PracticalGrade = {
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
                     <div class="sm:col-span-2"><label for="pgActivity" class="${LABEL}">Activity</label>
-                        <input id="pgActivity" type="text" maxlength="80" placeholder="e.g. Practical 1" value="${escapeHtml(store.get(key(courseId, 'activity')) || '')}" class="${FIELD}"></div>
+                        <input id="pgActivity" type="text" maxlength="80" placeholder="e.g. Practical 1" value="${escapeHtml((edit && edit.activity) || store.get(key(courseId, 'activity')) || '')}" class="${FIELD}"></div>
                     <div><label for="pgMax" class="${LABEL}">Highest score (total of criteria)</label>
                         <input id="pgMax" type="number" readonly class="${FIELD} bg-gray-100 font-black"></div>
                     <div class="sm:col-span-3"><label for="pgAssessment" class="${LABEL}">Also save the grade as a score in</label>
@@ -94,6 +99,13 @@ export const PracticalGrade = {
                     <div class="flex items-center justify-between mb-2"><h4 class="${LABEL} mb-0">Criteria</h4>
                         <button type="button" id="pgAddCrit" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add criterion</button></div>
                     <div id="pgCriteria"></div>
+                    <div class="mt-3 pt-3 border-t border-gray-100">
+                        <label class="${LABEL}" for="pgTpl">Templates</label>
+                        <div class="flex gap-2 mb-2"><select id="pgTpl" class="${FIELD}"></select>
+                            <button type="button" id="pgTplDel" class="min-w-[44px] min-h-[44px] rounded-md text-red-600 hover:bg-red-50" aria-label="Delete this template"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>
+                        <div class="flex gap-2"><input id="pgTplName" type="text" maxlength="40" placeholder="Save these criteria as... (e.g. Practical)" class="${FIELD}">
+                            <button type="button" id="pgTplSave" class="min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold whitespace-nowrap">Save template</button></div>
+                    </div>
                 </section>
 
                 ${many ? `<div class="flex gap-2 mb-3" role="group" aria-label="How to grade">
@@ -107,6 +119,7 @@ export const PracticalGrade = {
                 </div>
             </div>`
         });
+        PracticalGrade.paintTemplates();
         PracticalGrade.paintCriteria();
         PracticalGrade.paintMode();
         PracticalGrade.paintClock();
@@ -127,7 +140,7 @@ export const PracticalGrade = {
             const r = await apiFetch(`/api/assessments?courseId=${encodeURIComponent(s.courseId)}`);
             s.assessments = r.assessments || [];
             const sel = $('pgAssessment'); if (!sel || PracticalGrade.s !== s) return;
-            const last = store.get(key(s.courseId, 'assessment')) || '';
+            const last = (s.edit ? s.edit.assessmentId : store.get(key(s.courseId, 'assessment'))) || '';
             sel.innerHTML = '<option value="">Do not copy to Record Scores</option>' + s.assessments.map(a =>
                 `<option value="${escapeHtml(a.Assessment_ID)}" ${a.Assessment_ID === last ? 'selected' : ''}>${escapeHtml(a.Title || 'Untitled')} (${escapeHtml(String(a.Term || ''))}, ${a.Max_Score} pts)</option>`).join('');
         } catch (err) { /* the grade can still be saved without copying it */ }
@@ -176,6 +189,35 @@ export const PracticalGrade = {
     },
     reset: () => { const s = PracticalGrade.s; if (s) PracticalGrade.setMinutes(s.total / 60); },
 
+    // ---- templates: named criteria sets, kept per class on this device
+    templates: (courseId) => { try { const v = JSON.parse(store.get(key(courseId, 'templates'))); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
+    paintTemplates: (pick = '') => {
+        const s = PracticalGrade.s, sel = $('pgTpl'); if (!s || !sel) return;
+        sel.innerHTML = '<option value="">Templates: choose to load</option>' + PracticalGrade.templates(s.courseId).map((t, i) => `<option value="${i}" ${String(i) === String(pick) ? 'selected' : ''}>${escapeHtml(t.name)} (${t.criteria.length} criteria, ${t.criteria.reduce((a, c) => a + Number(c.max), 0)} pts)</option>`).join('');
+    },
+    saveTemplate: () => {
+        const s = PracticalGrade.s; if (!s) return;
+        const name = $('pgTplName').value.trim();
+        if (!name) { UI.error('Type a template name first.'); $('pgTplName').focus(); return; }
+        if (!s.criteria.length || s.criteria.some(c => !c.name.trim())) { UI.error('Name every criterion before saving a template.'); return; }
+        const list = PracticalGrade.templates(s.courseId), t = { name, criteria: s.criteria.map(c => ({ name: c.name.trim(), max: c.max })) };
+        const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+        if (i >= 0) list[i] = t; else list.push(t);
+        store.set(key(s.courseId, 'templates'), JSON.stringify(list.slice(0, 30)));
+        $('pgTplName').value = ''; PracticalGrade.paintTemplates(i >= 0 ? i : list.length - 1); UI.success(`Template "${name}" saved.`);
+    },
+    loadTemplate: (i) => {
+        const s = PracticalGrade.s, t = s && PracticalGrade.templates(s.courseId)[i]; if (!t) return;
+        s.criteria = t.criteria.map(c => ({ id: newId(), name: c.name, max: Number(c.max) || 10 }));
+        PracticalGrade.saveCriteria(); PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
+    },
+    deleteTemplate: async (i) => {
+        const s = PracticalGrade.s, list = s ? PracticalGrade.templates(s.courseId) : [], t = list[i]; if (!t) { UI.error('Choose a template first.'); return; }
+        const yes = await UI.confirm({ title: 'Delete template?', message: `"${t.name}" will be removed. Saved grades are not affected.`, confirmText: 'Delete' });
+        if (!yes || PracticalGrade.s !== s) return;
+        list.splice(i, 1); store.set(key(s.courseId, 'templates'), JSON.stringify(list)); PracticalGrade.paintTemplates();
+    },
+
     // ---- criteria (kept per class on this device; the lecturer can add, rename, change points or remove)
     loadCriteria: (courseId) => {
         try { const v = JSON.parse(store.get(key(courseId, 'criteria'))); if (Array.isArray(v) && v.length) return v.slice(0, 20).map(c => ({ id: newId(), name: String(c.name || '').slice(0, 60), max: Number(c.max) > 0 ? Number(c.max) : 10 })); } catch (e) { /* use the default */ }
@@ -207,6 +249,7 @@ export const PracticalGrade = {
             b.setAttribute('aria-pressed', String(on));
         });
         const keep = {};   // what was typed stays when switching or when a criterion is added
+        const pf = (s.prefill && s.prefill['*']) || null;   // a reopened saved grade fills the first card
         box.querySelectorAll('[data-pg-score]').forEach(i => { keep[`s${i.dataset.pgScore}`] = i.value; });
         box.querySelectorAll('[data-pg-crit]').forEach(i => { keep[`c${i.dataset.pgCrit}`] = i.value; });
         box.querySelectorAll('[data-pg-note]').forEach(i => { keep[`n${i.dataset.pgNote}`] = i.value; });
@@ -216,12 +259,16 @@ export const PracticalGrade = {
                 ${name ? `<p class="font-bold text-gray-800 mb-2">${escapeHtml(name)}</p>` : ''}
                 ${useCrit ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${s.criteria.map(c => `
                     <div><label class="${LABEL}" for="pgC-${escapeHtml(id)}-${c.id}">${escapeHtml(c.name || 'Criterion')} <span class="normal-case text-gray-400">/ ${escapeHtml(String(c.max))}</span></label>
-                        <input id="pgC-${escapeHtml(id)}-${c.id}" data-pg-crit="${escapeHtml(id)}|${c.id}" type="number" min="0" max="${escapeHtml(String(c.max))}" step="any" inputmode="decimal" value="${escapeHtml(keep[`c${id}|${c.id}`] || '')}" class="${FIELD} text-xl font-black text-center"></div>`).join('')}</div>
+                        <input id="pgC-${escapeHtml(id)}-${c.id}" data-pg-crit="${escapeHtml(id)}|${c.id}" type="number" min="0" max="${escapeHtml(String(c.max))}" step="any" inputmode="decimal" value="${escapeHtml(String(keep[`c${id}|${c.id}`] ?? (pf && (id === '*' || s.targets.length === 1 || id === s.targets[0].User_ID) && pf.crit[s.criteria.indexOf(c)] !== undefined ? pf.crit[s.criteria.indexOf(c)] : '')))}" class="${FIELD} text-xl font-black text-center">
+                        <div class="flex gap-1 mt-1" role="group" aria-label="Quick score for ${escapeHtml(c.name || 'criterion')}">
+                            <button type="button" data-pg-quick="0" data-pg-for="pgC-${escapeHtml(id)}-${c.id}" class="flex-1 min-h-[44px] rounded border border-gray-300 text-sm font-bold text-gray-600 bg-white">0</button>
+                            <button type="button" data-pg-quick="half" data-pg-for="pgC-${escapeHtml(id)}-${c.id}" class="flex-1 min-h-[44px] rounded border border-gray-300 text-sm font-bold text-gray-600 bg-white">½</button>
+                            <button type="button" data-pg-quick="full" data-pg-for="pgC-${escapeHtml(id)}-${c.id}" class="flex-1 min-h-[44px] rounded border border-emerald-300 text-sm font-bold text-emerald-700 bg-emerald-50">Full</button></div></div>`).join('')}</div>
                     <p class="mt-3 text-right text-sm font-bold text-gray-600">Total <span id="pgT-${escapeHtml(id)}" class="text-2xl font-black text-emerald-600 tabular-nums">0</span> / ${PracticalGrade.total()}</p>`
                 : `<div><label class="${LABEL}" for="pgS-${escapeHtml(id)}">Grade</label>
-                    <input id="pgS-${escapeHtml(id)}" data-pg-score="${escapeHtml(id)}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(keep[`s${id}`] || '')}" class="${FIELD} text-2xl font-black text-center"></div>`}
+                    <input id="pgS-${escapeHtml(id)}" data-pg-score="${escapeHtml(id)}" type="number" min="0" step="any" inputmode="decimal" value="${escapeHtml(String(keep[`s${id}`] ?? (pf && s.targets.length >= 1 && pf.score != null ? pf.score : '')))}" class="${FIELD} text-2xl font-black text-center"></div>`}
                 ${showNotes ? `<div class="mt-3"><label class="${LABEL}" for="pgN-${escapeHtml(id)}">Notes</label>
-                    <textarea id="pgN-${escapeHtml(id)}" data-pg-note="${escapeHtml(id)}" rows="2" maxlength="1500" placeholder="What went well, what to improve..." class="${FIELD}">${escapeHtml(keep[`n${id}`] || '')}</textarea></div>` : ''}
+                    <textarea id="pgN-${escapeHtml(id)}" data-pg-note="${escapeHtml(id)}" rows="2" maxlength="1500" placeholder="What went well, what to improve..." class="${FIELD}">${escapeHtml(keep[`n${id}`] ?? (pf && s.targets.length === 1 ? (pf.notes || '').split('\n').filter(l => !/^.+ \d+(\.\d+)?\/\d+(\.\d+)?(; |$)/.test(l)).join('\n') : ''))}</textarea></div>` : ''}
             </div>`;
         box.innerHTML = s.mode === 'each'
             ? s.targets.map(t => one(t.User_ID, t.Name)).join('')
@@ -287,6 +334,15 @@ export const PracticalGrade = {
             if (t.closest('#pgReset')) { PracticalGrade.reset(); return; }
             const m = t.closest('[data-pg-mode]'); if (m && PracticalGrade.s) { PracticalGrade.s.mode = m.dataset.pgMode; PracticalGrade.paintMode(); return; }
             const st = PracticalGrade.s;
+            const q = t.closest('[data-pg-quick]');
+            if (q && st) {   // quick score: 0, half or full points of that criterion
+                const inp = $(q.dataset.pgFor); if (!inp) return;
+                const mx = Number(inp.max) || 0;
+                inp.value = q.dataset.pgQuick === 'full' ? String(mx) : q.dataset.pgQuick === 'half' ? String(Math.round(mx / 2 * 100) / 100) : '0';
+                inp.dispatchEvent(new Event('input', { bubbles: true })); return;
+            }
+            if (t.closest('#pgTplSave')) { PracticalGrade.saveTemplate(); return; }
+            if (t.closest('#pgTplDel')) { PracticalGrade.deleteTemplate($('pgTpl').value); return; }
             if (t.closest('#pgAddCrit') && st) {
                 if (st.criteria.length >= 20) { UI.error('Up to 20 criteria.'); return; }
                 st.criteria.push({ id: newId(), name: '', max: 10 }); PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
@@ -317,6 +373,7 @@ export const PracticalGrade = {
             document.querySelectorAll('[data-pg-card]').forEach(card => { const t = card.querySelector('p span[id^="pgT-"]'); if (t && t.parentElement) t.parentElement.lastChild.textContent = ` / ${PracticalGrade.total()}`; });
         });
         document.addEventListener('change', (e) => {
+            if (e.target.id === 'pgTpl' && e.target.value !== '') { PracticalGrade.loadTemplate(e.target.value); return; }
             if (e.target.id === 'pgCustom') { const v = Number(e.target.value); if (v >= 1 && v <= 240) PracticalGrade.setMinutes(v); }
             if (e.target.id === 'pgAssessment' && PracticalGrade.s) {
                 const a = PracticalGrade.s.assessments.find(x => x.Assessment_ID === e.target.value);
