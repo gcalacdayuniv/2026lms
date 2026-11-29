@@ -124,7 +124,7 @@ export const buildExamPrintHtml = ({ title = '', course = '', questions, withKey
             const start = n + 1, sp = spanOf(q);
             n += sp;
             const pts = pointsOf(q) !== 1 ? ` <span class="pts">(${pointsOf(q)} pts)</span>` : '';
-            return `<div class="q">${rangeOf(start, sp)}. ${esc(q.text)}${q.bonus ? ' <i>(bonus)</i>' : ''}${pts}${body(q, start)}</div>`;
+            return `<div class="q">${rangeOf(start, sp)}. ${q.type === 'match' ? `<b>${esc(q.text)}</b>` : esc(q.text)}${q.bonus ? ' <i>(bonus)</i>' : ''}${pts}${body(q, start)}</div>`;
         }).join('');
         return `<div class="part">${esc(partTitle(p, list.map(q => q.type)))}</div>${items}`;
     }).join('');

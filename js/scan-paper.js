@@ -65,7 +65,7 @@ export const buildScanPaperHtml = ({ title = '', course = '', built, set = 0, mo
         const paper = [...byPart.keys()].sort((a, b) => a - b).map(p => {
             const list = byPart.get(p);
             return `<div class="part">${esc(partTitle(p, list.map(it => (it.t === 'manual' ? it.type : it.t))))}</div>` + list.map(it =>
-                `<div class="q">${itemLabel(it)}. ${esc(it.text)} ${questionPoints(it.row) === 1 ? '' : `<span class="pts">(${questionPoints(it.row)} pts)</span>`}${it.bonus ? ' <i>(bonus)</i>' : ''}${bodyOf(it)}</div>`).join('');
+                `<div class="q">${itemLabel(it)}. ${it.t === 'match' ? `<b>${esc(it.text)}</b>` : esc(it.text)} ${questionPoints(it.row) === 1 ? '' : `<span class="pts">(${questionPoints(it.row)} pts)</span>`}${it.bonus ? ' <i>(bonus)</i>' : ''}${bodyOf(it)}</div>`).join('');
         }).join('');
         inner = `<div id="src">${head}${paper}</div>${PAGINATE_SCRIPT}`;
     }

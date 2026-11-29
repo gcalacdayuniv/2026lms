@@ -845,3 +845,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - The scanner questionnaire (`js/scan-paper.js`) no longer prints "Shade the letter of your answer on the answer sheet", "Shade T for True or F for False...", the matching/ordering/number "shade..." lines or "Write your answer on the line numbered..." (the answer sheet itself carries those instructions). The "(1 pt)" after a question is gone too; points show only when a question is not worth 1 ("(2 pts)").
 - Kept because they change how a question is read: "Select all that apply." (multiple answer), "List N items." (enumeration), "Arrange in the correct order (1 = first)." (ordering) and the "Choices:" label of matching. The plain exam printout (`js/exam-print.js`) is unchanged.
 - Deploy: site files only (sw `portal-shell-v161`).
+
+## Matching question in bold on the printout
+- The question line of a Matching question is printed in bold, in the scanner questionnaire (`js/scan-paper.js`) and the plain exam printout (`js/exam-print.js`), so it stands apart from the numbered items under it. Deploy: site files only (sw `portal-shell-v162`).
