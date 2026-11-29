@@ -823,3 +823,11 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Migration: templates kept on the phone by the earlier version are uploaded once when the grading screen opens, then cleared.
 - Tests: worker.test.mjs (shared across same-title classes, hidden from other title/lecturer, same name replaces, bad refused, delete); phone-check.cjs (save, delete, reload).
 - Deploy: Worker + site files (sw `portal-shell-v157`). The table is created automatically.
+
+## Grading screen: one Setup box, dropdown scores, sticky timer, day memory
+- Setup: Activity, Total pts, the Record Scores link, the criteria editor and the templates are in one collapsible **Setup** box. Its closed line shows "activity · total pts · link". It starts open only when no activity is remembered.
+- Remembered for the day (per class, on this device, `practical_day_<course>`): activity and Record Scores link, so the next group starts with the same setup. The criteria (and a loaded template) stay as last used; the timer keeps its last time.
+- Scores: each criterion is a dropdown (whole steps up to 20 points, steps of 5 up to 50, 10 up to 100) with "Type..." to enter any number; a score not on the list is added to it. Cells are in a grid of 3 columns on a phone, 4 from 640 px, 5 from 768 px, 6 from 1280 px, and the screen is up to 64rem wide from 768 px. The 0 / ½ / Full buttons were replaced by the dropdown.
+- Timer: digits are bigger (4.25rem) and the timer bar is sticky at the top while scrolling.
+- Tests: phone-check.cjs (setup summary, 3+ columns, dropdown and typed scores, sticky timer, activity remembered).
+- Deploy: site files only (sw `portal-shell-v158`).

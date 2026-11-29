@@ -114,8 +114,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.querySelector('[data-gc-pick="Group 2"]').click()); await page.waitForTimeout(200);
     await page.evaluate(() => document.getElementById('gcGrade').click()); await page.waitForTimeout(500);
     // Timer: set by tapping the digits, start/pause/reset are icon buttons; criteria and Record Scores link are collapsed.
-    const fold = await page.evaluate(() => ({ crit: document.getElementById('pgCritBox').open, link: document.getElementById('pgLinkBox').open, summary: document.getElementById('pgCritSummary').textContent }));
-    if (fold.crit || fold.link || !/Content 10 · Delivery 10 = 20 pts/.test(fold.summary)) errors.push('criteria/link should start collapsed with a summary: ' + JSON.stringify(fold));
+    const fold = await page.evaluate(() => ({ open: document.getElementById('pgSetup').open, note: document.getElementById('pgSetupNote').textContent, cols: getComputedStyle(document.querySelector('[data-pg-cell]').parentElement).gridTemplateColumns.split(' ').length }));
+    if (!fold.open || !/20 pts/.test(fold.note) || fold.cols < 3) errors.push('setup box should start open (no activity yet) with a summary and 3+ score columns: ' + JSON.stringify(fold));
     await page.fill('#pgClock', '15'); await page.press('#pgClock', 'Enter'); await page.waitForTimeout(150);
     const t15 = await page.inputValue('#pgClock');
     await page.fill('#pgClock', '1:30'); await page.press('#pgClock', 'Enter'); await page.waitForTimeout(150);
@@ -127,6 +127,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('pgReset').click()); await page.waitForTimeout(150);
     if ((await page.inputValue('#pgClock')) !== '1:30') errors.push('timer reset did not return to the set time');
     await look('compact grading'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    // The timer stays on top while scrolling; the activity is remembered for the day.
+    await page.evaluate(() => { const p = document.querySelector('#practicalModal .sheet-panel') || document.getElementById('practicalModal'); p.scrollTop = p.scrollHeight; }); await page.waitForTimeout(150);
+    const stick = await page.evaluate(() => Math.round(document.getElementById('pgClock').getBoundingClientRect().top));
+    if (stick > 60) errors.push('timer scrolled away (top ' + stick + ')');
+    await page.evaluate(() => { const p = document.querySelector('#practicalModal .sheet-panel') || document.getElementById('practicalModal'); p.scrollTop = 0; });
     // Criteria: no free notes in a group call; add a criterion; total = sum; saved score and criteria lines are posted.
     if (await page.evaluate(() => !!document.querySelector('[data-pg-note]'))) errors.push('group call still shows a notes box');
     let posted = null; page.on('request', rq => { if (rq.url().includes('/api/practical-grade-save')) posted = rq.postData(); });
@@ -143,6 +148,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const pgErr = await page.evaluate(() => document.getElementById('pgError')?.textContent); if (pgErr) errors.push('pgError: ' + pgErr);
     let body = null; try { body = JSON.parse(posted); } catch (e) { /* not sent */ }
     if (!body || body.entries.length !== 2 || body.entries[0].score !== 20 || body.maxScore !== '25' || !/Content 8\/10; Delivery 7\/10; Teamwork 5\/5/.test(body.entries[0].notes)) errors.push('criteria save payload wrong: ' + posted);
+    const dayMem = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('practical_day_C1')) || {}; } catch (e) { return {}; } });
+    if (dayMem.activity !== 'Practical 1') errors.push('activity not remembered for the day: ' + JSON.stringify(dayMem));
     // Review: the saved criteria and points can be opened again.
     await page.evaluate(() => document.getElementById('gcReview')?.click()); await page.waitForTimeout(700); await look('practical review');
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
@@ -151,11 +158,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.querySelector('[data-prv-edit]').click()); await page.waitForTimeout(600); await look('edit saved grade');
     const ed = await page.evaluate(() => ({ act: document.getElementById('pgActivity').value, vals: [...document.querySelectorAll('[data-pg-crit]')].map(i => i.value), names: [...document.querySelectorAll('[data-pg-cname]')].map(i => i.value), total: document.getElementById('pgT-*')?.textContent, max: document.getElementById('pgMax').value }));
     if (ed.act !== 'Practical 1' || ed.vals.join() !== '8,5' || ed.names.join() !== 'Content,Teamwork' || ed.total !== '13' || ed.max !== '15') errors.push('edit did not restore the saved grade: ' + JSON.stringify(ed));
-    await page.evaluate(() => document.querySelector('[data-pg-quick="full"]').click());
-    await page.evaluate(() => document.querySelector('[data-pg-quick="half"]').click());   // first half: criterion 1 → 5, then full on criterion 1 earlier gets replaced
-    const quick = await page.evaluate(() => [...document.querySelectorAll('[data-pg-crit]')].map(i => i.value).join());
-    if (quick !== '5,5') errors.push('quick score wrong: ' + quick);
-    await page.evaluate(() => { document.getElementById('pgCritBox').open = true; });
+    // Dropdown scores: pick from the list, or choose Type... and enter any number.
+    await page.selectOption('[data-pg-sel]', '10'); await page.waitForTimeout(100);
+    const viaList = await page.evaluate(() => document.querySelector('[data-pg-crit]').value);
+    await page.selectOption('[data-pg-sel]', '__type'); await page.waitForTimeout(100);
+    const typing = await page.evaluate(() => ({ inputShown: !document.querySelector('[data-pg-crit]').classList.contains('hidden'), selHidden: document.querySelector('[data-pg-sel]').classList.contains('hidden') }));
+    await page.fill('[data-pg-crit]', '7.5'); await page.evaluate(() => document.querySelector('[data-pg-crit]').blur()); await page.waitForTimeout(150);
+    const after = await page.evaluate(() => ({ sel: document.querySelector('[data-pg-sel]').value, hidden: document.querySelector('[data-pg-crit]').classList.contains('hidden'), tot: document.getElementById('pgT-*').textContent }));
+    if (viaList !== '10' || !typing.inputShown || !typing.selHidden || after.sel !== '7.5' || !after.hidden || after.tot !== '12.5') errors.push('dropdown score failed: ' + JSON.stringify({ viaList, typing, after }));
+    await page.selectOption('[data-pg-sel]', '5'); await page.waitForTimeout(100);
+    await page.evaluate(() => { document.getElementById('pgSetup').open = true; });
     await page.fill('#pgTplName', 'Major Term'); await page.evaluate(() => document.getElementById('pgTplSave').click()); await page.waitForTimeout(200);
     await page.evaluate(() => document.getElementById('pgCn-' + document.querySelector('[data-pg-cname]').dataset.pgCname)); 
     await page.evaluate(() => { const el = document.querySelector('[data-pg-cdel]'); el.click(); }); await page.waitForTimeout(100);

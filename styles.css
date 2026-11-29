@@ -435,4 +435,4 @@ input[type="date"].ctl::-webkit-date-and-time-value, input[type="time"].ctl::-we
 }
 
 /* Practical grading: the timer digits are an input (tap to set the time); keep them big despite the global 16px form rule. */
-input#pgClock.pg-clock { font-size: 3rem !important; line-height: 1 !important; padding: .25rem 0 !important; min-height: 0 !important; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; background: transparent !important; }
+input#pgClock.pg-clock { font-size: 4.25rem !important; line-height: 1 !important; padding: .25rem 0 !important; min-height: 0 !important; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; background: transparent !important; }
