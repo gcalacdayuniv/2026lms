@@ -840,3 +840,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Student Caller: the Saved grades button was removed from its header; **Saved grades** now lives in the Activity caller header (`gcReview`).
 - Layout (saves space): one header row (title, Saved grades, close); one row with the group set dropdown and a Groups / Students switch; a shorter result card; Call and Grade with timer side by side; "Pick one yourself" (search + list) is a collapsible box that closes after a pick; the Called today list sits below with Reset. Wider screens use up to 64rem.
 - Tests: phone-check.cjs (unchanged checks: no repeats, manual pick, students, grading opens). Deploy: site files only (sw `portal-shell-v160`).
+
+## Printed questionnaire without answer-sheet notes
+- The scanner questionnaire (`js/scan-paper.js`) no longer prints "Shade the letter of your answer on the answer sheet", "Shade T for True or F for False...", the matching/ordering/number "shade..." lines or "Write your answer on the line numbered..." (the answer sheet itself carries those instructions). The "(1 pt)" after a question is gone too; points show only when a question is not worth 1 ("(2 pts)").
+- Kept because they change how a question is read: "Select all that apply." (multiple answer), "List N items." (enumeration), "Arrange in the correct order (1 = first)." (ordering) and the "Choices:" label of matching. The plain exam printout (`js/exam-print.js`) is unchanged.
+- Deploy: site files only (sw `portal-shell-v161`).

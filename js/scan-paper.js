@@ -12,23 +12,21 @@ const lines = (n) => Array.from({ length: n }, () => '<div class="ln"></div>').j
 const clean = (list) => (Array.isArray(list) ? list : []).map(x => String(x ?? '').trim()).filter(Boolean);
 
 
+// The questionnaire carries no "shade on the answer sheet" instructions (they are printed on the answer sheet itself).
+// Only hints that change how the question is read stay: select all that apply, how many items to list, and the order rule.
 const bodyOf = (it) => {
-    const r = it.row;
     switch (it.t) {
-        case 'mc': return '<div class="hint">Shade the letter of your answer on the answer sheet.</div>' + it.shown.map((o, k) => `<div class="c">${LET[k]}. ${esc(o)}</div>`).join('');
-        case 'multi': return '<div class="hint">Select all that apply: shade every correct letter on the answer sheet.</div>' + it.shown.map((o, k) => `<div class="c">${LET[k]}. ${esc(o)}</div>`).join('');
-        case 'tf': return '<div class="hint">Shade T for True or F for False on the answer sheet.</div>';
-        case 'match': return `<div class="hint">For each number (${it.no} to ${it.no + it.cells.length - 1}), shade the letter of the matching choice on the answer sheet.</div>` +
-            it.lefts.map((l, i) => `<div class="c">${it.no + i}. ${esc(l)}</div>`).join('') +
+        case 'mc': return it.shown.map((o, k) => `<div class="c">${LET[k]}. ${esc(o)}</div>`).join('');
+        case 'multi': return '<div class="hint">Select all that apply.</div>' + it.shown.map((o, k) => `<div class="c">${LET[k]}. ${esc(o)}</div>`).join('');
+        case 'tf': return '';
+        case 'match': return it.lefts.map((l, i) => `<div class="c">${it.no + i}. ${esc(l)}</div>`).join('') +
             '<div class="hint" style="margin-top:2mm">Choices:</div>' +
             it.shown.map((o, k) => `<div class="c">${LET[k]}. ${esc(o)}</div>`).join('');
-        case 'order': return `<div class="hint">For each item (${it.no} to ${it.no + it.cells.length - 1}), shade its position in the correct order (1 = first) on the answer sheet.</div>` +
-            it.shown.map((o, i) => `<div class="c">${it.no + i}. ${esc(o)}</div>`).join('');
-        case 'num': return '<div class="hint">Shade the sign, the decimal places and every digit of your answer on the answer sheet.</div>';
+        case 'order': return '<div class="hint">Arrange in the correct order (1 = first).</div>' + it.shown.map((o, i) => `<div class="c">${it.no + i}. ${esc(o)}</div>`).join('');
+        case 'num': return '';
         default:
             // handwritten: id / enum have numbered lines in the answer columns, an essay has lines at the bottom of the sheet
-            if (it.type === 'essay') return `<div class="hint">Write your essay on the lines marked ${it.no} at the bottom of the answer sheet.</div>`;
-            return `<div class="hint">${it.type === 'enum' ? `List ${it.span} item${it.span === 1 ? '' : 's'}. ` : ''}Write your answer${it.span > 1 ? 's' : ''} on the line${it.span > 1 ? 's' : ''} numbered ${itemLabel(it)} on the answer sheet.</div>`;
+            return it.type === 'enum' ? `<div class="hint">List ${it.span} item${it.span === 1 ? '' : 's'}.</div>` : '';
     }
 };
 
@@ -67,7 +65,7 @@ export const buildScanPaperHtml = ({ title = '', course = '', built, set = 0, mo
         const paper = [...byPart.keys()].sort((a, b) => a - b).map(p => {
             const list = byPart.get(p);
             return `<div class="part">${esc(partTitle(p, list.map(it => (it.t === 'manual' ? it.type : it.t))))}</div>` + list.map(it =>
-                `<div class="q">${itemLabel(it)}. ${esc(it.text)} <span class="pts">(${questionPoints(it.row)} pt${questionPoints(it.row) === 1 ? '' : 's'})</span>${it.bonus ? ' <i>(bonus)</i>' : ''}${bodyOf(it)}</div>`).join('');
+                `<div class="q">${itemLabel(it)}. ${esc(it.text)} ${questionPoints(it.row) === 1 ? '' : `<span class="pts">(${questionPoints(it.row)} pts)</span>`}${it.bonus ? ' <i>(bonus)</i>' : ''}${bodyOf(it)}</div>`).join('');
         }).join('');
         inner = `<div id="src">${head}${paper}</div>${PAGINATE_SCRIPT}`;
     }
