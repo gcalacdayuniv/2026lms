@@ -831,3 +831,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Timer: digits are bigger (4.25rem) and the timer bar is sticky at the top while scrolling.
 - Tests: phone-check.cjs (setup summary, 3+ columns, dropdown and typed scores, sticky timer, activity remembered).
 - Deploy: site files only (sw `portal-shell-v158`).
+
+## Grading: activity remembered on every keystroke
+- The activity name is saved for the day as it is typed (not only on blur or Save), because a phone does not always fire `change` when Close is tapped. The next group opens with the same activity and Record Scores link. Tests: phone-check.cjs (typing alone is remembered). Deploy: site files only (sw `portal-shell-v159`).

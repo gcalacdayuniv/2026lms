@@ -142,6 +142,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         const ins = [...document.querySelectorAll('[data-pg-crit]')]; set(ins[0], '8'); set(ins[1], '7'); set(ins[2], '5');
         set(document.getElementById('pgActivity'), 'Practical 1'); });
     await page.waitForTimeout(200); await look('criteria');
+    // Typing alone (no blur, no Save) already remembers the activity for the day.
+    await page.evaluate(() => { const a = document.getElementById('pgActivity'); a.value = 'Typed only'; a.dispatchEvent(new Event('input', { bubbles: true })); });
+    const typedMem = await page.evaluate(() => (JSON.parse(localStorage.getItem('practical_day_C1')) || {}).activity);
+    if (typedMem !== 'Typed only') errors.push('typed activity not remembered without save: ' + typedMem);
+    await page.evaluate(() => { const a = document.getElementById('pgActivity'); a.value = 'Practical 1'; a.dispatchEvent(new Event('input', { bubbles: true })); });
     const tot = await page.evaluate(() => ({ t: document.getElementById('pgT-*').textContent, max: document.getElementById('pgMax').value }));
     if (tot.t !== '20' || tot.max !== '25') errors.push('criteria total wrong: ' + JSON.stringify(tot));
     await page.evaluate(() => document.getElementById('pgSave').click()); await page.waitForTimeout(600);

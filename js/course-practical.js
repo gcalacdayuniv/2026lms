@@ -173,7 +173,7 @@ export const PracticalGrade = {
         n.textContent = `${act.trim() || 'name the activity'} · ${s.criteria.length ? PracticalGrade.total() + ' pts' : 'one grade'} · ${link}`;
     },
     rememberDay: () => {
-        const s = PracticalGrade.s; if (!s) return;
+        const s = PracticalGrade.s; if (!s || !$('pgActivity')) return;
         try { localStorage.setItem(dayKey(s.courseId), JSON.stringify({ d: getLocalDateString(), activity: ($('pgActivity') || {}).value.trim(), assessment: ($('pgAssessment') || {}).value || '' })); } catch (e) { /* private mode */ }
     },
 
@@ -423,7 +423,7 @@ export const PracticalGrade = {
             if (d.pgCname) { const c = st.criteria.find(x => x.id === d.pgCname); if (c) { c.name = e.target.value; PracticalGrade.paintCritSummary(); } }
             else if (d.pgCmax) { const c = st.criteria.find(x => x.id === d.pgCmax); if (c && Number(e.target.value) > 0) { c.max = Number(e.target.value); const m = $('pgMax'); if (m) m.value = String(PracticalGrade.total()); PracticalGrade.paintCritSummary(); } }
             else if (d.pgCrit) PracticalGrade.paintTotal(d.pgCrit.split('|')[0]);
-            else if (e.target.id === 'pgActivity') PracticalGrade.paintSetupNote();
+            else if (e.target.id === 'pgActivity') { PracticalGrade.paintSetupNote(); PracticalGrade.rememberDay(); }   // every keystroke: a phone may not fire 'change' when Close is tapped
         });
         // Names/points changed: refresh the score boxes (labels and limits) once the field is left.
         document.addEventListener('change', (e) => {
