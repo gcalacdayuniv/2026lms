@@ -158,6 +158,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     // Review: the saved criteria and points can be opened again.
     await page.evaluate(() => document.getElementById('gcReview')?.click()); await page.waitForTimeout(700); await look('practical review');
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
+    if (!(await page.evaluate(() => !!document.getElementById('prvExport')))) errors.push('Saved grades has no Excel button');
     if (!rev.has || rev.one !== 1) errors.push('review did not show the saved criteria in one group card: ' + JSON.stringify(rev));
     // Edit from Saved grades: criteria and scores come back; quick-score and templates work.
     await page.evaluate(() => document.querySelector('[data-prv-edit]').click()); await page.waitForTimeout(600); await look('edit saved grade');

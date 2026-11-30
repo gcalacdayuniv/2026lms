@@ -253,7 +253,7 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
 }
 
 let excelPromise = null;
-function loadExcelJS() {
+export function loadExcelJS() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
     if (excelPromise) return excelPromise;
     const tryUrl = (i) => new Promise((resolve, reject) => {

@@ -5,10 +5,31 @@ import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml } from './html-utils.js';
 import { fmt, PracticalGrade } from './course-practical.js';
+import { loadExcelJS } from './class-grade-export.js';
+import { downloadBlob } from './download-utils.js';
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => String(Math.round(Number(n) * 100) / 100);
 const when = (s) => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }); };
+
+// One sheet for one activity: a row per student with every criterion, the total, notes and when it was saved.
+// ExcelJS is passed in so this also runs in tests. Criteria columns follow the order first met, matched by name.
+export const buildPracticalXlsx = (ExcelJS, { activity, rows }) => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet(String(activity || 'Activity').replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31) || 'Activity');
+    const crit = [];   // { name, max }
+    rows.forEach(g => (g.Criteria || []).forEach(c => { if (!crit.some(x => x.name === c.name)) crit.push({ name: c.name, max: Number(c.max) }); }));
+    const head = ['Student', 'Group', ...crit.map(c => `${c.name} (${num(c.max)})`), 'Total', 'Highest', 'Notes', 'Time used (min)', 'Saved'];
+    ws.addRow(head).font = { bold: true };
+    [...rows].sort((a, b) => String(a.Group_Name || '').localeCompare(String(b.Group_Name || '')) || String(a.Name || '').localeCompare(String(b.Name || ''))).forEach(g => {
+        const byName = new Map((g.Criteria || []).map(c => [c.name, c.score]));
+        const free = String(g.Notes || '').split('\n').filter((l, i) => !(i === 0 && (g.Criteria || []).length)).join('\n');   // the first line repeats the criteria
+        ws.addRow([g.Name || g.Student_ID, g.Group_Name || '', ...crit.map(c => (byName.has(c.name) ? Number(byName.get(c.name)) : '')), g.Score == null ? '' : Number(g.Score), g.Max_Score == null ? '' : Number(g.Max_Score), free, g.Elapsed_Seconds ? Math.round(g.Elapsed_Seconds / 6) / 10 : '', when(g.Updated_At)]);
+    });
+    ws.columns.forEach((c, i) => { c.width = i === 0 ? 28 : i === head.length - 3 ? 36 : 14; });
+    ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 1 }];
+    return wb;
+};
 
 export const PracticalReview = {
     s: null,
@@ -26,7 +47,10 @@ export const PracticalReview = {
                     <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
                 <label for="prvActivity" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Activity</label>
-                <select id="prvActivity" class="w-full border border-gray-300 rounded-md px-3 py-2 text-base bg-white mb-3"><option>Loading...</option></select>
+                <div class="flex gap-2 mb-3">
+                    <select id="prvActivity" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 text-base bg-white"><option>Loading...</option></select>
+                    <button type="button" id="prvExport" class="min-h-[44px] px-3 rounded-md bg-emerald-600 text-white text-sm font-bold whitespace-nowrap hover:bg-emerald-700"><i class="fa-solid fa-file-excel mr-1" aria-hidden="true"></i>Excel</button>
+                </div>
                 <div id="prvError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
                 <div id="prvList"></div>
             </div>`
@@ -87,6 +111,19 @@ export const PracticalReview = {
             }).join('');
     },
 
+    exportXlsx: async () => {
+        const s = PracticalReview.s, act = $('prvActivity') && $('prvActivity').value;
+        const rows = s ? s.grades.filter(g => g.Activity === act) : [];
+        if (!rows.length) { UI.error('Nothing to export for this activity yet.'); return; }
+        const btn = $('prvExport'); if (btn) btn.disabled = true;
+        try {
+            const ExcelJS = await loadExcelJS();
+            const buffer = await buildPracticalXlsx(ExcelJS, { activity: act, rows }).xlsx.writeBuffer();
+            await downloadBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${String(act).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'activity'}_grades.xlsx`);
+        } catch (e) { UI.error((e && e.message) || 'Could not make the Excel file.'); }
+        if (btn) btn.disabled = false;
+    },
+
     // Reopen a saved card in the grading screen with its criteria and scores; saving replaces the old grade.
     edit: (idx) => {
         const s = PracticalReview.s, c = s && s.shown && s.shown[idx]; if (!c) return;
@@ -100,6 +137,7 @@ export const PracticalReview = {
 
     init: () => {
         document.addEventListener('click', (e) => {
+            if (e.target.closest('#prvExport')) { PracticalReview.exportXlsx(); return; }
             const ed = e.target.closest('[data-prv-edit]'); if (ed) { PracticalReview.edit(Number(ed.dataset.prvEdit)); return; }
             if (e.target.closest('#openPracticalReviewBtn, #gcReview')) PracticalReview.open(window.location.hash.replace('#class-', ''));
         });

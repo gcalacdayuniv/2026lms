@@ -848,3 +848,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Matching question in bold on the printout
 - The question line of a Matching question is printed in bold, in the scanner questionnaire (`js/scan-paper.js`) and the plain exam printout (`js/exam-print.js`), so it stands apart from the numbered items under it. Deploy: site files only (sw `portal-shell-v162`).
+
+## Excel export of saved practical grades
+- What: **Excel** button in Saved grades (next to the activity dropdown) downloads `<activity>_grades.xlsx` for the chosen activity: one row per student (sorted by group, then name) with Student, Group, one column per criterion (header "Content (10)", matched by name across rows), Total, Highest, Notes (the free note, without the repeated criteria line), Time used (min) and Saved (GMT+8). First row and student column are frozen. ExcelJS is loaded only on use (`loadExcelJS`, now exported from `js/class-grade-export.js`); `buildPracticalXlsx` in `js/practical-review.js` takes ExcelJS as a parameter. Lecturer-only; no Worker change.
+- Tests: phone-check.cjs (button present); the workbook was built and read back with the real ExcelJS (sheet name cleaned, criteria columns, totals).
+- Deploy: site files only (sw `portal-shell-v163`).
