@@ -102,6 +102,22 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!promptText.includes('Part,Type,Question,Choice A') || !promptText.includes('Ordering (all or nothing)')) errors.push('AI prompt text not shown when the clipboard is blocked');
     await page.evaluate(async () => { document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click(); const { AppState } = await import('/js/globals.js'); AppState.user.isAdmin = false; }); await page.waitForTimeout(300);
 
+    // Print exam: Back from the preview returns to the Print exam dialog of the same exam.
+    const pe = await page.evaluate(async () => {
+        const { CourseExam } = await import('/js/course-exam.js');
+        const data = JSON.stringify([[1, 'Q1', ['a', 'b'], 0, '', false, 'mc', false]]);
+        CourseExam.exams = [{ Exam_ID: 'PX1', Title: 'Print test', Course: 'IT101', ExamData: data }];
+        CourseExam.openPrintDialog('PX1');
+        await CourseExam.printExam('PX1', false);
+        await new Promise(r => setTimeout(r, 500));
+        const inPreview = !!document.getElementById('printPreviewOverlay');
+        document.getElementById('closePrintPreviewBtn')?.click();
+        const dlg = document.getElementById('printExamModal');
+        return { inPreview, back: !!dlg && !dlg.classList.contains('hidden') && !document.getElementById('printPreviewOverlay'), id: CourseExam.printingId };
+    });
+    if (!pe.inPreview || !pe.back || pe.id !== 'PX1') errors.push('Back from print preview did not return to Print exam: ' + JSON.stringify(pe));
+    await page.evaluate(() => document.getElementById('closePrintExamBtn')?.click());
+
     // Activity caller: draws each group once until reset, then Grade with timer opens for the called group.
     await page.evaluate(() => location.hash = '#class-C1'); await page.waitForTimeout(800);
     await page.emulateMedia({ reducedMotion: 'reduce' });

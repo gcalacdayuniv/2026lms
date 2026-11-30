@@ -1617,7 +1617,6 @@ export const CourseExam = {
         savePaper(paperSize);
         const set = Math.min(count - 1, Math.max(0, Number((document.getElementById('printExamSet') || {}).value) || 0));
         const title = String(ex.Title || '');
-        CourseExam.closePrintDialog();
         // First title line = the course line saved with the exam; exams without one use the name of the class open now.
         const courseId = window.location.hash.startsWith('#class-') ? window.location.hash.replace('#class-', '') : '';
         if (!String(ex.Course || '').trim() && courseId && CourseExam.courseTitleFor !== courseId) {
@@ -1662,7 +1661,6 @@ export const CourseExam = {
         const count = Number((document.getElementById('printExamSets') || {}).value) || 1;
         saveSetCount(examId, count);
         const paper = (document.getElementById('printExamPaper') || {}).value || 'a4';
-        CourseExam.closePrintDialog();
         const copies = Number((document.getElementById('printExamCopies') || {}).value) === 2 ? 2 : 1;
         const err = await printExamAnswerSheet(ex, { sets: count, paper, copies, course: String(ex.Course || '').trim() || await CourseExam.classCourseTitle() });
         if (err) UI.warning(err);

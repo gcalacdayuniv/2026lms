@@ -871,3 +871,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Buttons are now Import, Export, Template (no CSV/Excel wording). Import still accepts .csv, .xlsx and .xls.
 - After picking a file, the builder asks "Use the file name as the exam title?" (Use file name / Keep current title or Leave blank). It no longer sets the title silently.
 - Tests: phone-check.cjs (button names, no AI button for a lecturer, AI button for an admin, Record Scores window). Deploy: site files only (sw `portal-shell-v166`).
+
+## Print exam: Back from the preview returns to Print exam
+
+- The Print exam dialog (paper, sets, set to print) now stays open behind the print preview, for questions, answer keys and answer sheets. Back in the preview returns to that dialog for the same exam; its close button then returns to the exam list.
+- Tests: phone-check.cjs (preview opens, Back shows the dialog of the same exam). Deploy: site files only (sw `portal-shell-v167`).
