@@ -935,3 +935,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - `/api/student-today` now runs 4 queries for all of the student's classes (attendance, no-class, online, topics; `IN (...)`, capped at 80 classes) instead of 4 per class. Same answer; worker tests unchanged.
 - Dashboards: when a refresh fails while the phone is online (server slow or down), the saved copy stays and a small amber note "Could not refresh. Showing the saved copy." (`#savedCopyNote`) sits above the list until a refresh works. It replaces the short toast. When the phone is offline the existing banner in `app-feel.js` ("You are offline. Showing saved data.") covers it, so no second note is shown.
 - Tests: worker.test.mjs (Today card), phone-check.cjs (note appears on a failed refresh and goes away after a good one). Deploy: Worker + site files (sw `portal-shell-v177`).
+
+## Exam cards: More opens an action sheet
+
+- Each exam card shows Link & Assign, Results (or Grade Essays), Edit, Print and **More** (all at least 44px tall). More opens an action sheet (`examActionSheet`): bottom sheet on phones, small centred panel on larger screens, with the exam title, then Present, Share, Copy, Archive/Restore and, after a divider, Delete in red. Shared exams get Present, Export and Copy.
+- No behaviour was duplicated: the sheet rows are copies of the buttons kept hidden in the card (`.exam-more-panel`), so the existing handlers (present / share / duplicate / archive / delete) run on the same click. A row closes the sheet.
+- Tests: phone-check.cjs (sheet opens, 3 rows, title, rows at least 44px, a row runs its handler and closes the sheet). Deploy: site files only (sw `portal-shell-v178`).

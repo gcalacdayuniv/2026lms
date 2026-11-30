@@ -150,6 +150,28 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
     if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty || !td.tap) errors.push('student today card: ' + JSON.stringify(td));
 
+    // Exam card "More": opens an action sheet with Present, Share, Copy, Archive, Delete; a row runs the card's own handler.
+    const sh = await page.evaluate(async () => {
+        const { CourseExam } = await import('/js/course-exam.js');
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const host = document.createElement('div'); host.id = 'sheetTest';
+        host.innerHTML = '<div data-exam-card data-exam-title="Sheet Quiz"><button type="button" class="exam-more-btn">More</button><div class="exam-more-panel hidden"><button type="button" class="present-exam-btn" data-exam-id="X1" data-title="Sheet Quiz"><i class="fa-solid fa-play mr-1"></i> Present</button><button type="button" class="duplicate-exam-btn" data-exam-id="X1"><i class="fa-regular fa-copy mr-1"></i> Copy</button><button type="button" class="delete-exam-btn" data-exam-id="X1"><i class="fa-regular fa-trash-can mr-1"></i> Delete</button></div></div>';
+        document.body.appendChild(host);
+        const out = {};
+        let hit = null; const orig = CourseExam.startPresentation; CourseExam.startPresentation = async (id, t) => { hit = id + '|' + t; };
+        host.querySelector('.exam-more-btn').click(); await wait(300);
+        const sheet = document.getElementById('examActionSheet');
+        out.open = !!sheet; out.rows = sheet ? sheet.querySelectorAll('[data-sheet-rows] button').length : 0;
+        out.title = sheet ? sheet.querySelector('h3').textContent : '';
+        out.tall = sheet ? [...sheet.querySelectorAll('[data-sheet-rows] button')].every(b => b.getBoundingClientRect().height >= 44) : false;
+        window.__sheetShot = true;
+        sheet?.querySelector('.present-exam-btn')?.click(); await wait(300);
+        out.closed = !document.getElementById('examActionSheet'); out.ran = hit;
+        CourseExam.startPresentation = orig; host.remove();
+        return out;
+    });
+    if (!sh.open || sh.rows !== 3 || sh.title !== 'Sheet Quiz' || !sh.tall || !sh.closed || sh.ran !== 'X1|Sheet Quiz') errors.push('exam card action sheet: ' + JSON.stringify(sh));
+
     // Present: closing the presentation returns to the exam menu.
     const pr = await page.evaluate(async () => {
         const m = document.getElementById('examManagerModal'), o = document.getElementById('examPresentationOverlay');

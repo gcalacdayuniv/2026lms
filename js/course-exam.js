@@ -146,14 +146,7 @@ export const CourseExam = {
         }
 
         if (e.target.closest('.exam-more-btn')) {
-            const btn = e.target.closest('.exam-more-btn');
-            const panel = btn.parentElement.querySelector('.exam-more-panel');
-            if (panel) {
-                const open = panel.classList.toggle('hidden') === false;
-                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-                const chev = btn.querySelector('.fa-chevron-down');
-                if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
-            }
+            CourseExam.openActionSheet(e.target.closest('.exam-more-btn'));
             return;
         }
 
@@ -732,7 +725,7 @@ export const CourseExam = {
                 : `<span class="text-[10px] bg-gray-100 text-gray-600 border border-gray-200 font-medium px-2 py-0.5 rounded">Not linked to this class</span>`;
 
             return `
-                <div class="bg-white p-3 border border-gray-200 rounded-xl shadow-sm hover:border-indigo-300 transition">
+                <div data-exam-card data-exam-title="${esc(ex.Title)}" class="bg-white p-3 border border-gray-200 rounded-xl shadow-sm hover:border-indigo-300 transition">
                     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                         <div class="font-black text-gray-800 text-sm min-w-0 break-words">${esc(ex.Title)}${archived ? ' <span class="ml-1 text-[10px] bg-gray-200 text-gray-700 font-bold px-1.5 py-0.5 rounded align-middle">Archived</span>' : ''}${shared ? ` <span class="ml-1 text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold px-1.5 py-0.5 rounded align-middle">Shared by ${esc(ex.OwnerName || 'another lecturer')}</span>` : ''}</div>
                         <div class="text-[11px] font-bold text-gray-500 whitespace-nowrap">${regCount} question${regCount === 1 ? '' : 's'}${points !== regCount ? ` &bull; ${points} points` : ''}${bonusCount > 0 ? ` &bull; ${bonusCount} bonus` : ''}</div>
@@ -741,28 +734,28 @@ export const CourseExam = {
                     <div class="mt-1.5">${linkBadge}</div>
                     <div class="mt-3 grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-1.5">
                         ${courseId ? `
-                            <button type="button" class="assign-class-exam-btn col-span-2 sm:col-span-1 bg-indigo-600 text-white hover:bg-indigo-700 px-3 py-2 rounded-md text-xs font-bold transition shadow-sm" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
+                            <button type="button" class="min-h-[44px] assign-class-exam-btn col-span-2 sm:col-span-1 bg-indigo-600 text-white hover:bg-indigo-700 px-3 py-2 rounded-md text-xs font-bold transition shadow-sm" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
                                 <i class="fa-solid fa-universal-access mr-1" aria-hidden="true"></i> Link &amp; Assign Students
                             </button>
                         ` : ''}
                         ${linked && essayRows.length ? `
-                            <button type="button" class="grade-essays-btn bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-md text-xs font-bold transition" data-class-exam-id="${esc(linked.Class_Exam_ID)}" data-title="${esc(ex.Title)}">
+                            <button type="button" class="min-h-[44px] grade-essays-btn bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-md text-xs font-bold transition" data-class-exam-id="${esc(linked.Class_Exam_ID)}" data-title="${esc(ex.Title)}">
                                 <i class="fa-solid fa-pen-ruler mr-1" aria-hidden="true"></i> Grade Essays${essayPending ? ` (${essayPending} to mark)` : ''}
                             </button>` : ''}
                         ${linked ? `
-                            <button type="button" class="exam-results-btn bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 px-3 py-2 rounded-md text-xs font-bold transition" data-class-exam-id="${esc(linked.Class_Exam_ID)}" data-title="${esc(ex.Title)}">
+                            <button type="button" class="min-h-[44px] exam-results-btn bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 px-3 py-2 rounded-md text-xs font-bold transition" data-class-exam-id="${esc(linked.Class_Exam_ID)}" data-title="${esc(ex.Title)}">
                                 <i class="fa-solid fa-chart-column mr-1" aria-hidden="true"></i> Results
                             </button>` : ''}
-                        ${shared ? '' : `<button type="button" class="edit-exam-builder-btn bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}" data-course="${esc(ex.Course || '')}">
+                        ${shared ? '' : `<button type="button" class="min-h-[44px] edit-exam-builder-btn bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}" data-course="${esc(ex.Course || '')}">
                             <i class="fa-solid fa-pen-to-square mr-1" aria-hidden="true"></i> Edit
                         </button>`}
-                        <button type="button" class="print-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Print ${esc(ex.Title)}">
+                        <button type="button" class="min-h-[44px] print-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Print ${esc(ex.Title)}">
                             <i class="fa-solid fa-print mr-1" aria-hidden="true"></i> Print
                         </button>
-                        <button type="button" class="exam-more-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" aria-expanded="false" aria-label="More actions for ${esc(ex.Title)}">
-                            <i class="fa-solid fa-ellipsis mr-1" aria-hidden="true"></i> More <i class="fa-solid fa-chevron-down text-[9px] ml-1 transition-transform" aria-hidden="true"></i>
+                        <button type="button" class="min-h-[44px] exam-more-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" aria-haspopup="dialog" aria-label="More actions for ${esc(ex.Title)}">
+                            <i class="fa-solid fa-ellipsis mr-1" aria-hidden="true"></i> More
                         </button>
-                        <div class="exam-more-panel hidden col-span-2 sm:w-full flex flex-wrap sm:justify-end gap-1.5 pt-2 mt-0.5 border-t border-gray-100">
+                        <div class="exam-more-panel hidden" aria-hidden="true">
                         <button type="button" class="present-exam-btn bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
                             <i class="fa-solid fa-play mr-1" aria-hidden="true"></i> Present
                         </button>
@@ -1742,6 +1735,35 @@ export const CourseExam = {
         return out.every((v, i) => v === a[i]) ? out.slice(1).concat(out[0]) : out;
     },
 
+
+    // The "..." menu of an exam card: a bottom sheet on phones, a small panel on larger screens. The rows are copies of the
+    // buttons kept (hidden) in the card, so the existing click handlers do the work and no behaviour is duplicated.
+    openActionSheet: (btn) => {
+        const panel = btn.parentElement.querySelector('.exam-more-panel');
+        if (!panel) return;
+        const rows = [...panel.querySelectorAll('button')].map(b => {
+            const row = b.cloneNode(true);
+            const danger = b.classList.contains('delete-exam-btn');
+            row.className = `${b.className.split(' ').filter(c => /-btn$/.test(c)).join(' ')} w-full min-h-[48px] flex items-center gap-3 px-3 rounded-lg text-left text-sm font-bold ${danger ? 'text-red-700 hover:bg-red-50' : 'text-gray-800 hover:bg-gray-100'}`;
+            row.querySelectorAll('i').forEach(i => { i.classList.remove('mr-1'); i.classList.add('w-5', 'text-center'); });
+            return { row, danger };
+        });
+        const title = btn.closest('[data-exam-card]')?.dataset.examTitle || 'Exam actions';
+        const o = UI.overlay({
+            id: 'examActionSheet', label: `Actions for ${title}`, z: 160, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
+            panelClass: 'bg-white sm:max-w-sm rounded-t-2xl sm:rounded-xl shadow-xl p-2 pb-4',
+            html: `<div class="flex items-center justify-between px-3 py-2"><h3 class="font-black text-gray-900 text-sm truncate"></h3>
+                <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div><div data-sheet-rows class="flex flex-col"></div>`
+        });
+        o.panel.querySelector('h3').textContent = title;
+        const host = o.panel.querySelector('[data-sheet-rows]');
+        rows.forEach(({ row, danger }) => {
+            if (danger) { const hr = document.createElement('div'); hr.className = 'my-1 border-t border-gray-100'; host.appendChild(hr); }
+            host.appendChild(row);
+        });
+        // Any row closes the sheet; the card handler (document level) still receives the same click.
+        host.addEventListener('click', (ev) => { if (ev.target.closest('button')) setTimeout(o.close, 0); });
+    },
 
     // Leaving the presentation goes back to the exam menu it was started from.
     closePresentation: () => {
