@@ -351,7 +351,7 @@ export const CourseExam = {
         }
 
         if (e.target.closest('#closeExamPresentationBtn')) {
-            document.getElementById('examPresentationOverlay').classList.add('hidden');
+            CourseExam.closePresentation();
         }
 
         if (e.target.closest('#examPrevBtn')) CourseExam.navigate(-1);
@@ -1743,6 +1743,13 @@ export const CourseExam = {
     },
 
 
+    // Leaving the presentation goes back to the exam menu it was started from.
+    closePresentation: () => {
+        document.getElementById('examPresentationOverlay')?.classList.add('hidden');
+        document.getElementById('examManagerModal')?.classList.remove('hidden');
+        CourseExam.showMainManagerView();
+    },
+
     startPresentation: async (examId, title) => {
         document.getElementById('examManagerModal').classList.add('hidden');
         const overlay = document.getElementById('examPresentationOverlay');
@@ -1758,7 +1765,7 @@ export const CourseExam = {
             CourseExam.render();
         } catch (err) {
             UI.error("Failed to load exam data: " + err.message);
-            overlay.classList.add('hidden');
+            CourseExam.closePresentation();
         }
     },
 

@@ -134,6 +134,18 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     });
     if (!ud.startDisabled || ud.stack !== 5 || ud.afterUndo !== ud.count - 1 || ud.afterClear !== 1 || ud.afterUndoClear !== ud.count - 1 || ud.afterRedo !== 1) errors.push('exam builder undo / clear all: ' + JSON.stringify(ud));
 
+    // Present: closing the presentation returns to the exam menu.
+    const pr = await page.evaluate(async () => {
+        const m = document.getElementById('examManagerModal'), o = document.getElementById('examPresentationOverlay');
+        if (!m || !o) return { skipped: true };
+        m.classList.add('hidden'); o.classList.remove('hidden');
+        document.getElementById('closeExamPresentationBtn').click();
+        const r = { menu: !m.classList.contains('hidden'), overlayHidden: o.classList.contains('hidden') };
+        m.classList.add('hidden');
+        return r;
+    });
+    if (!pr.skipped && (!pr.menu || !pr.overlayHidden)) errors.push('closing Present did not return to the exam menu: ' + JSON.stringify(pr));
+
     // Print exam: Back from the preview returns to the Print exam dialog of the same exam.
     const pe = await page.evaluate(async () => {
         const { CourseExam } = await import('/js/course-exam.js');
