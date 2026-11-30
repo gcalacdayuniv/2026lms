@@ -1318,7 +1318,7 @@ export const ExamBuilder = {
         const o = UI.overlay({
             id: 'ebAiPromptModal', label: 'AI prompt', z: 260,
             html: `<div class="p-4 max-w-2xl mx-auto"><h3 class="font-black text-gray-900 mb-2">AI prompt</h3><p class="text-xs text-gray-500 mb-2">Select all, copy, and paste it into any AI.</p>
-                <textarea id="ebAiPromptText" readonly rows="16" class="w-full border border-gray-300 rounded-md p-2 text-xs font-mono"></textarea>
+                <textarea id="ebAiPromptText" aria-label="AI prompt text" readonly rows="16" class="w-full border border-gray-300 rounded-md p-2 text-xs font-mono"></textarea>
                 <button type="button" data-overlay-close class="mt-3 min-h-[44px] px-4 rounded-lg bg-gray-100 font-bold text-gray-700">Close</button></div>`
         });
         const ta = document.getElementById('ebAiPromptText'); if (ta) { ta.value = AI_QUESTION_PROMPT; ta.focus(); ta.select(); }

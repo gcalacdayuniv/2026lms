@@ -50,7 +50,7 @@ const ClassUI = {
 
                 <div class="space-y-5 mb-5">
                     <section aria-label="Students">
-                        <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Students</h4>
+                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Students</h4>
                         <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openAddStudentModalBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-green-100 text-green-700"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span>
@@ -88,7 +88,7 @@ const ClassUI = {
                         </div>
                     </section>
                     <section aria-label="Grades & Exams">
-                        <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Grades & Exams</h4>
+                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Grades & Exams</h4>
                         <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openScoresModalBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-teal-100 text-teal-700"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span>
@@ -105,7 +105,7 @@ const ClassUI = {
                         </div>
                     </section>
                     <section aria-label="This class">
-                        <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">This class</h4>
+                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">This class</h4>
                         <div class="grid grid-cols-3 gap-2">
                         <button type="button" class="menu-tile duplicate-course-btn" data-course-id="${course.Course_ID}" data-term="${escapeHtml([course.AcademicYear, course.Semester].filter(Boolean).join('|'))}">
                             <span class="menu-tile-icon bg-indigo-100 text-indigo-700"><i class="fa-solid fa-copy" aria-hidden="true"></i></span>
@@ -118,7 +118,7 @@ const ClassUI = {
                         </div>
                     </section>
                     <section aria-label="Calendar">
-                        <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Calendar</h4>
+                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Calendar</h4>
                         <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openAttendanceDatesBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-sky-100 text-sky-700"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
@@ -764,7 +764,7 @@ const ClassUI = {
                 <div class="mb-4 flex flex-col md:flex-row gap-2">
                     <input type="text" id="studentSearchInput" placeholder="Search by Name or Student No..." class="flex-1 px-4 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 bg-gray-50">
                     <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-                        <select id="filterStatus" class="w-full sm:w-32 px-2 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 bg-gray-50 font-medium">
+                        <select id="filterStatus" aria-label="Filter by status" class="w-full sm:w-32 px-2 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 bg-gray-50 font-medium">
                             <option value="Active">Active Only</option>
                             <option value="">All Statuses</option>
                             <option value="Inactive">Inactive</option>
@@ -776,7 +776,7 @@ const ClassUI = {
                         <select id="enrollSort" aria-label="Sort students" class="w-full sm:w-40 px-2 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 bg-gray-50">
                             ${[['', 'Default order'], ['name', 'Sort: Name (A-Z)'], ['number', 'Sort: Student number']].map(([v, l]) => `<option value="${v}"${v === savedStudentSort() ? ' selected' : ''}>${l}</option>`).join('')}
                         </select>
-                        <select id="filterCourse" class="w-full sm:w-32 px-2 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 bg-gray-50">
+                        <select id="filterCourse" aria-label="Filter by course" class="w-full sm:w-32 px-2 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500 bg-gray-50">
                             <option value="">Program (All)</option>
                         </select>
                         <div class="flex gap-2 w-full sm:w-auto">
@@ -1137,7 +1137,7 @@ export const ClassComponents = {
                 <div class="bg-white shadow-sm rounded-xl border border-gray-200 overflow-hidden mx-0 sm:mx-0">
                     <div class="bg-gray-50 px-4 py-1.5 border-b border-gray-200 flex justify-between items-center">
                         <div class="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-                            <button type="button" id="rosterTopic" class="pd-open min-w-0 min-h-[32px] text-left text-xs sm:text-sm font-bold text-emerald-700 truncate" aria-label="Topic of the day. Tap to change"><i class="fa-solid fa-link mr-1" aria-hidden="true"></i><span>Topic of the day</span></button>
+                            <button type="button" id="rosterTopic" class="pd-open min-w-0 min-h-[32px] text-left text-xs sm:text-sm font-bold text-emerald-700 truncate" title="Tap to change the topic of the day"><i class="fa-solid fa-link mr-1" aria-hidden="true"></i><span>Topic of the day</span></button>
                             <button type="button" id="toggleStatusButtons" aria-controls="rosterListContainer" aria-expanded="${isStatusCollapsed() ? 'false' : 'true'}" class="text-[10px] sm:text-xs font-bold text-gray-600 hover:text-gray-900 underline min-h-[32px]">
                                 <i class="fa-solid ${isStatusCollapsed() ? 'fa-chevron-down' : 'fa-chevron-up'} mr-1" aria-hidden="true"></i><span>${isStatusCollapsed() ? 'Expand Status' : 'Collapse Status'}</span>
                             </button>

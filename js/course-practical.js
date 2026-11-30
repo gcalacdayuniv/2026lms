@@ -313,7 +313,7 @@ export const PracticalGrade = {
                 ${useCrit ? `<div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2">${s.criteria.map(c => {
                     const v = String(keep[`c${id}|${c.id}`] ?? (pf && (id === '*' || s.targets.length === 1 || id === s.targets[0].User_ID) && pf.crit[s.criteria.indexOf(c)] !== undefined ? pf.crit[s.criteria.indexOf(c)] : ''));
                     return `<div data-pg-cell class="min-w-0">
-                        <label class="block text-[11px] font-bold text-gray-500 uppercase leading-tight mb-0.5 truncate" for="pgC-${escapeHtml(id)}-${c.id}" title="${escapeHtml(c.name || 'Criterion')}">${escapeHtml(c.name || 'Criterion')} <span class="normal-case text-gray-400">/${escapeHtml(String(c.max))}</span></label>
+                        <label class="block text-[11px] font-bold text-gray-500 uppercase leading-tight mb-0.5 truncate" for="pgC-${escapeHtml(id)}-${c.id}" title="${escapeHtml(c.name || 'Criterion')}">${escapeHtml(c.name || 'Criterion')} <span class="normal-case text-gray-500">/${escapeHtml(String(c.max))}</span></label>
                         <select data-pg-sel="${escapeHtml(id)}|${c.id}" aria-label="${escapeHtml(c.name || 'Criterion')} score" class="pg-sel w-full min-h-[44px] border border-gray-300 rounded-md px-1 text-lg font-black text-center bg-white">${PracticalGrade.choices(c.max, v)}</select>
                         <input id="pgC-${escapeHtml(id)}-${c.id}" data-pg-crit="${escapeHtml(id)}|${c.id}" type="number" min="0" max="${escapeHtml(String(c.max))}" step="any" inputmode="decimal" value="${escapeHtml(v)}" placeholder="0-${escapeHtml(String(c.max))}" class="hidden w-full min-h-[44px] border border-blue-400 rounded-md px-1 text-lg font-black text-center bg-white"></div>`; }).join('')}</div>
                     <p class="mt-3 text-right text-sm font-bold text-gray-600">Total <span id="pgT-${escapeHtml(id)}" class="text-2xl font-black text-emerald-600 tabular-nums">0</span> / ${PracticalGrade.total()}</p>`
@@ -435,7 +435,7 @@ export const PracticalGrade = {
             document.querySelectorAll(`[data-pg-crit$="|${id}"]`).forEach(inp => {
                 inp.max = String(c.max); inp.placeholder = `0-${c.max}`;
                 const cell = inp.parentElement, lab = cell.querySelector('label'), sel = cell.querySelector('[data-pg-sel]');
-                if (lab) lab.innerHTML = `${escapeHtml(c.name || 'Criterion')} <span class="normal-case text-gray-400">/${escapeHtml(String(c.max))}</span>`;
+                if (lab) lab.innerHTML = `${escapeHtml(c.name || 'Criterion')} <span class="normal-case text-gray-500">/${escapeHtml(String(c.max))}</span>`;
                 if (sel) sel.innerHTML = PracticalGrade.choices(c.max, inp.value);
             });
             document.querySelectorAll('[data-pg-card]').forEach(card => { const t = card.querySelector('p span[id^="pgT-"]'); if (t && t.parentElement) t.parentElement.lastChild.textContent = ` / ${PracticalGrade.total()}`; });

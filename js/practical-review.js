@@ -49,7 +49,7 @@ export const PracticalReview = {
                 <label for="prvActivity" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Activity</label>
                 <div class="flex gap-2 mb-3">
                     <select id="prvActivity" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 text-base bg-white"><option>Loading...</option></select>
-                    <button type="button" id="prvExport" class="min-h-[44px] px-3 rounded-md bg-emerald-600 text-white text-sm font-bold whitespace-nowrap hover:bg-emerald-700"><i class="fa-solid fa-file-excel mr-1" aria-hidden="true"></i>Excel</button>
+                    <button type="button" id="prvExport" class="min-h-[44px] px-3 rounded-md bg-emerald-700 text-white text-sm font-bold whitespace-nowrap hover:bg-emerald-800"><i class="fa-solid fa-file-excel mr-1" aria-hidden="true"></i>Excel</button>
                 </div>
                 <div id="prvError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
                 <div id="prvList"></div>

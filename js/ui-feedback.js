@@ -9,9 +9,9 @@ const ICONS = {
 };
 
 const COLORS = {
-    success: 'bg-green-600',
+    success: 'bg-green-700',
     error: 'bg-red-600',
-    warning: 'bg-orange-500',
+    warning: 'bg-orange-700',
     info: 'bg-blue-600'
 };
 

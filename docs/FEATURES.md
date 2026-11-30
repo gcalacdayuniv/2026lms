@@ -898,3 +898,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Exam builder: **Redo** next to Undo (also up to 5 steps; a new edit clears the redo steps).
 - Roster: **Sort: Barangay**, **Barangay: <name>** filter options, and the search box also matches barangay. Rows carry `data-barangay`; no Worker change.
 - Tests: run-tests + phone-check (Redo step added). Deploy: site files only (sw `portal-shell-v171`).
+
+## Accessibility scan (axe) and fixes
+
+- `AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs` also runs axe-core on every screen phone-check visits and lists serious/critical problems (off by default; axe is not a repo dependency: `npm i axe-core` somewhere outside the repo).
+- Fixed: toast colours (white text on green/orange was too faint), light grey headings/labels (gray-400 -> gray-500) on the Course Actions menu, Activity caller and Grade with timer, the Excel button in Saved grades, unlabeled Status/Course/Sort selects and the AI prompt box, and the Topic of the day button name (now matches its visible text).
+- Deploy: site files only (sw `portal-shell-v172`).

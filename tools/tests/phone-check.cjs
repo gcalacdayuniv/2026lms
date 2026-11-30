@@ -53,10 +53,18 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return r.abort();
     });
     const seen = new Set(), overflow = [];
+    const axeFound = [];
     const look = async (name) => {
         (await page.evaluate(() => [...new Set([...document.querySelectorAll('[class]')].flatMap(e => String(e.getAttribute('class')).split(/\s+/)).filter(Boolean))])).forEach(c => seen.add(c));
         const ox = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (ox > 1) overflow.push(name + ' (' + ox + ' px)');
+        if (process.env.AXE_PATH) {   // optional accessibility scan: AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs
+            try {
+                await page.evaluate(require('fs').readFileSync(process.env.AXE_PATH, 'utf8'));
+                const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].target.join(' ') })));
+                res.filter(v => v.impact === 'critical' || v.impact === 'serious').forEach(v => axeFound.push(name + ': ' + v.id + ' (' + v.impact + ', ' + v.n + ') e.g. ' + v.sample));
+            } catch (e) { axeFound.push(name + ': axe failed ' + e.message); }
+        }
     };
     await page.goto(`http://localhost:${PORT}/#dashboard`); await page.waitForTimeout(1500); await look('dashboard');
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');
@@ -264,6 +272,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     console.log(missingTw.length ? 'Tailwind classes missing from tailwind.css (run sh tools/build-css.sh):\n  ' + missingTw.join('\n  ') : 'Tailwind classes missing: none');
     console.log(overflow.length ? 'Sideways scrolling: ' + overflow.join(', ') : 'Sideways scrolling: none');
     console.log(errors.length ? 'Script errors:\n  ' + [...new Set(errors)].join('\n  ') : 'Script errors: none');
+    if (process.env.AXE_PATH) console.log(axeFound.length ? 'Accessibility (serious/critical):\n  ' + [...new Set(axeFound)].join('\n  ') : 'Accessibility (serious/critical): none');
     await browser.close(); srv.close();
     process.exit(violations.length || missingTw.length || overflow.length || errors.length ? 1 : 0);
 })();
