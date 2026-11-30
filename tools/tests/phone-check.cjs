@@ -323,6 +323,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
     if (!(await page.evaluate(() => !!document.getElementById('prvExport')))) errors.push('Saved grades has no Excel button');
     if (!rev.has || rev.one !== 1) errors.push('review did not show the saved criteria in one group card: ' + JSON.stringify(rev));
+    // Keyboard hints: whole-number fields get the numeric pad, fractions the decimal pad, search boxes a Search key.
+    const kb = await page.evaluate(async () => {
+        const { keyboardHints } = await import('/js/app-feel.js');
+        const mk = (html) => { const d = document.createElement('div'); d.innerHTML = html; const el = d.firstElementChild; keyboardHints(el); return el; };
+        const a = mk('<input type="number" min="1" max="99">'), b = mk('<input type="number" step="0.5" min="0">'), c2 = mk('<input type="number" step="any">'), d = mk('<input type="number" min="-5">'),
+              e = mk('<input type="number" inputmode="text">'), f = mk('<input type="search">'), g = mk('<input type="text" id="manageContactInput">'), h = mk('<input type="text" id="somethingElse">');
+        return [a.getAttribute('inputmode'), b.getAttribute('inputmode'), c2.getAttribute('inputmode'), d.getAttribute('inputmode'), e.getAttribute('inputmode'), f.getAttribute('enterkeyhint'), g.getAttribute('inputmode'), h.getAttribute('inputmode'), a.getAttribute('enterkeyhint')].join('|');
+    });
+    if (kb !== 'numeric|decimal|decimal||text|search|tel||done') errors.push('keyboard hints: ' + kb);
+
     // Saved grades filters: date, group (or individuals) and search narrow the cards.
     const fl = await page.evaluate(async () => {
         const { PracticalReview } = await import('/js/practical-review.js');

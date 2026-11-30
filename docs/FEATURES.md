@@ -968,3 +968,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - The card count, average and Edit all work on the filtered list. The Excel export still exports the whole activity.
 - Not changed: the Activity caller screen itself (the filters live where the saved grades are listed).
 - Tests: phone-check.cjs (date, date + group, individuals, search, no match). Deploy: site files only (sw `portal-shell-v184`).
+
+## Phone keyboards: numeric, decimal, phone and Search keys
+
+- `keyboardHints()` in `js/app-feel.js` runs when any field gets focus: number fields without `inputmode` get the numeric pad (whole-number step) or the decimal pad (step 0.5 / any); a field with a negative minimum keeps the full keyboard (needs a minus sign); number fields get a Done key, search boxes a Search key, contact-number fields (`manageContactInput`, `regContact`, `udContact`) the phone pad. Fields that already set `inputmode` / `enterkeyhint` are untouched. Student numbers are left on the normal keyboard because they can contain dashes.
+- Already in place and unchanged: scrolling the focused field above the on-screen keyboard (`reveal` in app-feel.js) and the date fields using `type="date"`.
+- Tests: phone-check.cjs (numeric, decimal, negative, existing mode kept, search, tel, other text untouched). Deploy: site files only (sw `portal-shell-v185`).

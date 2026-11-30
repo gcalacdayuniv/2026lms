@@ -43,6 +43,28 @@ const reveal = () => {
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 };
 
+// The right on-screen keyboard without editing every field: number fields get a numeric pad (decimal when the step or
+// minimum allows fractions or signs), contact numbers get the phone pad, search boxes get a Search key.
+// Fields that already set inputmode / enterkeyhint are left alone.
+const PHONE_IDS = /^(manageContactInput|regContact|udContact|editContact\w*)$/;
+export const keyboardHints = (el) => {
+    if (!el || el.tagName !== 'INPUT') return;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    if (type === 'number') {
+        if (!el.hasAttribute('inputmode')) {
+            const step = el.getAttribute('step'), min = el.getAttribute('min');
+            const wholeStep = step === null || (step !== 'any' && Number.isInteger(Number(step)));
+            if (min !== null && Number(min) < 0) { /* a minus sign is needed: keep the full keyboard */ }
+            else el.setAttribute('inputmode', wholeStep ? 'numeric' : 'decimal');
+        }
+        if (!el.hasAttribute('enterkeyhint')) el.setAttribute('enterkeyhint', 'done');
+    } else if (type === 'search') {
+        if (!el.hasAttribute('enterkeyhint')) el.setAttribute('enterkeyhint', 'search');
+    } else if (type === 'text' && PHONE_IDS.test(el.id || '') && !el.hasAttribute('inputmode')) {
+        el.setAttribute('inputmode', 'tel');
+    }
+};
+
 export const AppFeel = {
     init: () => {
         if (inited) return;
@@ -64,7 +86,8 @@ export const AppFeel = {
         }, { passive: true });
 
         // The keyboard needs a moment to open; scroll again when the visible area changes.
-        document.addEventListener('focusin', () => {
+        document.addEventListener('focusin', (e) => {
+            keyboardHints(e.target);
             if (!isPhone()) return;
             clearTimeout(timer);
             timer = setTimeout(reveal, 320);
