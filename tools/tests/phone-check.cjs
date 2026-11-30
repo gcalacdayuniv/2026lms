@@ -301,6 +301,20 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     }); await page.waitForTimeout(1500); await look('student dashboard');
     const sd = await page.evaluate(() => ({ card: !!document.getElementById('studentTodayCard'), row: !!document.querySelector('#studentTodayCard button[data-course-id="C1"]'), exam: !!document.getElementById('todayExamsBtn'), section: !!document.getElementById('studentExamsSection') }));
     if (!sd.card || !sd.row || !sd.exam || !sd.section) errors.push('student dashboard Today card missing: ' + JSON.stringify(sd));
+    // Dashboard: a failed refresh while online keeps the saved copy and says so (offline has its own banner).
+    const sv = await page.evaluate(async () => {
+        const { CourseDashboard } = await import('/js/course-dashboard.js');
+        const orig = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+        await CourseDashboard.loadDashboardData('open'); await new Promise(r => setTimeout(r, 600));
+        window.fetch = orig;
+        const n = document.getElementById('savedCopyNote');
+        const r = { shown: !!n, text: n ? n.textContent.trim() : '' };
+        await CourseDashboard.loadDashboardData('quiet'); await new Promise(r2 => setTimeout(r2, 800));
+        r.gone = !document.getElementById('savedCopyNote');
+        return r;
+    });
+    if (!sv.shown || !/saved copy/i.test(sv.text) || !sv.gone) errors.push('saved copy note: ' + JSON.stringify(sv));
+
     await page.evaluate(() => document.querySelector('#studentTodayCard button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);

@@ -929,3 +929,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 - phone-check.cjs now switches the session to a student in place (the init script signs a lecturer in on every page load), loads the student dashboard with mocked `/api/student-today` and `/api/student-accessible-exams`, checks the Today card, its class row and exam line, taps the class row to open the class summary, and lets the axe scan (`AXE_PATH`) cover those screens. Result: no serious/critical issues.
 - CLAUDE.md "Recent changes" brought up to date. No app behaviour changed. Deploy: site files only (sw `portal-shell-v176`).
+
+## Today card: batched queries; saved-copy note on failed refresh
+
+- `/api/student-today` now runs 4 queries for all of the student's classes (attendance, no-class, online, topics; `IN (...)`, capped at 80 classes) instead of 4 per class. Same answer; worker tests unchanged.
+- Dashboards: when a refresh fails while the phone is online (server slow or down), the saved copy stays and a small amber note "Could not refresh. Showing the saved copy." (`#savedCopyNote`) sits above the list until a refresh works. It replaces the short toast. When the phone is offline the existing banner in `app-feel.js` ("You are offline. Showing saved data.") covers it, so no second note is shown.
+- Tests: worker.test.mjs (Today card), phone-check.cjs (note appears on a failed refresh and goes away after a good one). Deploy: Worker + site files (sw `portal-shell-v177`).

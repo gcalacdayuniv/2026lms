@@ -26,20 +26,32 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
          WHERE e.Student_ID = ? AND COALESCE(c.Archived, 0) = 0 ORDER BY c.CourseCode`
     ).bind(studentId).all()).results || [];
 
+    // One query per kind of data for all the student's classes (not one per class). D1 allows ~100 binds, so cap the class list.
+    const ids = courses.slice(0, 80).map(c => c.Course_ID);
+    const marks = ids.map(() => '?').join(',');
+    const byCourse = (rows) => new Map((rows || []).map(r => [r.Course_ID, r]));
+    let att = new Map(), nc = new Map(), mode = new Map(), topic = new Map();
+    if (ids.length) {
+        const [a1, a2, a3, a4] = await Promise.all([
+            env.DB.prepare(`SELECT Course_ID, Status FROM Attendance WHERE Student_ID = ? AND Date = ? AND Course_ID IN (${marks})`).bind(studentId, date, ...ids).all(),
+            env.DB.prepare(`SELECT Course_ID FROM Course_Sessions WHERE Date = ? AND Is_No_Class = 1 AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
+            env.DB.prepare(`SELECT Course_ID FROM Class_Modes WHERE Date = ? AND Mode = 'online' AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
+            // First topic of the day per class (lowest Sort_Order wins below).
+            env.DB.prepare(`SELECT l.Course_ID, t.Contents, t.Sort_Order FROM Plan_Day_Links l JOIN Plan_Topics t ON t.Topic_ID = l.Topic_ID
+                            WHERE l.Date = ? AND l.Course_ID IN (${marks}) ORDER BY t.Sort_Order`).bind(date, ...ids).all()
+        ]);
+        att = byCourse(a1.results); nc = byCourse(a2.results); mode = byCourse(a3.results);
+        for (const r of (a4.results || [])) if (!topic.has(r.Course_ID)) topic.set(r.Course_ID, r);
+    }
+
     const classes = [];
-    for (const c of courses) {
-        const att = await env.DB.prepare("SELECT Status FROM Attendance WHERE Course_ID = ? AND Student_ID = ? AND Date = ?").bind(c.Course_ID, studentId, date).first();
-        const nc = await env.DB.prepare("SELECT 1 AS x FROM Course_Sessions WHERE Course_ID = ? AND Date = ? AND Is_No_Class = 1").bind(c.Course_ID, date).first();
-        const mode = await env.DB.prepare("SELECT 1 AS x FROM Class_Modes WHERE Course_ID = ? AND Date = ? AND Mode = 'online'").bind(c.Course_ID, date).first();
-        const topic = await env.DB.prepare(
-            `SELECT t.Contents FROM Plan_Day_Links l JOIN Plan_Topics t ON t.Topic_ID = l.Topic_ID
-             WHERE l.Course_ID = ? AND l.Date = ? ORDER BY t.Sort_Order LIMIT 1`
-        ).bind(c.Course_ID, date).first();
+    for (const c of courses.slice(0, 80)) {
+        const id = c.Course_ID;
         const meets = String(c.ScheduleDay || '').toLowerCase().includes(wd);
         const entry = {
-            courseId: c.Course_ID, code: c.CourseCode || '', title: c.CourseTitle || '', time: c.TimePeriod || '', room: c.Room || '',
-            meetsToday: meets, noClass: !!nc, online: !!mode, attendance: att ? att.Status : null,
-            topic: topic ? firstLine(topic.Contents).slice(0, TOPIC_MAX) : ''
+            courseId: id, code: c.CourseCode || '', title: c.CourseTitle || '', time: c.TimePeriod || '', room: c.Room || '',
+            meetsToday: meets, noClass: nc.has(id), online: mode.has(id), attendance: att.has(id) ? att.get(id).Status : null,
+            topic: topic.has(id) ? firstLine(topic.get(id).Contents).slice(0, TOPIC_MAX) : ''
         };
         if (entry.meetsToday || entry.noClass || entry.online || entry.attendance || entry.topic) classes.push(entry);
     }

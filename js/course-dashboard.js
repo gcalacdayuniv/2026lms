@@ -196,6 +196,22 @@ const repaintKeepingFilters = (paint) => {
     window.scrollTo(0, y);
 };
 
+// Small note above the list while the screen shows a saved copy because a refresh failed while online.
+// It sits next to the list container, so repainting the list does not remove it.
+const setSavedNote = (container, text) => {
+    let el = document.getElementById('savedCopyNote');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'savedCopyNote';
+        el.setAttribute('role', 'status');
+        el.className = 'mb-3 flex items-center gap-2 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold px-3 py-2';
+        container.insertAdjacentElement('beforebegin', el);
+    }
+    el.innerHTML = '<i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i><span></span>';
+    el.lastElementChild.textContent = text;
+};
+
 // mode 'open'  : paint the saved copy at once (if any), then the fresh data when it differs.
 // mode 'fresh' : skeleton, then fresh data (after the person changed something).
 // mode 'quiet' : keep what is on screen, repaint only if the data changed (pull to refresh, back online).
@@ -206,6 +222,7 @@ const loadWithSavedCopy = async ({ container, key, mode, paint, fetchFresh }) =>
     try {
         const fresh = await fetchFresh();
         writeSaved(key, fresh);
+        setSavedNote(container, '');
         if (!saved || JSON.stringify(fresh) !== JSON.stringify(saved)) {
             if (saved) repaintKeepingFilters(() => paint(fresh, true));
             else paint(fresh, true);
@@ -216,7 +233,8 @@ const loadWithSavedCopy = async ({ container, key, mode, paint, fetchFresh }) =>
         return true;
     } catch (err) {
         if (saved) {
-            if (mode === 'open') UI.warning('Could not refresh. Showing saved data.');
+            // Offline already has its own banner (app-feel.js); this covers a failed refresh while online (slow or down server).
+            if (navigator.onLine !== false) setSavedNote(container, 'Could not refresh. Showing the saved copy.');
         } else if (mode !== 'quiet') {
             container.innerHTML = loadErrorHtml(err);
         }
