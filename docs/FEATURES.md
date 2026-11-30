@@ -947,3 +947,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Form view, 6 or more questions: a **Go to...** list (Q number + first words) and a **Collapse all** button appear next to the question/point count (which, with the toolbar, already stays fixed while the questions scroll). Picking a question draws every card (long exams load in batches), opens it for editing and scrolls it to the top; Collapse all folds the open question (only one is open at a time).
 - Hidden in the Spreadsheet view and for short exams. Ids: `ebNav`, `ebJump`, `ebFoldAll`; code `paintNav` / `jumpTo` / `foldAll` in `js/exam-builder.js`.
 - Tests: phone-check.cjs (12 questions: nav shown, 13 options, jump opens Q10 and resets the list, fold). Deploy: site files only (sw `portal-shell-v179`).
+
+## Roster: Not marked yet filter
+
+- The roster "Show" list has a new option **Not marked yet** (students with no attendance mark for the date), next to Not present today, No seat yet, Legally Blind, Group and Barangay. Useful to finish taking attendance.
+- Already in place and so not rebuilt: a compact roster (Collapse Status hides the status buttons so each row is name, number and points) and filter/sort/search by group, barangay and status.
+- Tests: phone-check.cjs (one student without a mark is the only row shown). Deploy: site files only (sw `portal-shell-v180`).

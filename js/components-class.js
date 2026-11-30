@@ -1108,6 +1108,7 @@ export const ClassComponents = {
                             <option value="all">All students</option>
                             <option value="blind">Legally Blind</option>
                             <option value="notpresent">Not present today</option>
+                            <option value="unmarked">Not marked yet</option>
                             <option value="noseat">No seat yet</option>
                             ${[...new Set(students.map(s => s.Group_Name).filter(Boolean))].sort().map(g => `<option value="group:${escapeHtml(g)}">Group: ${escapeHtml(g)}</option>`).join('')}
                             ${[...new Set(students.map(s => (s.Barangay || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(b => `<option value="brgy:${escapeHtml(b)}">Barangay: ${escapeHtml(b)}</option>`).join('')}

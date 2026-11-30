@@ -36,6 +36,7 @@ export const RosterTools = {
     matches: (row, query, filter) => {
         if (query && !(row.dataset.search || '').includes(query)) return false;
         if (filter === 'blind') return row.dataset.eye === 'Legally Blind';
+        if (filter === 'unmarked') return !statusOf(row);
         if (filter === 'notpresent') return ['Late', 'Excused', 'Absent'].includes(statusOf(row));
         if (filter === 'noseat') return !row.dataset.seat;
         if (filter.startsWith('brgy:')) return (row.dataset.barangay || '').trim() === filter.slice(5);

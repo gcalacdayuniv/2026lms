@@ -150,6 +150,22 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
     if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty || !td.tap) errors.push('student today card: ' + JSON.stringify(td));
 
+    // Roster filter "Not marked yet" shows only students without an attendance mark.
+    const um = await page.evaluate(async () => {
+        const sel = document.getElementById('rosterFilter'); if (!sel) return { skipped: true };
+        const rows = [...document.querySelectorAll('#rosterListContainer .student-row')];
+        const marked = (r) => !!r.querySelector('.attendance-btn[data-selected="true"]');
+        rows[0]?.querySelectorAll('.attendance-btn').forEach(b => b.setAttribute('data-selected', 'false'));   // one student without a mark
+        sel.value = 'unmarked'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        const shown = rows.filter(r => r.offsetParent !== null && !r.classList.contains('hidden'));
+        const r = { hasOpt: [...sel.options].some(o => o.value === 'unmarked'), total: rows.length, shown: shown.length, wrong: shown.filter(marked).length, expect: rows.filter(r => !marked(r)).length };
+        sel.value = 'all'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        return r;
+    });
+    if (process.env.DBG) console.log('um', JSON.stringify(um));
+    if (!um.skipped && (!um.hasOpt || um.wrong !== 0 || (um.total && (um.shown !== um.expect || um.expect < 1)))) errors.push('roster Not marked yet filter: ' + JSON.stringify(um));
+
     // Exam builder, long exam: "Go to" list and "Collapse all" appear (6+ questions), jump opens that question, fold closes it.
     const nv = await page.evaluate(async () => {
         const { ExamBuilder } = await import('/js/exam-builder.js'); const M = await import('/js/exam-builder-model.js');
