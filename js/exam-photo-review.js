@@ -2,7 +2,8 @@
 // Admin: review the photos taken during online exams, by exam (grouped by student) or by student (grouped by exam).
 // A lecturer only gets the initial face verification photo (no gallery); the server decides (res.limited).
 //  - By exam: Manage Exams > Results > Photos.   By student: Manage Student > Exam photos.   Every class: Admin tools > Exam Photos (admins only).
-//  - Pictures are fetched from Drive one at a time (3 at most in parallel) and only for the group that is open.
+//  - A full-screen page. Pictures are fetched from Drive (3 at most in parallel) only for what has been loaded: 10 when a student/exam opens,
+//    then 5 more each time its "Load more" (right after the last loaded picture) is tapped. Unloaded pictures are not drawn at all.
 //  - Tap a picture to enlarge it; Previous / Next (or the arrow keys) move through every photo in the list.
 //  - Admin only: Select turns on tick marks (tap pictures, Select all, or a whole student/exam), then Delete removes them from Drive and the list.
 import { apiFetch, apiPost, AppState } from './globals.js';
@@ -11,8 +12,10 @@ import { escapeHtml as esc } from './html-utils.js';
 
 const $ = (id) => document.getElementById(id);
 const PARALLEL = 3;
-const FIRST_PAGE = 10;   // pictures loaded when the gallery opens
+const FIRST_PAGE = 10;   // pictures drawn and loaded when a group opens
 const NEXT_PAGE = 5;     // pictures added by each "Load more"
+const OPEN_ALL_PAGE = 5; // pictures per group when "Open all" opens every group at once
+const PAD = 'max(0.75rem, calc((100% - 72rem) / 2))';   // keeps the content centered up to 72rem on a big screen
 const LONG_PRESS = 280;  // ms of holding a picture before a finger drag starts selecting
 const fmtTime = (iso, withDate) => {
     const d = new Date(iso);
@@ -35,7 +38,8 @@ export const ExamPhotoReview = {
     selecting: false,
     selected: new Set(),   // Photo_IDs ticked
     changed: false,        // something was deleted: the Admin lists behind refresh when this closes
-    budget: FIRST_PAGE,    // how many more pictures may be fetched now: 10 at first, +5 for each "Load more"
+    groups: [],            // groups on screen: { key, title, photos, first }
+    shown: new Map(),      // group key -> how many of its pictures are drawn (and loaded)
     paint: null,           // drag-select in progress: { mode: 'add' | 'remove', last, timer, pointerId }
     swallowClickUntil: 0,
 
@@ -44,27 +48,24 @@ export const ExamPhotoReview = {
         ExamPhotoReview.close();
         ExamPhotoReview.cache.clear();
         ExamPhotoReview.queue = []; ExamPhotoReview.running = 0;
-        ExamPhotoReview.budget = FIRST_PAGE; ExamPhotoReview.paint = null;
+        ExamPhotoReview.shown = new Map(); ExamPhotoReview.groups = []; ExamPhotoReview.paint = null;
         ExamPhotoReview.ctx = null; ExamPhotoReview.selecting = false; ExamPhotoReview.selected = new Set(); ExamPhotoReview.changed = false;
         const byStudent = !!opts.studentId && !!opts.courseId;
         ExamPhotoReview.mode = byStudent ? 'student' : 'exam';
         const dlg = document.createElement('div');
         dlg.id = 'examPhotosDlg';
-        dlg.className = 'fixed inset-0 z-[120] flex items-start sm:items-center justify-center fade-in';
+        dlg.className = 'fixed inset-0 z-[120] bg-white flex flex-col fade-in';
         dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Exam photos');
-        dlg.innerHTML = `<div class="absolute inset-0 bg-gray-900 bg-opacity-60" data-ep-close></div>
-            <div class="relative z-10 bg-white w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[90vh] sm:rounded-lg shadow-xl p-4 flex flex-col" style="padding-top:max(1rem, env(safe-area-inset-top))">
-                <div class="shrink-0 flex items-center gap-3 mb-3 border-b pb-3">
-                    <div class="min-w-0 flex-1"><h3 class="text-lg font-bold text-gray-800"><i class="fa-solid fa-camera text-blue-600 mr-2" aria-hidden="true"></i>Exam photos</h3>
-                        <p id="epSub" class="text-xs text-gray-500 truncate">${byStudent ? esc(opts.name || '') + ' &middot; all exams in this class' : 'By student &middot; taken at the start and every 30 seconds'}</p></div>
-                    <button type="button" data-ep-close class="p-2 text-gray-500 hover:text-gray-800" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
-                </div>
-                <div id="epBody" class="flex-1 min-h-0 overflow-y-auto"><p class="text-sm text-gray-500">Loading...</p></div>
-                <div id="epSelBar" class="hidden shrink-0 border-t border-gray-200 pt-3 mt-3 flex items-center gap-2" style="padding-bottom:max(0rem, env(safe-area-inset-bottom))">
-                    <span id="epSelCount" class="flex-1 text-sm font-bold text-gray-800" role="status">0 selected</span>
-                    <button type="button" data-ep-select-all class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-bold text-gray-700">Select shown</button>
-                    <button type="button" id="epDeleteBtn" data-ep-delete disabled class="min-h-[44px] px-4 rounded-md bg-red-600 text-white text-sm font-bold disabled:opacity-40"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete</button>
-                </div>
+        dlg.innerHTML = `<div class="shrink-0 border-b border-gray-200 bg-white flex items-center gap-1" style="padding:max(0.5rem, env(safe-area-inset-top)) ${PAD} 0.5rem">
+                <button type="button" data-ep-close class="min-w-[44px] min-h-[44px] -ml-2 text-gray-600 hover:text-gray-900" aria-label="Close"><i class="fa-solid fa-arrow-left text-lg" aria-hidden="true"></i></button>
+                <div class="min-w-0 flex-1"><h3 class="text-base font-black text-gray-800 truncate"><i class="fa-solid fa-camera text-blue-600 mr-2" aria-hidden="true"></i>Exam photos</h3>
+                    <p id="epSub" class="text-xs text-gray-500 truncate">${byStudent ? esc(opts.name || '') + ' &middot; all exams in this class' : 'By student &middot; taken at the start and every 30 seconds'}</p></div>
+            </div>
+            <div id="epBody" class="flex-1 min-h-0 overflow-y-auto py-3" style="padding-left:${PAD};padding-right:${PAD}"><p class="text-sm text-gray-500">Loading...</p></div>
+            <div id="epSelBar" class="hidden shrink-0 border-t border-gray-200 bg-white py-2 flex items-center gap-2" style="padding-left:${PAD};padding-right:${PAD};padding-bottom:max(0.5rem, env(safe-area-inset-bottom))">
+                <span id="epSelCount" class="flex-1 text-sm font-bold text-gray-800" role="status">0 selected</span>
+                <button type="button" data-ep-select-all class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-bold text-gray-700">Select shown</button>
+                <button type="button" id="epDeleteBtn" data-ep-delete disabled class="min-h-[44px] px-4 rounded-md bg-red-600 text-white text-sm font-bold disabled:opacity-40"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete</button>
             </div>`;
         document.body.appendChild(dlg);
         dlg.addEventListener('click', ExamPhotoReview.onClick);
@@ -89,12 +90,10 @@ export const ExamPhotoReview = {
     // A lecturer gets the initial face verification photo only: one picture per student (per exam), no gallery.
     renderInitial: (body, all, byStudent) => {
         $('epSub') && ($('epSub').textContent = (byStudent ? `${opts_name(all)} · ` : '') + 'Initial face verification photo');
-        body.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${all.map(p => `
-            <figure class="m-0"><div class="aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden"><img data-photo-id="${esc(p.Photo_ID)}" alt="Face verification photo of ${esc(p.Name || 'student')}" class="w-full h-full object-cover"></div>
-            <figcaption class="mt-1"><span class="block text-xs font-bold text-gray-800 truncate">${esc(byStudent ? (p.Exam_Title || 'Exam') : (p.Name || 'Student'))}</span>
-            <span class="block text-[11px] text-gray-500">${esc(fmtTime(p.Taken_At, true))}</span></figcaption></figure>`).join('')}</div>`;
-        body.insertAdjacentHTML('beforeend', ExamPhotoReview.moreHtml());
-        ExamPhotoReview.fill();
+        ExamPhotoReview.groups = [{ key: '_initial', title: '', photos: all, first: 0, initial: true, byStudent }];
+        ExamPhotoReview.photos = all.map(p => ({ ...p, group: p.Exam_Title || '' }));
+        body.innerHTML = `<div data-ep-group="0"><div data-ep-grid class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3"></div>${ExamPhotoReview.moreHtml(0)}</div>`;
+        ExamPhotoReview.showMore(0, FIRST_PAGE);
     },
 
     // Groups: students (by exam) or exams (by student). Each group is a collapsible section; its pictures load when it opens.
@@ -104,33 +103,30 @@ export const ExamPhotoReview = {
         const at = new Map();
         for (const p of all) {
             const key = byStudent ? p.Class_Exam_ID : p.Student_ID;
-            if (!at.has(key)) { const g = { key, title: byStudent ? (p.Exam_Title || 'Exam') : (p.Name || 'Student'), photos: [] }; at.set(key, g); groups.push(g); }
+            if (!at.has(key)) { const g = { key, title: byStudent ? (p.Exam_Title || 'Exam') : (p.Name || 'Student'), photos: [], first: 0, byStudent }; at.set(key, g); groups.push(g); }
             at.get(key).photos.push(p);
         }
+        let n = 0; groups.forEach(g => { g.first = n; n += g.photos.length; });
+        ExamPhotoReview.groups = groups;
         ExamPhotoReview.photos = groups.flatMap(g => g.photos.map(p => ({ ...p, group: g.title })));
-        let n = 0;
         body.innerHTML = `<div class="flex items-center justify-between mb-2 text-xs text-gray-500"><span>${all.length} photo${all.length === 1 ? '' : 's'} &middot; ${groups.length} ${byStudent ? 'exam' : 'student'}${groups.length === 1 ? '' : 's'}</span>
-                <span class="flex items-center gap-4">${groups.length > 1 ? '<button type="button" data-ep-toggle-all class="font-bold text-blue-700 hover:underline min-h-[32px]">Open all</button>' : ''}
-                <button type="button" data-ep-select-mode class="font-bold text-red-700 hover:underline min-h-[32px]">Select</button></span></div>
-            <div class="space-y-2">${groups.map((g, gi) => {
-                const first = n; n += g.photos.length;
-                return `<section class="border border-gray-200 rounded-lg" data-ep-group="${gi}">
-                    <button type="button" data-ep-head aria-expanded="false" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left">
+                <span class="flex items-center gap-3">${groups.length > 1 ? '<button type="button" data-ep-toggle-all class="font-bold text-blue-700 hover:underline min-h-[44px] px-1">Open all</button>' : ''}
+                <button type="button" data-ep-select-mode class="font-bold text-red-700 hover:underline min-h-[44px] px-1">Select</button></span></div>
+            <div class="space-y-2">${groups.map((g, gi) => `<section class="border border-gray-200 rounded-lg" data-ep-group="${gi}">
+                    <button type="button" data-ep-head aria-expanded="false" class="w-full min-h-[48px] flex items-center justify-between gap-2 px-3 py-2 text-left">
                         <span class="min-w-0"><span class="block text-sm font-bold text-gray-800 truncate">${esc(g.title)}</span>
                         <span class="block text-[11px] text-gray-500">${g.photos.length} photo${g.photos.length === 1 ? '' : 's'}</span></span>
                         <i class="fa-solid fa-chevron-down text-gray-400 text-xs transition-transform" aria-hidden="true"></i></button>
-                    <div class="hidden px-3 pb-3"><button type="button" data-ep-select-group="${gi}" class="hidden mb-2 min-h-[32px] text-xs font-bold text-red-700 hover:underline">Select all of ${esc(g.title)}</button>
-                    <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">${g.photos.map((p, i) => `
-                        <button type="button" data-ep-photo="${first + i}" data-ep-id="${esc(p.Photo_ID)}" class="text-left m-0 p-0 bg-transparent" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"><div class="aspect-[4/3] bg-gray-100 rounded overflow-hidden relative"><img data-photo-id="${esc(p.Photo_ID)}" alt="" draggable="false" class="w-full h-full object-cover pointer-events-none"><span data-ep-check class="hidden absolute top-1 left-1 w-6 h-6 rounded-full border-2 border-white bg-black/40 text-white text-xs items-center justify-center shadow"><i class="fa-solid fa-check" aria-hidden="true"></i></span></div>
-                        <span class="block text-[10px] text-gray-500 mt-0.5">${esc(fmtTime(p.Taken_At, byStudent))}${p.Kind === 'start' ? ' &middot; start' : ''}</span></button>`).join('')}</div></div>
-                </section>`;
-            }).join('')}</div>${ExamPhotoReview.moreHtml()}`;
+                    <div class="hidden px-3 pb-3"><button type="button" data-ep-select-group="${gi}" class="hidden mb-2 min-h-[44px] text-xs font-bold text-red-700 hover:underline">Select all of ${esc(g.title)}</button>
+                    <div data-ep-grid class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2"></div>${ExamPhotoReview.moreHtml(gi)}</div>
+                </section>`).join('')}</div>`;
+        // After a delete or an Undo the groups are drawn again with as many pictures as were showing before.
+        groups.forEach((g, gi) => { const k = ExamPhotoReview.shown.get(g.key) || 0; if (k > 0) { const panel = body.querySelectorAll('[data-ep-head]')[gi]; ExamPhotoReview.toggle(panel, true, true); } });
         ExamPhotoReview.paintSelection();
         const heads = body.querySelectorAll('[data-ep-head]');
         const focusAt = focusId ? groups.findIndex(g => g.key === focusId) : -1;
         if (focusAt >= 0) { ExamPhotoReview.toggle(heads[focusAt], true); heads[focusAt].scrollIntoView({ block: 'nearest' }); }
-        else if (groups.length === 1) ExamPhotoReview.toggle(heads[0], true);
-        ExamPhotoReview.updateMore();
+        else if (groups.length === 1 && !(ExamPhotoReview.shown.get(groups[0].key) > 0)) ExamPhotoReview.toggle(heads[0], true);
     },
 
     // Ticks, counts and the bottom bar follow ExamPhotoReview.selecting / selected.
@@ -183,38 +179,59 @@ export const ExamPhotoReview = {
         });
     },
 
-    toggle: (head, force) => {
+    // opts: force = true/false opens/closes; keep = redraw only (do not add pictures); page = pictures to add on a first open.
+    toggle: (head, force, keep, page) => {
         const panel = head.nextElementSibling;
         const open = force === undefined ? panel.classList.contains('hidden') : force;
         panel.classList.toggle('hidden', !open);
         head.setAttribute('aria-expanded', open ? 'true' : 'false');
         head.querySelector('i').style.transform = open ? 'rotate(180deg)' : '';
-        if (open) ExamPhotoReview.fill();
-        else ExamPhotoReview.updateMore();
+        if (!open) return;
+        const gi = Number(head.closest('[data-ep-group]').dataset.epGroup), g = ExamPhotoReview.groups[gi];
+        if (!g) return;
+        const have = ExamPhotoReview.shown.get(g.key) || 0;
+        if (have === 0 && !keep) ExamPhotoReview.showMore(gi, page || FIRST_PAGE);
+        else ExamPhotoReview.paintGroup(gi);
     },
 
     // Photo_IDs of the pictures on screen: inside an open group and loaded.
     shownIds: () => [...document.querySelectorAll('#epBody [data-ep-id]')].filter(b => !b.closest('.hidden') && b.querySelector('img')?.getAttribute('src')).map(b => b.dataset.epId),
 
-    // ---- paged loading: 10 pictures first, then 5 more each time "Load more" is tapped (only pictures in open groups count)
-    moreHtml: () => '<div id="epMore" class="hidden mt-3 text-center"><button type="button" data-ep-more class="min-h-[44px] px-4 text-sm font-bold text-blue-700 hover:underline"></button></div>',
-    waiting: () => [...document.querySelectorAll('#epBody img[data-photo-id]')].filter(img => !img.getAttribute('src') && !img.dataset.req && !img.closest('.hidden')),
+    // ---- paged loading: only the pictures drawn are fetched; "Load more" sits right after the last drawn picture of its group.
+    moreHtml: (gi) => `<div data-ep-more-box="${gi}" class="hidden mt-3 text-center"><button type="button" data-ep-more="${gi}" class="min-h-[44px] px-5 rounded-full border border-blue-200 bg-blue-50 text-sm font-bold text-blue-700 hover:bg-blue-100"></button></div>`,
+    cellHtml: (g, p, i) => {
+        const first = g.first, byStudent = g.byStudent;
+        if (g.initial) return `<figure class="m-0"><div class="aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden"><img data-photo-id="${esc(p.Photo_ID)}" alt="Face verification photo of ${esc(p.Name || 'student')}" class="w-full h-full object-cover"></div>
+            <figcaption class="mt-1"><span class="block text-xs font-bold text-gray-800 truncate">${esc(byStudent ? (p.Exam_Title || 'Exam') : (p.Name || 'Student'))}</span>
+            <span class="block text-[11px] text-gray-500">${esc(fmtTime(p.Taken_At, true))}</span></figcaption></figure>`;
+        return `<button type="button" data-ep-photo="${first + i}" data-ep-id="${esc(p.Photo_ID)}" class="text-left m-0 p-0 bg-transparent" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"><div class="aspect-[4/3] bg-gray-100 rounded overflow-hidden relative"><img data-photo-id="${esc(p.Photo_ID)}" alt="" draggable="false" class="w-full h-full object-cover pointer-events-none"><span data-ep-check class="hidden absolute top-1 left-1 w-6 h-6 rounded-full border-2 border-white bg-black/40 text-white text-xs items-center justify-center shadow"><i class="fa-solid fa-check" aria-hidden="true"></i></span></div>
+            <span class="block text-[10px] text-gray-500 mt-0.5">${esc(fmtTime(p.Taken_At, byStudent))}${p.Kind === 'start' ? ' &middot; start' : ''}</span></button>`;
+    },
+    // Draws the first `shown` pictures of a group, then asks for the ones without a picture yet.
+    paintGroup: (gi) => {
+        const g = ExamPhotoReview.groups[gi], sec = document.querySelector(`#epBody [data-ep-group="${gi}"]`); if (!g || !sec) return;
+        const grid = sec.querySelector('[data-ep-grid]'), k = Math.min(g.photos.length, ExamPhotoReview.shown.get(g.key) || 0);
+        const drawn = grid.children.length;
+        if (drawn > k) grid.innerHTML = '';
+        grid.insertAdjacentHTML('beforeend', g.photos.slice(grid.children.length, k).map((p, j) => ExamPhotoReview.cellHtml(g, p, grid.children.length + j)).join(''));
+        const left = g.photos.length - k, box = sec.querySelector('[data-ep-more-box]');
+        box.classList.toggle('hidden', left <= 0);
+        const b = box.querySelector('button'); if (b) b.textContent = `Load ${Math.min(NEXT_PAGE, left)} more (${left} not loaded)`;
+        ExamPhotoReview.paintSelection();
+        ExamPhotoReview.fill();
+    },
+    showMore: (gi, n) => {
+        const g = ExamPhotoReview.groups[gi]; if (!g) return;
+        ExamPhotoReview.shown.set(g.key, Math.min(g.photos.length, (ExamPhotoReview.shown.get(g.key) || 0) + n));
+        ExamPhotoReview.paintGroup(gi);
+    },
     fill: () => {
-        for (const img of ExamPhotoReview.waiting()) {
+        for (const img of document.querySelectorAll('#epBody img[data-photo-id]')) {
+            if (img.getAttribute('src') || img.dataset.req || img.closest('.hidden')) continue;
             const id = img.dataset.photoId;
-            const cached = ExamPhotoReview.cache.get(id);
-            if (!cached && ExamPhotoReview.budget <= 0) break;
-            if (!cached) ExamPhotoReview.budget--;
             img.dataset.req = '1';
             ExamPhotoReview.want(id, (src) => { if (src) img.src = src; else { img.alt = 'Could not load'; delete img.dataset.req; } });
         }
-        ExamPhotoReview.updateMore();
-    },
-    updateMore: () => {
-        const box = $('epMore'); if (!box) return;
-        const left = ExamPhotoReview.waiting().length;
-        box.classList.toggle('hidden', left === 0);
-        const b = box.querySelector('button'); if (b) b.textContent = `Load ${Math.min(NEXT_PAGE, left)} more (${left} not loaded)`;
     },
 
     // ---- drag to select (Select mode): hold a picture ~0.3 s and drag across others; a quick drag with a mouse works at once
@@ -286,13 +303,14 @@ export const ExamPhotoReview = {
 
     onClick: (e) => {
         if (e.target.closest('[data-ep-close]')) { ExamPhotoReview.close(); return; }
-        if (e.target.closest('[data-ep-more]')) { ExamPhotoReview.budget += NEXT_PAGE; ExamPhotoReview.fill(); return; }
+        const more = e.target.closest('[data-ep-more]');
+        if (more) { ExamPhotoReview.showMore(Number(more.dataset.epMore), NEXT_PAGE); return; }
         const head = e.target.closest('[data-ep-head]');
         if (head) { ExamPhotoReview.toggle(head); return; }
         if (e.target.closest('[data-ep-toggle-all]')) {
             const btn = e.target.closest('[data-ep-toggle-all]');
             const opening = btn.textContent.trim() === 'Open all';
-            document.querySelectorAll('#examPhotosDlg [data-ep-head]').forEach(h => ExamPhotoReview.toggle(h, opening));
+            document.querySelectorAll('#examPhotosDlg [data-ep-head]').forEach(h => ExamPhotoReview.toggle(h, opening, false, OPEN_ALL_PAGE));
             btn.textContent = opening ? 'Close all' : 'Open all';
             return;
         }
@@ -391,17 +409,15 @@ const adminDlg = {
         $('adminPhotosDlg')?.remove();
         const dlg = document.createElement('div');
         dlg.id = 'adminPhotosDlg';
-        dlg.className = 'fixed inset-0 z-[115] flex items-start sm:items-center justify-center fade-in';
+        dlg.className = 'fixed inset-0 z-[115] bg-white flex flex-col fade-in';
         dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Exam photos of all classes');
-        dlg.innerHTML = `<div class="absolute inset-0 bg-gray-900 bg-opacity-60" data-ap-close></div>
-            <div class="relative z-10 bg-white w-full sm:max-w-lg h-full sm:h-auto sm:max-h-[90vh] sm:rounded-lg shadow-xl p-4 flex flex-col" style="padding-top:max(1rem, env(safe-area-inset-top))">
-                <div class="shrink-0 flex items-center gap-2 mb-3 border-b pb-3">
-                    <button type="button" id="apBack" data-ap-back class="hidden p-2 text-gray-500 hover:text-gray-800" aria-label="Back"><i class="fa-solid fa-arrow-left text-lg" aria-hidden="true"></i></button>
-                    <div class="min-w-0 flex-1"><h3 class="text-lg font-bold text-gray-800"><i class="fa-solid fa-camera text-rose-600 mr-2" aria-hidden="true"></i>Exam Photos</h3><p id="apSub" class="text-xs text-gray-500 truncate">All classes &middot; Admin only</p></div>
-                    <button type="button" data-ap-close class="p-2 text-gray-500 hover:text-gray-800" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
-                </div>
-                <div id="apBody" class="flex-1 min-h-0 overflow-y-auto"></div>
-            </div>`;
+        const AP = 'max(0.75rem, calc((100% - 48rem) / 2))';
+        dlg.innerHTML = `<div class="shrink-0 border-b border-gray-200 bg-white flex items-center gap-1" style="padding:max(0.5rem, env(safe-area-inset-top)) ${AP} 0.5rem">
+                <button type="button" id="apBack" data-ap-back class="hidden min-w-[44px] min-h-[44px] -ml-2 text-gray-600 hover:text-gray-900" aria-label="Back"><i class="fa-solid fa-arrow-left text-lg" aria-hidden="true"></i></button>
+                <div class="min-w-0 flex-1"><h3 class="text-base font-black text-gray-800"><i class="fa-solid fa-camera text-rose-600 mr-2" aria-hidden="true"></i>Exam Photos</h3><p id="apSub" class="text-xs text-gray-500 truncate">All classes &middot; Admin only</p></div>
+                <button type="button" data-ap-close class="min-w-[44px] min-h-[44px] text-gray-500 hover:text-gray-800" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
+            </div>
+            <div id="apBody" class="flex-1 min-h-0 overflow-y-auto py-3" style="padding-left:${AP};padding-right:${AP}"></div>`;
         document.body.appendChild(dlg);
         dlg.addEventListener('click', (e) => {
             if (e.target.closest('[data-ap-close]')) { dlg.remove(); return; }

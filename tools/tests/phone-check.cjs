@@ -25,6 +25,12 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/assessments') return { success: true, assessments: [{ Assessment_ID: 'A0', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 1', Max_Score: 20, Date: '2026-10-01' }] };
     if (p === '/api/exams') return { success: true, exams: [{ Exam_ID: 'E1', Title: 'Exam 1', Course: 'C1', questionCount: 10 }] };
     if (p === '/api/practical-grades') return { success: true, grades: [0, 1].map(i => ({ Activity: 'Practical 1', Student_ID: 'S' + i, Name: 'Student Number ' + i, Score: 20, Max_Score: 25, Notes: 'Content 8/10', Criteria: [{ name: 'Content', max: 10, score: 8 }, { name: 'Teamwork', max: 5, score: 5 }], Group_Name: 'Group 1', Timer_Seconds: 600, Elapsed_Seconds: 540, Updated_At: '2026-11-28 10:00:00' })) };
+    if (p === '/api/exam-photos') {
+        const q = new URL(url).searchParams;
+        if (q.get('photoId')) return { success: true, mimeType: 'image/gif', base64: 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' };
+        const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
+        return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
+    }
     if (p === '/api/group-sets') return { success: true, sets: [{ Set_ID: 'reporting', Name: 'Reporting' }] };
     if (p === '/api/group-set') return { success: true, groups: [1, 2, 3].map(g => ({ name: 'Group ' + g, topic: 'Topic ' + g, members: [0, 1].map(k => ({ User_ID: 'S' + (g * 2 - 2 + k), Name: 'Student Number ' + (g * 2 - 2 + k), Student_Number: '', Seat_Number: '' })) })), unassigned: [] };
     return { success: true }; };
@@ -181,6 +187,24 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.selectOption('#pgTpl', { index: 1 }); await page.waitForTimeout(200);
     const loaded = await page.evaluate(() => [...document.querySelectorAll('[data-pg-cname]')].map(i => i.value).join());
     if (afterDel !== 1 || loaded !== 'Content,Teamwork') errors.push('template did not reload the criteria: ' + afterDel + ' / ' + loaded);
+    // Exam photos: a full-screen page; 10 pictures first, "Load more" sits right after the last drawn picture of its student.
+    await page.evaluate(() => { document.querySelectorAll('[data-overlay-close]').forEach(b => b.click()); });
+    await page.evaluate(async () => { const { ExamPhotoReview } = await import('/js/exam-photo-review.js'); await ExamPhotoReview.open({ classExamId: 'CE1' }); }); await page.waitForTimeout(600);
+    const full = await page.evaluate(() => { const r = document.getElementById('examPhotosDlg').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight }; });
+    if (full.w !== full.vw || full.h !== full.vh) errors.push('exam photos is not a full-screen page: ' + JSON.stringify(full));
+    await page.evaluate(() => document.querySelector('#epBody [data-ep-head]').click()); await page.waitForTimeout(500);
+    const step = async () => page.evaluate(() => { const box = document.querySelector('[data-ep-more-box="0"]'), grid = document.querySelector('[data-ep-group="0"] [data-ep-grid]'); return { cells: grid.children.length, hidden: box.classList.contains('hidden'), after: box.previousElementSibling === grid, text: box.textContent.trim(), loaded: grid.querySelectorAll('img[src]').length, other: document.querySelectorAll('[data-ep-group="1"] [data-ep-id]').length }; });
+    const s1 = await step();
+    await look('exam photos'); if (process.env.SHOT3) await page.screenshot({ path: process.env.SHOT3 });
+    await page.evaluate(() => document.querySelector('[data-ep-more="0"]').click()); await page.waitForTimeout(400);
+    const s2 = await step();
+    await page.evaluate(() => document.querySelector('[data-ep-more="0"]').click()); await page.waitForTimeout(300);
+    await page.evaluate(() => document.querySelector('[data-ep-more="0"]').click()); await page.waitForTimeout(400);
+    const s4 = await step();
+    if (s1.cells !== 10 || s1.hidden || !s1.after || s1.text !== 'Load 5 more (15 not loaded)' || s1.other !== 0) errors.push('first page wrong: ' + JSON.stringify(s1));
+    if (s2.cells !== 15 || s2.text !== 'Load 5 more (10 not loaded)' || s2.loaded !== 15) errors.push('second page wrong: ' + JSON.stringify(s2));
+    if (s4.cells !== 25 || !s4.hidden) errors.push('last page wrong: ' + JSON.stringify(s4));
+    await page.evaluate(() => document.querySelector('#examPhotosDlg [data-ep-close]').click());
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up'];   // used in index.html but never had a style (not even with the old CDN)
