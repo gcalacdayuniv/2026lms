@@ -89,10 +89,12 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (eb.i !== 'Import' || eb.x !== 'Export' || eb.t !== 'Template') errors.push('exam builder buttons not named Import / Export / Template: ' + JSON.stringify(eb));
     if (eb.a) errors.push('AI prompt button shown to a non-admin');
     if (eb.l) {
-        await page.evaluate(() => document.getElementById('ebLinkBtn').click()); await page.waitForTimeout(400); await look('record scores window');
-        const lk = await page.evaluate(() => { const m = document.getElementById('ebLinkModal'); const t = document.getElementById('ebLinkTerm'); return { open: !!m, term: !!t, inShell: !!document.querySelector('#examBuilderModal #ebLinkPanel, #ebBody #ebLinkPanel') }; });
-        if (!lk.open || !lk.term) errors.push('Record Scores did not open as a window: ' + JSON.stringify(lk));
-        await page.evaluate(() => document.querySelector('#ebLinkModal [data-overlay-close]')?.click()); await page.waitForTimeout(300);
+        const lk0 = await page.evaluate(() => { const p = document.getElementById('ebLinkPanel'); return { hidden: p.classList.contains('hidden'), exp: document.getElementById('ebLinkBtn').getAttribute('aria-expanded') }; });
+        await page.evaluate(() => document.getElementById('ebLinkBtn').click()); await page.waitForTimeout(300); await look('record scores collapsible');
+        const lk1 = await page.evaluate(() => { const p = document.getElementById('ebLinkPanel'); return { hidden: p.classList.contains('hidden'), exp: document.getElementById('ebLinkBtn').getAttribute('aria-expanded'), modal: !!document.getElementById('ebLinkModal'), term: !!document.getElementById('ebLinkTerm') }; });
+        if (!lk0.hidden || lk1.hidden || lk1.exp !== 'true' || lk1.modal || !lk1.term) errors.push('Record Scores is not a collapsible section: ' + JSON.stringify([lk0, lk1]));
+        await page.evaluate(() => document.getElementById('ebLinkBtn').click()); await page.waitForTimeout(200);
+        if (!(await page.evaluate(() => document.getElementById('ebLinkPanel').classList.contains('hidden')))) errors.push('Record Scores did not collapse again');
     }
     await page.evaluate(async () => { const { AppState } = await import('/js/globals.js'); AppState.user.isAdmin = true; const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600);
     const adm = await page.evaluate(() => !!document.getElementById('ebAiPromptBtn'));

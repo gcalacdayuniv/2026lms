@@ -230,7 +230,6 @@ export const ExamBuilder = {
                         <span id="ebCount" class="text-xs font-bold text-gray-500"></span>
                         <span id="ebDraftNote" class="text-[11px] text-gray-400" aria-live="polite"></span>
                         <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-                            ${ExamBuilder.linkButton()}
                             <button type="button" id="ebImportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-import mr-1" aria-hidden="true"></i>Import</button>
                             <button type="button" id="ebExportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i>Export</button>
                             <button type="button" id="ebTemplateBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-csv mr-1" aria-hidden="true"></i>Template</button>
@@ -238,6 +237,7 @@ export const ExamBuilder = {
                             <input type="file" id="ebCsvInput" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden">
                         </div>
                     </div>
+                    ${ExamBuilder.linkSection()}
                     ${s.examId ? '<p class="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1"><i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>Editing changes the exam for students who have not taken it yet. Scores already recorded are not recalculated.</p>' : ''}
                     <div id="ebAlert" class="hidden mt-2 text-xs font-bold p-2 rounded bg-red-100 text-red-700" role="alert"></div>
                 </div>
@@ -1320,26 +1320,29 @@ export const ExamBuilder = {
     },
 
     // The same information as Link & Assign Students, filled in while creating the exam.
-    linkButton: () => {
+    // Collapsible Record Scores section under the toolbar: a header bar (with an ON badge) that folds the fields.
+    linkSection: () => {
         const l = ExamBuilder.s.link;
         if (!l) return '';
-        return `<button type="button" id="ebLinkBtn" aria-haspopup="dialog" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-pen-to-square mr-1" aria-hidden="true"></i>Record Scores<span id="ebLinkState" class="${l.enabled ? '' : 'hidden'} ml-1.5 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] leading-none align-middle">ON</span></button>`;
+        const open = !!ExamBuilder.s.linkOpen;
+        return `<div class="mt-2 border border-indigo-200 rounded-lg bg-indigo-50 overflow-hidden">
+            <button type="button" id="ebLinkBtn" aria-expanded="${open ? 'true' : 'false'}" aria-controls="ebLinkPanel" class="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-left text-xs font-black text-indigo-900">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>Record Scores</span>
+                <span id="ebLinkState" class="${l.enabled ? '' : 'hidden'} px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] leading-none">ON</span>
+                <i id="ebLinkChevron" class="fa-solid fa-chevron-down ml-auto transition-transform ${open ? 'rotate-180' : ''}" aria-hidden="true"></i>
+            </button>
+            ${ExamBuilder.linkPanel()}
+        </div>`;
     },
-    // Record Scores opens as a window; the fields keep their ids and write straight into the builder state.
     toggleLink: () => {
-        if (!ExamBuilder.s || !ExamBuilder.s.link) return;
-        const o = UI.overlay({
-            id: 'ebLinkModal', label: 'Record Scores', z: 220,
-            panelClass: 'bg-white sm:max-w-xl w-full rounded-none sm:rounded-lg shadow-xl max-h-full overflow-auto',
-            html: `<div class="p-4"><div class="flex items-center justify-between mb-2"><h3 class="font-black text-gray-900">Record Scores</h3>
-                <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-                ${ExamBuilder.linkPanel()}
-                <button type="button" data-overlay-close class="mt-3 w-full min-h-[44px] rounded-lg bg-indigo-600 text-white font-bold">Done</button></div>`
-        });
-        const fire = (e) => { ExamBuilder.onLinkField(e.target); };
-        o.el.addEventListener('input', fire);
-        o.el.addEventListener('change', fire);
-        return o;
+        const s = ExamBuilder.s;
+        s.linkOpen = !s.linkOpen;
+        const root = ExamBuilder.root;
+        const p = root.querySelector('#ebLinkPanel');
+        if (p) p.classList.toggle('hidden', !s.linkOpen);
+        const c = root.querySelector('#ebLinkChevron');
+        if (c) c.classList.toggle('rotate-180', !!s.linkOpen);
+        root.querySelector('#ebLinkBtn').setAttribute('aria-expanded', s.linkOpen ? 'true' : 'false');
     },
     linkPanel: () => {
         const l = ExamBuilder.s.link;
@@ -1349,7 +1352,7 @@ export const ExamBuilder = {
         const lab = 'block text-[10px] font-bold text-indigo-700 uppercase mb-1';
         const inp = 'w-full px-2 py-1.5 border border-gray-300 rounded text-xs bg-white font-bold';
         return `
-            <div id="ebLinkPanel" class="bg-indigo-50 border border-indigo-200 rounded-lg">
+            <div id="ebLinkPanel" class="border-t border-indigo-200 ${ExamBuilder.s.linkOpen ? '' : 'hidden'}">
                 <div class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <label class="sm:col-span-2 lg:col-span-3 flex items-center gap-2 text-xs font-black text-indigo-900 cursor-pointer"><input type="checkbox" id="ebLinkOn" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" ${l.enabled ? 'checked' : ''}> Link &amp; enable for this class and record the scores</label>
                     <div><label class="${lab}" for="ebLinkTerm">Record scores term</label>
