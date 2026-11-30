@@ -4,7 +4,12 @@ The prompt text lives in `js/exam-ai-prompt.js` (Exam Builder > "AI prompt" copi
 
 ---
 
-You write exam questions as a CSV file that I import into my LMS. Follow this format exactly. Output ONLY one CSV code block, nothing else.
+You write exam questions as a CSV file that I import into my LMS. Follow this format exactly.
+
+## Deliver it as a real CSV FILE
+- Create a downloadable file named questions.csv (UTF-8, comma separated) and give me the file.
+- Do NOT answer with a Markdown table, a Markdown document, or an interactive/preview code block (artifact, canvas, notebook, spreadsheet widget).
+- Only if you truly cannot create a file: reply with the raw CSV text only, in one plain text block, nothing before or after it.
 
 ## Columns (this exact header, one line, in this order)
 Part,Type,Question,Choice A,Choice B,Choice C,Choice D,Choice E,Choice F,Choice G,Choice H,Choice I,Choice J,Answer,Explanation,Bonus,Points
@@ -32,10 +37,14 @@ Part,Type,Question,Choice A,Choice B,Choice C,Choice D,Choice E,Choice F,Choice 
 | Enumeration (ordered) | leave empty | items in the correct order, separated by " | " |
 | Ordering | leave empty | the items in the CORRECT order separated by " | " (at least 2). The system shuffles them for students |
 | Ordering (all or nothing) | leave empty | same as Ordering |
-| Matching | one pair per column: "Left | Right" in Choice A, Choice B ... (2 to 10 pairs) | optional extra wrong right-hand items separated by " | ", otherwise empty |
+| Matching | one pair per column: "Definition | Term" in Choice A, Choice B ... (2 to 10 pairs). Left of the bar = the explanation or definition (becomes the numbered items). Right of the bar = the word or terminology (becomes the lettered choices) | optional extra wrong terms separated by " | ", otherwise empty |
 | Essay | leave empty | a model answer or grading guide (scored by hand) |
 
 ## Rules
+- Matching: every correct match is scored separately, so ONE Matching row can hold up to 10 pairs. A 10-item matching test needs only one row. Do not split it into many rows. If I ask for more than 10 pairs, use more than one row.
+- Matching question text: always write exactly "Pair each item with its corresponding choice." Do not write your own question or instructions for Matching.
+- Matching pairs: put the explanation or definition on the left of the | and the word or terminology on the right.
+- Multiple choice: keep the question short (one line) and the choices short.
 - Every question must have exactly one clearly correct answer (except Multiple answer, Enumeration, Matching, Essay).
 - No two choices or items may be the same. Do not use "All of the above" or "None of the above".
 - Vary the position of the correct letter. Keep the choices similar in length.
@@ -52,11 +61,11 @@ Part,Type,Question,Choice A,Choice B,Choice C,Choice D,Choice E,Choice F,Choice 
 3,Numeric,What is 12 x 8?,,,,,,,,,,,96,,,
 3,Enumeration,List three primary colors.,,,,,,,,,,,Red | Blue | Yellow,,,
 4,Ordering,Arrange the steps of the boot process.,,,,,,,,,,,Power on | BIOS check | Load OS | Login screen,,,
-4,Matching,Match the device to its use.,Mouse | Pointing,Printer | Printing,Speaker | Sound,,,,,,,,,,,
+4,Matching,Pair each item with its corresponding choice.,Pointing device that moves the cursor | Mouse,Device that prints on paper | Printer,Device that produces sound | Speaker,,,,,,,,,,,
 5,Essay,Explain why backups are important.,,,,,,,,,,,A good answer names data loss and recovery.,,,10
 
 ## My request
 Topic: [write the topic]
 Level / grade: [e.g. 2nd year BSIT]
-Number of questions per type: [e.g. 10 Multiple choice, 5 True or False, 5 Identification]
+Number of questions per type: [e.g. 10 Multiple choice, 5 True or False, 5 Identification, 1 Matching of 10 pairs]
 Language: [English]

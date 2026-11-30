@@ -1279,9 +1279,9 @@ export const ExamBuilder = {
         order.text = 'Put the software development steps in order.';
         order.items = ['Plan', 'Design', 'Build', 'Test', 'Deploy'];
         const match = M.blankQuestion('match', 3);
-        match.text = 'Match each device to its job.';
-        match.pairs = [{ l: 'Keyboard', r: 'Input' }, { l: 'Monitor', r: 'Output' }, { l: 'SSD', r: 'Storage' }];
-        match.extra = ['Power'];
+        match.text = 'Pair each item with its corresponding choice.';   // left = definition, right = term; each pair is scored
+        match.pairs = [{ l: 'Used to type text into the computer', r: 'Keyboard' }, { l: 'Shows what the computer displays', r: 'Monitor' }, { l: 'Keeps files when the power is off', r: 'SSD' }];
+        match.extra = ['Power supply'];
         const essay = M.blankQuestion('essay', 4);
         essay.text = 'Explain in a few sentences why backups matter.';
         essay.answer = 'Mentions data loss, recovery and keeping copies in another place.';
