@@ -885,3 +885,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Edits typed less than 1 second apart count as one action; adding, deleting, importing and clear all are their own actions.
 - Clear all asks to confirm, removes every question (keeps one blank multiple choice and the title) and can be undone.
 - Tests: phone-check.cjs (stack capped at 5, undo, clear all, undo of clear). Deploy: site files only (sw `portal-shell-v169`).
+
+## Manage Exams: shorter More menu
+
+- Removed from the exam card More menu what the Edit screen already does: **Bonus Qs** (each question has a Bonus tick in the builder) and **CSV** (the builder has Export and Template). Exams shared with you cannot be edited, so they keep an **Export** button.
+- More now holds: Present, Print, Share, Copy, Archive/Restore, Delete.
+- Tests: run-tests + phone-check. Deploy: site files only (sw `portal-shell-v170`).

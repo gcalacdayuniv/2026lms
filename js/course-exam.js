@@ -763,15 +763,12 @@ export const CourseExam = {
                         <button type="button" class="present-exam-btn bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
                             <i class="fa-solid fa-play mr-1" aria-hidden="true"></i> Present
                         </button>
-                        ${shared ? '' : `<button type="button" class="manage-bonus-exam-btn bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
-                            <i class="fa-solid fa-star mr-1" aria-hidden="true"></i> Bonus Qs
-                        </button>`}
                         <button type="button" class="print-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Print ${esc(ex.Title)}">
                             <i class="fa-solid fa-print mr-1" aria-hidden="true"></i> Print
                         </button>
-                        <button type="button" class="export-exam-csv-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Export ${esc(ex.Title)} as CSV">
-                            <i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i> CSV
-                        </button>
+                        ${shared ? `                        <button type="button" class="export-exam-csv-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Export ${esc(ex.Title)} as CSV">
+                            <i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i> Export
+                        </button>` : ''}
                         ${shared ? '' : `<button type="button" class="share-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}" aria-label="Share ${esc(ex.Title)} with other lecturers">
                             <i class="fa-solid fa-user-group mr-1" aria-hidden="true"></i> Share${Number(ex.ShareCount) ? ` (${Number(ex.ShareCount)})` : ''}
                         </button>`}
