@@ -31,6 +31,8 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
+    if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }] };
+    if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: '2026-12-01T23:59', questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
     if (p === '/api/group-sets') return { success: true, sets: [{ Set_ID: 'reporting', Name: 'Reporting' }] };
     if (p === '/api/group-set') return { success: true, groups: [1, 2, 3].map(g => ({ name: 'Group ' + g, topic: 'Topic ' + g, members: [0, 1].map(k => ({ User_ID: 'S' + (g * 2 - 2 + k), Name: 'Student Number ' + (g * 2 - 2 + k), Student_Number: '', Seat_Number: '' })) })), unassigned: [] };
     return { success: true }; };
@@ -289,9 +291,20 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (s2.cells !== 15 || s2.text !== 'Load 5 more (10 not loaded)' || s2.loaded !== 15) errors.push('second page wrong: ' + JSON.stringify(s2));
     if (s4.cells !== 25 || !s4.hidden) errors.push('last page wrong: ' + JSON.stringify(s4));
     await page.evaluate(() => document.querySelector('#examPhotosDlg [data-ep-close]').click());
+    // Student dashboard with the Today card (and its exam line), scanned like the lecturer screens.
+    await page.evaluate(async () => {   // the init script signs in a lecturer on every load, so switch the session in place
+        const { AppState } = await import('/js/globals.js'); const { CourseDashboard } = await import('/js/course-dashboard.js');
+        try { localStorage.removeItem('saved_dashboard'); } catch (e) { /* ignore */ }
+        AppState.user = { User_ID: 'S9', Name: 'Cruz, Ana', role: 'student', Username: 's', Email: 's@b.c', account_status: 'Active' };
+        location.hash = '#dashboard';
+        await CourseDashboard.loadDashboardData('fresh');
+    }); await page.waitForTimeout(1500); await look('student dashboard');
+    const sd = await page.evaluate(() => ({ card: !!document.getElementById('studentTodayCard'), row: !!document.querySelector('#studentTodayCard button[data-course-id="C1"]'), exam: !!document.getElementById('todayExamsBtn'), section: !!document.getElementById('studentExamsSection') }));
+    if (!sd.card || !sd.row || !sd.exam || !sd.section) errors.push('student dashboard Today card missing: ' + JSON.stringify(sd));
+    await page.evaluate(() => document.querySelector('#studentTodayCard button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
-    const NO_RULE_EVER = ['scale-up', 'sm:scale-up'];   // used in index.html but never had a style (not even with the old CDN)
+    const NO_RULE_EVER = ['scale-up', 'sm:scale-up', 'row-points-area', 'row-status-note'];   // the last two are hook classes styled in components-class.js   // used in index.html but never had a style (not even with the old CDN)
     const missingTw = missing.filter(c => UTILITY.test(c) && !NO_RULE_EVER.includes(c));
     console.log(`screens checked, ${seen.size} classes seen`);
     console.log(violations.length ? 'CSP violations:\n  ' + [...new Set(violations)].join('\n  ') : 'CSP violations: none');

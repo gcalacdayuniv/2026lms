@@ -924,3 +924,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Escape already closes Present (js/a11y.js clicks the top dialog's close button, which now returns to the exam menu); no extra handler was added.
 - The phone back button already closes full-screen windows through `js/a11y.js` (Present is deliberately excluded there, so a swipe back cannot end a presentation by accident).
 - Tests: phone-check.cjs. Deploy: site files only (sw `portal-shell-v175`).
+
+## Test coverage: student dashboard in phone-check + axe; repo map refreshed
+
+- phone-check.cjs now switches the session to a student in place (the init script signs a lecturer in on every page load), loads the student dashboard with mocked `/api/student-today` and `/api/student-accessible-exams`, checks the Today card, its class row and exam line, taps the class row to open the class summary, and lets the axe scan (`AXE_PATH`) cover those screens. Result: no serious/critical issues.
+- CLAUDE.md "Recent changes" brought up to date. No app behaviour changed. Deploy: site files only (sw `portal-shell-v176`).
