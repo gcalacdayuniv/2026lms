@@ -891,3 +891,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Removed from the exam card More menu what the Edit screen already does: **Bonus Qs** (each question has a Bonus tick in the builder) and **CSV** (the builder has Export and Template). Exams shared with you cannot be edited, so they keep an **Export** button.
 - More now holds: Present, Print, Share, Copy, Archive/Restore, Delete.
 - Tests: run-tests + phone-check. Deploy: site files only (sw `portal-shell-v170`).
+
+## Batch: Print on exam card, Redo, Barangay in roster
+
+- Manage Exams: **Print** moved out of More onto the card row (Results, Edit, Print, More).
+- Exam builder: **Redo** next to Undo (also up to 5 steps; a new edit clears the redo steps).
+- Roster: **Sort: Barangay**, **Barangay: <name>** filter options, and the search box also matches barangay. Rows carry `data-barangay`; no Worker change.
+- Tests: run-tests + phone-check (Redo step added). Deploy: site files only (sw `portal-shell-v171`).

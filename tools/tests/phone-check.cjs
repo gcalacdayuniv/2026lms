@@ -120,9 +120,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         out.afterClear = ExamBuilder.s.questions.length;
         document.getElementById('ebUndoBtn').click(); await wait(300);
         out.afterUndoClear = ExamBuilder.s.questions.length;
+        document.getElementById('ebRedoBtn').click(); await wait(300);
+        out.afterRedo = ExamBuilder.s.questions.length;
         return out;
     });
-    if (!ud.startDisabled || ud.stack !== 5 || ud.afterUndo !== ud.count - 1 || ud.afterClear !== 1 || ud.afterUndoClear !== ud.count - 1) errors.push('exam builder undo / clear all: ' + JSON.stringify(ud));
+    if (!ud.startDisabled || ud.stack !== 5 || ud.afterUndo !== ud.count - 1 || ud.afterClear !== 1 || ud.afterUndoClear !== ud.count - 1 || ud.afterRedo !== 1) errors.push('exam builder undo / clear all: ' + JSON.stringify(ud));
 
     // Print exam: Back from the preview returns to the Print exam dialog of the same exam.
     const pe = await page.evaluate(async () => {

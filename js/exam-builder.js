@@ -160,13 +160,14 @@ export const ExamBuilder = {
     // A snapshot is kept of the state before each action. Edits typed in a burst (less than 1 second apart) count as one action.
 
     snapshot: () => { const s = ExamBuilder.s; return JSON.stringify({ title: s.title, course: s.course, questions: s.questions }); },
-    resetHistory: () => { const s = ExamBuilder.s; if (!s) return; s.undo = []; s.base = ExamBuilder.snapshot(); s.lastEdit = 0; },
+    resetHistory: () => { const s = ExamBuilder.s; if (!s) return; s.undo = []; s.redo = []; s.base = ExamBuilder.snapshot(); s.lastEdit = 0; },
     // Called by touch() after a change. force = always start a new action (clear all, import).
     record: (force = false) => {
         const s = ExamBuilder.s;
         if (!s || s.base === undefined) return;
         const cur = ExamBuilder.snapshot();
         if (cur === s.base) return;
+        s.redo = [];
         const now = Date.now();
         if (force || now - (s.lastEdit || 0) > 1000) {
             s.undo.push(s.base);
@@ -183,14 +184,23 @@ export const ExamBuilder = {
         const n = (s.undo || []).length;
         b.disabled = !n;
         b.classList.toggle('opacity-40', !n);
+        const r = ExamBuilder.root.querySelector('#ebRedoBtn');
+        if (r) { const m = (s.redo || []).length; r.disabled = !m; r.classList.toggle('opacity-40', !m); }
         const c = b.querySelector('#ebUndoCount');
         if (c) c.textContent = n ? String(n) : '';
     },
-    undoLast: () => {
+    undoLast: () => ExamBuilder.stepHistory('undo'),
+    redoLast: () => ExamBuilder.stepHistory('redo'),
+    stepHistory: (dir) => {
         const s = ExamBuilder.s;
-        if (!s || !s.undo || !s.undo.length) return;
+        if (!s) return;
+        const from = dir === 'undo' ? s.undo : s.redo;
+        const to = dir === 'undo' ? s.redo : s.undo;
+        if (!from || !from.length) return;
         ExamBuilder.finishRender();
-        const d = JSON.parse(s.undo.pop());
+        to.push(ExamBuilder.snapshot());
+        if (to.length > 5) to.shift();
+        const d = JSON.parse(from.pop());
         s.title = d.title; s.course = d.course; s.questions = d.questions;
         if (!s.questions.length) s.questions = [M.blankQuestion('mc', 0)];
         if (!s.questions.some(q => q.id === s.openId)) s.openId = s.questions[0].id;
@@ -203,7 +213,7 @@ export const ExamBuilder = {
         ExamBuilder.loadCourses();
         clearTimeout(ExamBuilder.draftTimer);
         ExamBuilder.draftTimer = setTimeout(ExamBuilder.flushDraft, 1000);
-        UI.toast(`Undone. ${s.undo.length} more step${s.undo.length === 1 ? '' : 's'} can be undone.`);
+        UI.toast(dir === 'undo' ? `Undone. ${s.undo.length} more step${s.undo.length === 1 ? '' : 's'} can be undone.` : 'Redone.');
     },
     clearAll: async () => {
         const s = ExamBuilder.s;
@@ -296,6 +306,7 @@ export const ExamBuilder = {
                         <span id="ebDraftNote" class="text-[11px] text-gray-400" aria-live="polite"></span>
                         <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                             <button type="button" id="ebUndoBtn" ${(s.undo || []).length ? '' : 'disabled'} class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>Undo<span id="ebUndoCount" class="ml-1 text-indigo-600"></span></button>
+                            <button type="button" id="ebRedoBtn" ${(s.redo || []).length ? '' : 'disabled'} class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition ${(s.redo || []).length ? '' : 'opacity-40'}"><i class="fa-solid fa-rotate-right mr-1" aria-hidden="true"></i>Redo</button>
                             <button type="button" id="ebClearBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-red-300 text-red-700 hover:bg-red-50 transition"><i class="fa-solid fa-eraser mr-1" aria-hidden="true"></i>Clear all</button>
                             <button type="button" id="ebImportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-import mr-1" aria-hidden="true"></i>Import</button>
                             <button type="button" id="ebExportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i>Export</button>
@@ -725,6 +736,7 @@ export const ExamBuilder = {
 
         if (t.closest('#closeExamBuilderBtn') || t.id === 'closeExamBuilderBg') { ExamBuilder.close(); return; }
         if (t.closest('#ebSaveBtn')) { await ExamBuilder.save(); return; }
+        if (t.closest('#ebRedoBtn')) { ExamBuilder.redoLast(); return; }
         if (t.closest('#ebUndoBtn')) { ExamBuilder.undoLast(); return; }
         if (t.closest('#ebClearBtn')) { await ExamBuilder.clearAll(); return; }
         if (t.closest('#ebImportBtn')) { ExamBuilder.root.querySelector('#ebCsvInput').click(); return; }

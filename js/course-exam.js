@@ -756,15 +756,15 @@ export const CourseExam = {
                         ${shared ? '' : `<button type="button" class="edit-exam-builder-btn bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}" data-course="${esc(ex.Course || '')}">
                             <i class="fa-solid fa-pen-to-square mr-1" aria-hidden="true"></i> Edit
                         </button>`}
+                        <button type="button" class="print-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Print ${esc(ex.Title)}">
+                            <i class="fa-solid fa-print mr-1" aria-hidden="true"></i> Print
+                        </button>
                         <button type="button" class="exam-more-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" aria-expanded="false" aria-label="More actions for ${esc(ex.Title)}">
                             <i class="fa-solid fa-ellipsis mr-1" aria-hidden="true"></i> More <i class="fa-solid fa-chevron-down text-[9px] ml-1 transition-transform" aria-hidden="true"></i>
                         </button>
                         <div class="exam-more-panel hidden col-span-2 sm:w-full flex flex-wrap sm:justify-end gap-1.5 pt-2 mt-0.5 border-t border-gray-100">
                         <button type="button" class="present-exam-btn bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" data-title="${esc(ex.Title)}">
                             <i class="fa-solid fa-play mr-1" aria-hidden="true"></i> Present
-                        </button>
-                        <button type="button" class="print-exam-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Print ${esc(ex.Title)}">
-                            <i class="fa-solid fa-print mr-1" aria-hidden="true"></i> Print
                         </button>
                         ${shared ? `                        <button type="button" class="export-exam-csv-btn bg-white text-gray-700 hover:bg-gray-50 border border-gray-300 px-3 py-2 rounded-md text-xs font-bold transition" data-exam-id="${esc(ex.Exam_ID)}" aria-label="Export ${esc(ex.Title)} as CSV">
                             <i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i> Export

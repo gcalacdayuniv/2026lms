@@ -953,7 +953,7 @@ export const ClassComponents = {
         const sortMode = savedStudentSort(course.Course_ID);
         if (sortMode) {
             const col = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-            const keyOf = (s) => String(sortMode === 'number' ? s.Student_Number : s.Name || '').trim();
+            const keyOf = (s) => String(sortMode === 'number' ? s.Student_Number : sortMode === 'barangay' ? s.Barangay : s.Name || '').trim();
             students.sort((a, b) => {
                 const ka = keyOf(a), kb = keyOf(b);
                 if (!ka && kb) return 1;
@@ -982,7 +982,7 @@ export const ClassComponents = {
                 : `<span class="text-gray-800">None</span>`;
 
             return `
-                <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between p-4 bg-white border-b border-gray-100 hover:bg-gray-50 transition student-row gap-4 lg:gap-2" data-student-id="${s.User_ID}"${isAutoAbsent(s.account_status) ? ' data-auto-absent="1"' : ''} data-search="${escapeHtml([s.Name, s.Student_Number, s.Seat_Number, s.Group_Name, s.Assigned_Topic].filter(Boolean).join(' ').toLowerCase())}" data-eye="${escapeHtml(s.eye_condition || '')}" data-group="${escapeHtml(s.Group_Name || '')}" data-seat="${escapeHtml(s.Seat_Number || '')}" data-name="${escapeHtml(s.Name || '')}" data-number="${escapeHtml(s.Student_Number || '')}">
+                <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between p-4 bg-white border-b border-gray-100 hover:bg-gray-50 transition student-row gap-4 lg:gap-2" data-student-id="${s.User_ID}"${isAutoAbsent(s.account_status) ? ' data-auto-absent="1"' : ''} data-search="${escapeHtml([s.Name, s.Student_Number, s.Seat_Number, s.Group_Name, s.Assigned_Topic, s.Barangay].filter(Boolean).join(' ').toLowerCase())}" data-barangay="${escapeHtml(s.Barangay || '')}" data-eye="${escapeHtml(s.eye_condition || '')}" data-group="${escapeHtml(s.Group_Name || '')}" data-seat="${escapeHtml(s.Seat_Number || '')}" data-name="${escapeHtml(s.Name || '')}" data-number="${escapeHtml(s.Student_Number || '')}">
 
                     <div class="flex items-start justify-between w-full lg:w-1/2">
                         <div class="flex items-center space-x-3 p-1.5 -ml-1.5 rounded-lg transition">
@@ -1102,7 +1102,7 @@ export const ClassComponents = {
                         <button type="button" id="attendanceMoreBtn" aria-label="Sort, filter and select students" aria-expanded="false" aria-controls="attendanceBarTools" class="sm:hidden flex-shrink-0 w-10 h-10 inline-flex items-center justify-center border border-gray-300 rounded-md bg-white text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
                         <div id="attendanceBarTools" class="hidden sm:flex items-center gap-2 w-full sm:w-auto order-last sm:order-none">
                         <select id="rosterSort" aria-label="Sort students" class="min-w-0 flex-1 sm:flex-none px-2 py-2 border border-gray-300 rounded-md text-xs font-bold bg-white focus:ring-2 focus:ring-blue-500 outline-none">
-                            ${[['', 'Default order'], ['name', 'Sort: Name (A-Z)'], ['number', 'Sort: Student number']].map(([v, l]) => `<option value="${v}"${v === savedStudentSort(course.Course_ID) ? ' selected' : ''}>${l}</option>`).join('')}
+                            ${[['', 'Default order'], ['name', 'Sort: Name (A-Z)'], ['number', 'Sort: Student number'], ['barangay', 'Sort: Barangay']].map(([v, l]) => `<option value="${v}"${v === savedStudentSort(course.Course_ID) ? ' selected' : ''}>${l}</option>`).join('')}
                         </select>
                         <select id="rosterFilter" aria-label="Show" class="min-w-0 flex-1 sm:flex-none px-2 py-2 border border-gray-300 rounded-md text-xs font-bold bg-white focus:ring-2 focus:ring-blue-500 outline-none">
                             <option value="all">All students</option>
@@ -1110,6 +1110,7 @@ export const ClassComponents = {
                             <option value="notpresent">Not present today</option>
                             <option value="noseat">No seat yet</option>
                             ${[...new Set(students.map(s => s.Group_Name).filter(Boolean))].sort().map(g => `<option value="group:${escapeHtml(g)}">Group: ${escapeHtml(g)}</option>`).join('')}
+                            ${[...new Set(students.map(s => (s.Barangay || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(b => `<option value="brgy:${escapeHtml(b)}">Barangay: ${escapeHtml(b)}</option>`).join('')}
                         </select>
                         <button type="button" id="rosterSelectToggle" aria-pressed="false" class="flex-shrink-0 px-3 py-2 border border-gray-300 rounded-md text-xs font-bold bg-white hover:bg-gray-50 text-gray-700 transition"><i class="fa-regular fa-square-check mr-1" aria-hidden="true"></i>Select</button>
                         </div>

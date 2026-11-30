@@ -38,6 +38,7 @@ export const RosterTools = {
         if (filter === 'blind') return row.dataset.eye === 'Legally Blind';
         if (filter === 'notpresent') return ['Late', 'Excused', 'Absent'].includes(statusOf(row));
         if (filter === 'noseat') return !row.dataset.seat;
+        if (filter.startsWith('brgy:')) return (row.dataset.barangay || '').trim() === filter.slice(5);
         if (filter.startsWith('group:')) return row.dataset.group === filter.slice(6);
         return true;
     },
@@ -49,7 +50,7 @@ export const RosterTools = {
         if (!all.length) return;
         all.forEach((row, i) => { if (row.dataset.orig === undefined) row.dataset.orig = String(i); });
         const byOrig = (a, b) => Number(a.dataset.orig) - Number(b.dataset.orig);
-        const key = mode === 'number' ? (r) => r.dataset.number || '' : (r) => r.dataset.name || '';
+        const key = mode === 'number' ? (r) => r.dataset.number || '' : mode === 'barangay' ? (r) => (r.dataset.barangay || '').trim() : (r) => r.dataset.name || '';
         const sorted = all.slice().sort(mode ? (a, b) => {
             const ka = key(a), kb = key(b);
             if (!ka && kb) return 1;           // rows without a value go last
