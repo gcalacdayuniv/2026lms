@@ -2,6 +2,7 @@
 // Student screen: every group the student is in for this class (Reporting and the other sets), with topic and teammates.
 import { apiFetch, AppState } from './globals.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { emptyState } from './empty-state.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -30,7 +31,7 @@ export const MyGroups = {
                             ? '<span class="font-bold text-gray-500 uppercase text-[10px] tracking-wider">With</span> ' + g.mates.map(esc).join('; ')
                             : '<span class="italic text-gray-500">No other members yet.</span>'}</div>
                     </div>`).join('')
-                    : '<div class="text-xs text-gray-500 italic text-center py-6 bg-white rounded border border-gray-200">You are not in a group yet.</div>';
+                    : emptyState({ icon: 'fa-solid fa-people-group', title: 'You are not in a group yet', hint: 'Your lecturer will add you to a group.', compact: true });
             } catch (err) {
                 list.innerHTML = `<div class="text-xs text-red-600 text-center py-6">${esc(err.message || 'Could not load your groups.')}</div>`;
             }

@@ -5,6 +5,7 @@ import { apiFetch, apiPost } from './globals.js';
 const post = apiPost;
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { emptyState } from './empty-state.js';
 
 const getCourseId = () => window.location.hash.replace('#class-', '');
 const byId = (id) => document.getElementById(id);
@@ -232,7 +233,7 @@ export const CourseGroups = {
                 <input type="text" class="cg-topic flex-1 min-w-[8rem] px-2 py-1.5 border border-gray-300 rounded text-sm bg-gray-50" data-gid="${g.gid}" value="${esc(g.topic)}" placeholder="Topic (optional)" aria-label="Topic">
                 <span class="cg-count text-[10px] font-bold text-gray-500 w-14 text-right" data-gid="${g.gid}"></span>
                 <button type="button" class="cg-remove-group text-red-500 hover:text-red-700 px-1" data-gid="${g.gid}" aria-label="Remove group"><i class="fa-solid fa-trash"></i></button>
-            </div>`).join('') : '<p class="text-xs text-gray-500 italic">No groups yet. Add one, or split the class randomly.</p>';
+            </div>`).join('') : emptyState({ icon: 'fa-solid fa-people-group', title: 'No groups yet', hint: 'Add a group, or split the class randomly.', compact: true });
 
         byId('cgStudents').innerHTML = CourseGroups.sorted().map(s => `
             <tr>

@@ -7,6 +7,7 @@ import { escapeHtml } from './html-utils.js';
 import { fmt, PracticalGrade } from './course-practical.js';
 import { loadExcelJS } from './class-grade-export.js';
 import { downloadBlob } from './download-utils.js';
+import { emptyState } from './empty-state.js';
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => String(Math.round(Number(n) * 100) / 100);
@@ -85,7 +86,7 @@ export const PracticalReview = {
     paint: () => {
         const s = PracticalReview.s, box = $('prvList'); if (!s || !box) return;
         const act = $('prvActivity').value, list = s.grades.filter(g => g.Activity === act);
-        if (!list.length) { box.innerHTML = '<p class="text-sm text-gray-500">Nothing saved yet. Use Grade with timer in the Student Caller.</p>'; return; }
+        if (!list.length) { box.innerHTML = emptyState({ icon: 'fa-solid fa-clipboard-list', title: 'No saved grades yet', hint: 'Open the Activity caller, draw a group or student, then tap Grade.', compact: true }); return; }
         const cards = PracticalReview.cards(list).sort((a, b) => (a.title || a.rows[0].Name || '').localeCompare(b.title || b.rows[0].Name || ''));
         s.shown = cards;
         const scored = list.filter(g => g.Score != null);

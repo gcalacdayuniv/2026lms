@@ -10,6 +10,7 @@ import { escapeHtml, safeUrl, fileViewUrl } from './html-utils.js';
 import { dayPoints } from './participation.js';
 import { showPrintPreview } from './print-preview.js';
 import { classIdentityBlock, fillClassCourseOptions } from './class-identity.js';
+import { emptyState } from './empty-state.js';
 
 // ---- Saved copy of the class screen, so reopening a class paints at once (see loadClassScreen). ----
 const CLASS_CACHE_PREFIX = 'class_cache:';
@@ -79,7 +80,7 @@ export const CourseClass = {
         const container = document.getElementById(containerId);
         if (!container) return;
         if (!submissions || submissions.length === 0) {
-            container.innerHTML = '<div class="text-xs text-gray-500 italic text-center py-4 bg-white rounded border border-gray-200">No documents submitted yet.</div>';
+            container.innerHTML = emptyState({ icon: 'fa-regular fa-file-lines', title: 'No documents submitted yet', hint: 'Submitted files will appear here.', compact: true });
             return;
         }
 

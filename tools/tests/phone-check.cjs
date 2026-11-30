@@ -166,6 +166,19 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (process.env.DBG) console.log('um', JSON.stringify(um));
     if (!um.skipped && (!um.hasOpt || um.wrong !== 0 || (um.total && (um.shown !== um.expect || um.expect < 1)))) errors.push('roster Not marked yet filter: ' + JSON.stringify(um));
 
+    // Shared empty state: same look everywhere, text escaped, optional button.
+    const es = await page.evaluate(async () => {
+        const { emptyState } = await import('/js/empty-state.js');
+        const box = document.createElement('div'); box.id = 'emptyTest'; box.className = 'p-4';
+        box.innerHTML = emptyState({ icon: 'fa-solid fa-inbox', title: 'No <b>x</b> yet', hint: 'Do <i>this</i>', action: { id: 'emptyGo', label: 'Go' } }) + emptyState({ title: 'Compact', compact: true });
+        document.body.prepend(box);
+        const r = { n: box.querySelectorAll('.empty-state').length, escaped: !box.querySelector('b') && !box.querySelector('i:not([aria-hidden])') && box.textContent.includes('<b>x</b>'), btn: (box.querySelector('#emptyGo') || {}).getBoundingClientRect?.().height >= 44, status: box.querySelectorAll('[role=status]').length === 2 };
+        return r;
+    });
+    await look('empty state');
+    await page.evaluate(() => document.getElementById('emptyTest')?.remove());
+    if (es.n !== 2 || !es.escaped || !es.btn || !es.status) errors.push('empty state helper: ' + JSON.stringify(es));
+
     // Exam builder, long exam: "Go to" list and "Collapse all" appear (6+ questions), jump opens that question, fold closes it.
     const nv = await page.evaluate(async () => {
         const { ExamBuilder } = await import('/js/exam-builder.js'); const M = await import('/js/exam-builder-model.js');

@@ -19,6 +19,7 @@ import { getSetCount, saveSetCount, printExamAnswerSheet } from './sheet-print.j
 import { MAX_CHOICES } from './omr-sheet.js';
 import { ExamSecure } from './exam-secure.js';
 import { ExamPhotoReview } from './exam-photo-review.js';
+import { emptyState } from './empty-state.js';
 
 window.addEventListener('app:session-ended', () => {
     if (CourseExam.accExam) { ExamSecure.end(); CourseExam.stopDraftSync(); CourseExam.stopTimer(); document.getElementById('accessibleExamOverlay')?.classList.add('hidden'); CourseExam.accExam = null; CourseExam.accSubmitting = false; }
@@ -675,7 +676,7 @@ export const CourseExam = {
         const shown = CourseExam.exams.filter(e => CourseExam.showArchived || Number(e.Archived) !== 1);
         const countEl0 = document.getElementById('examCountLabel');
         if (CourseExam.exams.length === 0) {
-            container.innerHTML = '<div class="text-center py-10 px-4"><i class="fa-regular fa-file-lines text-3xl text-gray-300"></i><p class="mt-2 text-sm font-bold text-gray-600">No exams yet</p><p class="text-xs text-gray-500">Use Create Exam or Import from Spreadsheet above.</p></div>';
+            container.innerHTML = emptyState({ icon: 'fa-regular fa-file-lines', title: 'No exams yet', hint: 'Tap Create Exam above, or build one from a Template and Import it.' });
             if (countEl0) countEl0.textContent = '';
             return;
         }
@@ -1305,7 +1306,7 @@ export const CourseExam = {
         if (countEl) countEl.textContent = `${d.students.length} submitted, ${left} still to mark`;
 
         if (!d.students.length) {
-            list.innerHTML = '<div class="text-center py-10 text-sm text-gray-500">No student has submitted this exam yet.</div>';
+            list.innerHTML = emptyState({ icon: 'fa-solid fa-inbox', title: 'No submissions yet', hint: 'Results appear here as students finish the exam.' });
             return;
         }
         if (!shown.length) {

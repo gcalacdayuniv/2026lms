@@ -7,6 +7,7 @@ import * as M from './exam-builder-model.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { downloadCsv } from './download-utils.js';
 import { AI_QUESTION_PROMPT } from './exam-ai-prompt.js';
+import { emptyState } from './empty-state.js';
 
 const ROOT_ID = 'examBuilderModal';
 const VIEW_KEY = 'exam_builder_view';
@@ -243,9 +244,9 @@ export const ExamBuilder = {
         if (!note) return;
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const look = {
-            unsaved: ['text-amber-600', '<i class="fa-solid fa-circle text-[6px] mr-1 align-middle" aria-hidden="true"></i>Unsaved changes'],
-            draft: ['text-green-600', `<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Draft kept on this device ${time}`],
-            saving: ['text-blue-600', '<i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Saving...']
+            unsaved: ['text-amber-800', '<i class="fa-solid fa-circle text-[6px] mr-1 align-middle" aria-hidden="true"></i>Unsaved changes'],
+            draft: ['text-green-700', `<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Draft kept on this device ${time}`],
+            saving: ['text-blue-700', '<i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Saving...']
         }[state];
         note.className = `text-[11px] font-bold ${look[0]}`;
         note.innerHTML = look[1];
@@ -308,7 +309,7 @@ export const ExamBuilder = {
                             <select id="ebJump" class="min-h-[36px] max-w-[11rem] border border-gray-300 rounded-md text-xs font-bold text-gray-700 bg-white px-1.5"></select>
                             <button type="button" id="ebFoldAll" class="whitespace-nowrap min-h-[36px] px-2.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50"><i class="fa-solid fa-angles-up mr-1" aria-hidden="true"></i>Collapse all</button>
                         </span>
-                        <span id="ebDraftNote" class="text-[11px] text-gray-400" aria-live="polite"></span>
+                        <span id="ebDraftNote" class="text-[11px] text-gray-500" aria-live="polite"></span>
                         <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                             <button type="button" id="ebUndoBtn" ${(s.undo || []).length ? '' : 'disabled'} class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>Undo<span id="ebUndoCount" class="ml-1 text-indigo-600"></span></button>
                             <button type="button" id="ebRedoBtn" ${(s.redo || []).length ? '' : 'disabled'} class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition ${(s.redo || []).length ? '' : 'opacity-40'}"><i class="fa-solid fa-rotate-right mr-1" aria-hidden="true"></i>Redo</button>
@@ -475,7 +476,7 @@ export const ExamBuilder = {
     formHtml: (limit = Infinity) => {
         const s = ExamBuilder.s;
         if (s.questions.length === 0) {
-            return '<div class="text-center text-sm text-gray-500 py-10">No questions yet. Tap the + button to add one.</div>';
+            return emptyState({ icon: 'fa-regular fa-circle-question', title: 'No questions yet', hint: 'Tap the + button to add one, or use Import.' });
         }
         return `<div class="max-w-2xl mx-auto space-y-3" id="ebCards">${s.questions.slice(0, limit).map((q, i) => ExamBuilder.cardHtml(q, i)).join('')}</div>`;
     },
@@ -492,10 +493,10 @@ export const ExamBuilder = {
         const last = i === s.questions.length - 1;
         return `
             <div class="eb-card eb-sum bg-white rounded-xl border border-gray-200 border-l-4 border-l-transparent hover:border-l-indigo-400 shadow-sm pl-1 pr-1 py-1 flex items-center gap-1" data-qid="${q.id}">
-                <button type="button" class="eb-open flex-1 min-w-0 flex items-center gap-2 text-left px-2 py-1.5 rounded-lg hover:bg-indigo-50/60 focus:outline-none focus-visible:ring-2 ring-indigo-400" aria-expanded="false" aria-label="Edit question ${i + 1}">
+                <button type="button" class="eb-open flex-1 min-w-0 flex items-center gap-2 text-left px-2 py-1.5 rounded-lg hover:bg-indigo-50/60 focus:outline-none focus-visible:ring-2 ring-indigo-400" aria-expanded="false" title="Edit question ${i + 1}">
                     <span class="eb-qn shrink-0 text-xs font-black text-indigo-700 bg-indigo-50 border border-indigo-100 rounded px-2 py-1">Q${i + 1}</span>
                     <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm ${text ? 'text-gray-800' : 'text-gray-400 italic'}">${text ? esc(text) : 'No question text yet'}</span>
+                        <span class="block truncate text-sm ${text ? 'text-gray-800' : 'text-gray-500 italic'}">${text ? esc(text) : 'No question text yet'}</span>
                         <span class="block text-[11px] text-gray-500 truncate">${esc(type)} &middot; Part ${q.part + 1} &middot; ${pts} pt${pts === 1 ? '' : 's'}${q.bonus ? ' &middot; <b class="text-amber-700">Bonus</b>' : ''}</span>
                     </span>
                 </button>

@@ -8,6 +8,7 @@ import { apiFetch, apiPost, fileToBase64 } from './globals.js';
 const post = apiPost;
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { emptyState } from './empty-state.js';
 
 const $ = (id) => document.getElementById(id);
 const courseIdNow = () => window.location.hash.replace('#class-', '');
@@ -116,7 +117,7 @@ export const CoursePlan = {
                 <button type="button" id="cpQuick" class="${btn} border-emerald-300 bg-white text-emerald-700">Quick add</button>
                 <button type="button" id="cpAdd" class="${btn} border-emerald-600 bg-emerald-600 text-white"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Topic</button>
             </div>
-            ${topics.length ? topics.map(card).join('') : '<p class="text-sm text-gray-500 py-6 text-center">No topics yet. Add one at a time, or use Quick add to paste the weeks of your syllabus.</p>'}`;
+            ${topics.length ? topics.map(card).join('') : emptyState({ icon: 'fa-solid fa-book-open', title: 'No topics yet', hint: 'Add one at a time, or use Quick add to paste the weeks of your syllabus.' })}`;
     },
 
     // ---- topic form / quick add (own overlay above the page)

@@ -953,3 +953,11 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - The roster "Show" list has a new option **Not marked yet** (students with no attendance mark for the date), next to Not present today, No seat yet, Legally Blind, Group and Barangay. Useful to finish taking attendance.
 - Already in place and so not rebuilt: a compact roster (Collapse Status hides the status buttons so each row is name, number and points) and filter/sort/search by group, barangay and status.
 - Tests: phone-check.cjs (one student without a mark is the only row shown). Deploy: site files only (sw `portal-shell-v180`).
+
+## Consistent empty states
+
+- New `js/empty-state.js` (`emptyState({icon, title, hint, compact, action})`): soft round icon, bold title, a hint that says what to do next, optional 44px button, `role="status"`, text escaped. `compact` is for lists inside a card.
+- Now used by: exam list, exam results (no submissions), exam builder (no questions), Saved grades, Groups, My Groups (student), class submission history and Course Plan topics. Other empty messages (dashboard courses, scan records, small lists in the attendance dates screen) were already in a similar style and are unchanged.
+- Rule for new screens: an empty list uses `emptyState` and the hint names the button to tap next.
+- Tests: phone-check.cjs (helper renders two states, escaped, button >= 44px). Deploy: site files only (sw `portal-shell-v183`).
+- Also fixed with this change (axe): exam builder draft note colours (amber/green/blue 800/700 for contrast) and the question row name (visible text is its name; "Edit question N" is now a tooltip).
