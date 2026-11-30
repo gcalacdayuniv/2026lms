@@ -84,13 +84,23 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!extra.shown || !extra.flagged) errors.push('over-max score was not flagged as extra credit: ' + JSON.stringify(extra));
     await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     await page.evaluate(async () => { const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600); await look('exam builder');
-    // Template CSV and AI prompt buttons are in the builder; the prompt is copied or shown to copy by hand.
-    const eb = await page.evaluate(() => ({ t: !!document.getElementById('ebTemplateBtn'), a: !!document.getElementById('ebAiPromptBtn') }));
-    if (!eb.t || !eb.a) errors.push('exam builder is missing the Template CSV or AI prompt button');
+    // Import / Export / Template buttons; AI prompt is admin only; Record Scores opens as a window.
+    const eb = await page.evaluate(() => ({ i: document.getElementById('ebImportBtn')?.textContent.trim(), x: document.getElementById('ebExportBtn')?.textContent.trim(), t: document.getElementById('ebTemplateBtn')?.textContent.trim(), a: !!document.getElementById('ebAiPromptBtn'), l: !!document.getElementById('ebLinkBtn') }));
+    if (eb.i !== 'Import' || eb.x !== 'Export' || eb.t !== 'Template') errors.push('exam builder buttons not named Import / Export / Template: ' + JSON.stringify(eb));
+    if (eb.a) errors.push('AI prompt button shown to a non-admin');
+    if (eb.l) {
+        await page.evaluate(() => document.getElementById('ebLinkBtn').click()); await page.waitForTimeout(400); await look('record scores window');
+        const lk = await page.evaluate(() => { const m = document.getElementById('ebLinkModal'); const t = document.getElementById('ebLinkTerm'); return { open: !!m, term: !!t, inShell: !!document.querySelector('#examBuilderModal #ebLinkPanel, #ebBody #ebLinkPanel') }; });
+        if (!lk.open || !lk.term) errors.push('Record Scores did not open as a window: ' + JSON.stringify(lk));
+        await page.evaluate(() => document.querySelector('#ebLinkModal [data-overlay-close]')?.click()); await page.waitForTimeout(300);
+    }
+    await page.evaluate(async () => { const { AppState } = await import('/js/globals.js'); AppState.user.isAdmin = true; const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600);
+    const adm = await page.evaluate(() => !!document.getElementById('ebAiPromptBtn'));
+    if (!adm) errors.push('AI prompt button missing for an admin');
     await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); document.getElementById('ebAiPromptBtn').click(); }); await page.waitForTimeout(400); await look('ai prompt');
     const promptText = await page.evaluate(() => (document.getElementById('ebAiPromptText') || {}).value || '');
     if (!promptText.includes('Part,Type,Question,Choice A') || !promptText.includes('Ordering (all or nothing)')) errors.push('AI prompt text not shown when the clipboard is blocked');
-    await page.evaluate(() => document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click()); await page.waitForTimeout(300);
+    await page.evaluate(async () => { document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click(); const { AppState } = await import('/js/globals.js'); AppState.user.isAdmin = false; }); await page.waitForTimeout(300);
 
     // Activity caller: draws each group once until reset, then Grade with timer opens for the called group.
     await page.evaluate(() => location.hash = '#class-C1'); await page.waitForTimeout(800);

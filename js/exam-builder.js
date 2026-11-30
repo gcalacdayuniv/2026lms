@@ -231,14 +231,13 @@ export const ExamBuilder = {
                         <span id="ebDraftNote" class="text-[11px] text-gray-400" aria-live="polite"></span>
                         <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                             ${ExamBuilder.linkButton()}
-                            <button type="button" id="ebImportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-import mr-1" aria-hidden="true"></i>Import CSV / Excel</button>
-                            <button type="button" id="ebExportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i>Export CSV</button>
-                            <button type="button" id="ebTemplateBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-csv mr-1" aria-hidden="true"></i>Template CSV</button>
-                            <button type="button" id="ebAiPromptBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 transition"><i class="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true"></i>AI prompt</button>
+                            <button type="button" id="ebImportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-import mr-1" aria-hidden="true"></i>Import</button>
+                            <button type="button" id="ebExportBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-export mr-1" aria-hidden="true"></i>Export</button>
+                            <button type="button" id="ebTemplateBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-file-csv mr-1" aria-hidden="true"></i>Template</button>
+                            ${AppState.user && AppState.user.isAdmin ? `<button type="button" id="ebAiPromptBtn" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 transition"><i class="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true"></i>AI prompt</button>` : ''}
                             <input type="file" id="ebCsvInput" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden">
                         </div>
                     </div>
-                    ${ExamBuilder.linkPanel()}
                     ${s.examId ? '<p class="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1"><i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>Editing changes the exam for students who have not taken it yet. Scores already recorded are not recalculated.</p>' : ''}
                     <div id="ebAlert" class="hidden mt-2 text-xs font-bold p-2 rounded bg-red-100 text-red-700" role="alert"></div>
                 </div>
@@ -662,7 +661,7 @@ export const ExamBuilder = {
         if (t.closest('#ebImportBtn')) { ExamBuilder.root.querySelector('#ebCsvInput').click(); return; }
         if (t.closest('#ebExportBtn')) { ExamBuilder.exportCsv(); return; }
         if (t.closest('#ebTemplateBtn')) { ExamBuilder.downloadTemplate(); return; }
-        if (t.closest('#ebAiPromptBtn')) { ExamBuilder.copyAiPrompt(); return; }
+        if (t.closest('#ebAiPromptBtn')) { if (AppState.user && AppState.user.isAdmin) ExamBuilder.copyAiPrompt(); return; }
         if (t.closest('#ebLinkBtn')) { ExamBuilder.toggleLink(); return; }
         if (t.closest('#ebFab')) { const m = ExamBuilder.root.querySelector('#ebFabMenu'); ExamBuilder.toggleTypes(m.classList.contains('hidden')); return; }
         if (t.id === 'ebFabBackdrop') { ExamBuilder.toggleTypes(false); return; }
@@ -1187,7 +1186,7 @@ export const ExamBuilder = {
                 const tag = document.createElement('script');
                 tag.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
                 tag.onload = resolve;
-                tag.onerror = () => reject(new Error('The Excel reader could not be loaded. Check your connection, or save the sheet as CSV and import that.'));
+                tag.onerror = () => reject(new Error('The Excel reader could not be loaded. Check your connection, or save the sheet as a .csv file and import that.'));
                 document.head.appendChild(tag);
             });
         }
@@ -1204,12 +1203,16 @@ export const ExamBuilder = {
             const text = /\.xlsx?$/i.test(file.name) ? await ExamBuilder.excelToCsv(file) : await file.text();
             const { questions, skipped } = M.fromCsvText(text);
             if (!questions.length) {
-                UI.error('No questions found in that file. Use Export CSV for the right columns.');
+                UI.error('No questions found in that file. Use Template for the right columns.');
                 return;
             }
             const onlyBlank = s.questions.length === 1 && !s.questions[0].text.trim();
             s.questions = onlyBlank ? questions : s.questions.concat(questions);
-            if (!s.title.trim()) s.title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+            const fileTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+            if (fileTitle && fileTitle !== s.title.trim()) {
+                const useName = await UI.confirm({ title: 'Use the file name?', message: `Set the exam title to "${fileTitle}"?`, confirmText: 'Use file name', cancelText: s.title.trim() ? 'Keep current title' : 'Leave blank' });
+                if (useName) s.title = fileTitle;
+            }
             ExamBuilder.touch();
             ExamBuilder.renderShell();
             ExamBuilder.renderBody();
@@ -1228,7 +1231,7 @@ export const ExamBuilder = {
 
     // Copies the instruction for any AI that writes questions in the import layout. Falls back to a box to copy by hand.
     copyAiPrompt: async () => {
-        try { await navigator.clipboard.writeText(AI_QUESTION_PROMPT); UI.success('AI prompt copied. Paste it into any AI, fill in the topic, then import the CSV it gives you.', 6000); return; }
+        try { await navigator.clipboard.writeText(AI_QUESTION_PROMPT); UI.success('AI prompt copied. Paste it into any AI, fill in the topic, then import the file it gives you.', 6000); return; }
         catch (e) { /* clipboard blocked: show the text instead */ }
         const o = UI.overlay({
             id: 'ebAiPromptModal', label: 'AI prompt', z: 260,
@@ -1320,14 +1323,23 @@ export const ExamBuilder = {
     linkButton: () => {
         const l = ExamBuilder.s.link;
         if (!l) return '';
-        return `<button type="button" id="ebLinkBtn" aria-expanded="${ExamBuilder.s.linkOpen ? 'true' : 'false'}" aria-controls="ebLinkPanel" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-pen-to-square mr-1" aria-hidden="true"></i>Record Scores<span id="ebLinkState" class="${l.enabled ? '' : 'hidden'} ml-1.5 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] leading-none align-middle">ON</span></button>`;
+        return `<button type="button" id="ebLinkBtn" aria-haspopup="dialog" class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-pen-to-square mr-1" aria-hidden="true"></i>Record Scores<span id="ebLinkState" class="${l.enabled ? '' : 'hidden'} ml-1.5 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] leading-none align-middle">ON</span></button>`;
     },
+    // Record Scores opens as a window; the fields keep their ids and write straight into the builder state.
     toggleLink: () => {
-        const s = ExamBuilder.s;
-        s.linkOpen = !s.linkOpen;
-        const p = ExamBuilder.root.querySelector('#ebLinkPanel');
-        if (p) p.classList.toggle('hidden', !s.linkOpen);
-        ExamBuilder.root.querySelector('#ebLinkBtn').setAttribute('aria-expanded', s.linkOpen ? 'true' : 'false');
+        if (!ExamBuilder.s || !ExamBuilder.s.link) return;
+        const o = UI.overlay({
+            id: 'ebLinkModal', label: 'Record Scores', z: 220,
+            panelClass: 'bg-white sm:max-w-xl w-full rounded-none sm:rounded-lg shadow-xl max-h-full overflow-auto',
+            html: `<div class="p-4"><div class="flex items-center justify-between mb-2"><h3 class="font-black text-gray-900">Record Scores</h3>
+                <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+                ${ExamBuilder.linkPanel()}
+                <button type="button" data-overlay-close class="mt-3 w-full min-h-[44px] rounded-lg bg-indigo-600 text-white font-bold">Done</button></div>`
+        });
+        const fire = (e) => { ExamBuilder.onLinkField(e.target); };
+        o.el.addEventListener('input', fire);
+        o.el.addEventListener('change', fire);
+        return o;
     },
     linkPanel: () => {
         const l = ExamBuilder.s.link;
@@ -1337,7 +1349,7 @@ export const ExamBuilder = {
         const lab = 'block text-[10px] font-bold text-indigo-700 uppercase mb-1';
         const inp = 'w-full px-2 py-1.5 border border-gray-300 rounded text-xs bg-white font-bold';
         return `
-            <div id="ebLinkPanel" class="mt-2 bg-indigo-50 border border-indigo-200 rounded-lg ${ExamBuilder.s.linkOpen ? '' : 'hidden'}">
+            <div id="ebLinkPanel" class="bg-indigo-50 border border-indigo-200 rounded-lg">
                 <div class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <label class="sm:col-span-2 lg:col-span-3 flex items-center gap-2 text-xs font-black text-indigo-900 cursor-pointer"><input type="checkbox" id="ebLinkOn" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" ${l.enabled ? 'checked' : ''}> Link &amp; enable for this class and record the scores</label>
                     <div><label class="${lab}" for="ebLinkTerm">Record scores term</label>

@@ -863,3 +863,11 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Paging per student/exam: opening a group draws and loads its first 10 pictures only; **Load 5 more (n not loaded)** sits right after the last drawn picture of that group (not at the bottom of the whole page) and each tap adds 5. Pictures not loaded yet are not drawn at all (no empty boxes). "Open all" opens every group with 5 pictures each. A delete/Undo redraws with the same number showing.
 - Select all shown / group select / drag-select / Previous-Next viewer are unchanged and only touch drawn, loaded pictures.
 - Tests: phone-check.cjs (full-screen size, 10 then 15 then 25 pictures, the button right after the grid, other group untouched). Deploy: site files only (sw `portal-shell-v165`).
+
+## Exam builder: admin AI prompt, Record Scores window, shorter button names
+
+- The AI prompt button shows only to admins (`AppState.user.isAdmin`). Lecturers still use Template and Import.
+- Record Scores (term, category, who can take it, time limit, opens/closes) opens as a window (`ebLinkModal`) instead of a panel under the toolbar. Field IDs and the ON badge are unchanged; changes are kept as you type and Done closes it.
+- Buttons are now Import, Export, Template (no CSV/Excel wording). Import still accepts .csv, .xlsx and .xls.
+- After picking a file, the builder asks "Use the file name as the exam title?" (Use file name / Keep current title or Leave blank). It no longer sets the title silently.
+- Tests: phone-check.cjs (button names, no AI button for a lecturer, AI button for an admin, Record Scores window). Deploy: site files only (sw `portal-shell-v166`).
