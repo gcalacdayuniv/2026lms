@@ -150,6 +150,26 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
     if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty || !td.tap) errors.push('student today card: ' + JSON.stringify(td));
 
+    // Exam builder, long exam: "Go to" list and "Collapse all" appear (6+ questions), jump opens that question, fold closes it.
+    const nv = await page.evaluate(async () => {
+        const { ExamBuilder } = await import('/js/exam-builder.js'); const M = await import('/js/exam-builder-model.js');
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const s = ExamBuilder.s; const out = {};
+        while (s.questions.length < 12) { ExamBuilder.insertQuestion(M.blankQuestion('mc', s.questions.length), s.questions.length); }
+        ExamBuilder.renderBody(); await wait(900);
+        const nav = document.getElementById('ebNav');
+        out.shown = !nav.classList.contains('hidden'); out.opts = document.getElementById('ebJump').options.length;
+        const target = s.questions[9];
+        const sel = document.getElementById('ebJump'); sel.value = target.id; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(500);
+        out.opened = s.openId === target.id && !!document.querySelector(`.eb-card[data-qid="${target.id}"] [data-col="text"]`) && document.getElementById('ebJump').value === '';
+        out.foldEnabled = !document.getElementById('ebFoldAll').disabled;
+        document.getElementById('ebFoldAll').click(); await wait(300);
+        out.folded = s.openId === null && document.getElementById('ebFoldAll').disabled;
+        return out;
+    });
+    if (!nv.shown || nv.opts !== 13 || !nv.opened || !nv.foldEnabled || !nv.folded) errors.push('exam builder navigation: ' + JSON.stringify(nv));
+    await look('exam builder long exam');
+
     // Exam card "More": opens an action sheet with Present, Share, Copy, Archive, Delete; a row runs the card's own handler.
     const sh = await page.evaluate(async () => {
         const { CourseExam } = await import('/js/course-exam.js');

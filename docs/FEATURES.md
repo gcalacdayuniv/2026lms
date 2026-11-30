@@ -941,3 +941,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Each exam card shows Link & Assign, Results (or Grade Essays), Edit, Print and **More** (all at least 44px tall). More opens an action sheet (`examActionSheet`): bottom sheet on phones, small centred panel on larger screens, with the exam title, then Present, Share, Copy, Archive/Restore and, after a divider, Delete in red. Shared exams get Present, Export and Copy.
 - No behaviour was duplicated: the sheet rows are copies of the buttons kept hidden in the card (`.exam-more-panel`), so the existing handlers (present / share / duplicate / archive / delete) run on the same click. A row closes the sheet.
 - Tests: phone-check.cjs (sheet opens, 3 rows, title, rows at least 44px, a row runs its handler and closes the sheet). Deploy: site files only (sw `portal-shell-v178`).
+
+## Exam builder: Go to question and Collapse all
+
+- Form view, 6 or more questions: a **Go to...** list (Q number + first words) and a **Collapse all** button appear next to the question/point count (which, with the toolbar, already stays fixed while the questions scroll). Picking a question draws every card (long exams load in batches), opens it for editing and scrolls it to the top; Collapse all folds the open question (only one is open at a time).
+- Hidden in the Spreadsheet view and for short exams. Ids: `ebNav`, `ebJump`, `ebFoldAll`; code `paintNav` / `jumpTo` / `foldAll` in `js/exam-builder.js`.
+- Tests: phone-check.cjs (12 questions: nav shown, 13 options, jump opens Q10 and resets the list, fold). Deploy: site files only (sw `portal-shell-v179`).

@@ -303,6 +303,11 @@ export const ExamBuilder = {
                             ${tab('sheet', 'fa-table', 'Spreadsheet')}
                         </div>
                         <span id="ebCount" class="text-xs font-bold text-gray-500"></span>
+                        <span id="ebNav" class="hidden items-center gap-1.5">
+                            <label for="ebJump" class="sr-only">Go to question</label>
+                            <select id="ebJump" class="min-h-[36px] max-w-[11rem] border border-gray-300 rounded-md text-xs font-bold text-gray-700 bg-white px-1.5"></select>
+                            <button type="button" id="ebFoldAll" class="whitespace-nowrap min-h-[36px] px-2.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50"><i class="fa-solid fa-angles-up mr-1" aria-hidden="true"></i>Collapse all</button>
+                        </span>
                         <span id="ebDraftNote" class="text-[11px] text-gray-400" aria-live="polite"></span>
                         <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                             <button type="button" id="ebUndoBtn" ${(s.undo || []).length ? '' : 'disabled'} class="whitespace-nowrap px-2.5 py-1.5 text-xs font-bold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 transition"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>Undo<span id="ebUndoCount" class="ml-1 text-indigo-600"></span></button>
@@ -345,6 +350,48 @@ export const ExamBuilder = {
         const regular = s.questions.length - bonus;
         const points = s.questions.filter(q => !q.bonus).reduce((sum, q) => sum + M.pointsOf(q), 0);
         el.textContent = `${regular} question${regular === 1 ? '' : 's'}${points !== regular ? ` (${points} points)` : ''}${bonus ? ` + ${bonus} bonus` : ''}`;
+        ExamBuilder.paintNav();
+    },
+
+    // Long exams: "Go to question" list and "Collapse all" appear in the form view once there are more than 5 questions.
+    NAV_MIN: 6,
+    paintNav: () => {
+        const s = ExamBuilder.s;
+        const nav = ExamBuilder.root && ExamBuilder.root.querySelector('#ebNav');
+        if (!s || !nav) return;
+        const show = s.view === 'form' && s.questions.length >= ExamBuilder.NAV_MIN;
+        nav.classList.toggle('hidden', !show);
+        nav.classList.toggle('flex', show);
+        if (!show) return;
+        const sel = nav.querySelector('#ebJump');
+        const sig = s.questions.map(q => q.id + ':' + String(q.text || '').slice(0, 24)).join('|');
+        if (sel.dataset.sig !== sig) {
+            sel.dataset.sig = sig;
+            sel.innerHTML = '<option value="">Go to...</option>' + s.questions.map((q, i) => {
+                const t = String(q.text || '').trim().replace(/\s+/g, ' ');
+                return `<option value="${esc(q.id)}">Q${i + 1}${t ? ' - ' + esc(t.slice(0, 24)) : ''}</option>`;
+            }).join('');
+        }
+        nav.querySelector('#ebFoldAll').disabled = !s.openId;
+    },
+
+    // Jump to a question from the list: render every card first (long exams draw in batches), open it and bring it to the top.
+    jumpTo: (qid) => {
+        const s = ExamBuilder.s;
+        if (!s || s.view !== 'form' || !s.questions.some(q => q.id === qid)) return;
+        ExamBuilder.finishRender();
+        if (s.openId !== qid) ExamBuilder.openCard(qid, true);
+        const card = ExamBuilder.root.querySelector(`.eb-card[data-qid="${qid}"]`);
+        if (card) { card.scrollIntoView({ block: 'start' }); card.querySelector('[data-col="text"]')?.focus({ preventScroll: true }); }
+        ExamBuilder.paintNav();
+    },
+
+    foldAll: () => {
+        const s = ExamBuilder.s;
+        if (!s || !s.openId) return;
+        const id = s.openId;
+        ExamBuilder.closeCard(id);
+        ExamBuilder.paintNav();
     },
 
     // The first cards appear at once; the rest are added in small batches so a long exam opens without freezing the device.
@@ -467,6 +514,7 @@ export const ExamBuilder = {
         s.openId = qid;
         if (prev) ExamBuilder.refreshCard(prev);
         ExamBuilder.refreshCard(qid);
+        ExamBuilder.paintNav();
         if (quiet) return;
         const card = ExamBuilder.root.querySelector(`.eb-card[data-qid="${qid}"]`);
         if (card) {
@@ -480,6 +528,7 @@ export const ExamBuilder = {
         if (!s || s.openId !== qid) return;
         s.openId = null;
         ExamBuilder.refreshCard(qid);
+        ExamBuilder.paintNav();
         ExamBuilder.root.querySelector(`.eb-card[data-qid="${qid}"] .eb-open`)?.focus({ preventScroll: true });
     },
 
@@ -736,6 +785,7 @@ export const ExamBuilder = {
 
         if (t.closest('#closeExamBuilderBtn') || t.id === 'closeExamBuilderBg') { ExamBuilder.close(); return; }
         if (t.closest('#ebSaveBtn')) { await ExamBuilder.save(); return; }
+        if (t.closest('#ebFoldAll')) { ExamBuilder.foldAll(); return; }
         if (t.closest('#ebRedoBtn')) { ExamBuilder.redoLast(); return; }
         if (t.closest('#ebUndoBtn')) { ExamBuilder.undoLast(); return; }
         if (t.closest('#ebClearBtn')) { await ExamBuilder.clearAll(); return; }
@@ -928,6 +978,7 @@ export const ExamBuilder = {
         if (!s) return;
         const t = e.target;
         if (ExamBuilder.onLinkField(t)) return;
+        if (t.id === 'ebJump') { if (t.value) ExamBuilder.jumpTo(t.value); t.value = ''; return; }
         if (t.id === 'ebCsvInput') {
             const file = t.files && t.files[0];
             t.value = '';
