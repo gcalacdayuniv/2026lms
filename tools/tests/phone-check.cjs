@@ -104,6 +104,26 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!promptText.includes('Part,Type,Question,Choice A') || !promptText.includes('Ordering (all or nothing)')) errors.push('AI prompt text not shown when the clipboard is blocked');
     await page.evaluate(async () => { document.querySelector('#ebAiPromptModal [data-overlay-close]')?.click(); const { AppState } = await import('/js/globals.js'); AppState.user.isAdmin = false; }); await page.waitForTimeout(300);
 
+    // Exam builder: Undo keeps up to 5 steps; Clear all asks first and can be undone.
+    const ud = await page.evaluate(async () => {
+        const { ExamBuilder } = await import('/js/exam-builder.js'); const M = await import('/js/exam-builder-model.js');
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const s = ExamBuilder.s; const out = {};
+        out.startDisabled = document.getElementById('ebUndoBtn').disabled;
+        for (let k = 0; k < 7; k++) { ExamBuilder.insertQuestion(M.blankQuestion('mc', s.questions.length), s.questions.length); await wait(1100); }
+        out.count = s.questions.length;
+        out.stack = s.undo.length;
+        ExamBuilder.undoLast(); await wait(100);
+        out.afterUndo = s.questions.length;
+        document.getElementById('ebClearBtn').click(); await wait(300);
+        document.querySelector('[role=alertdialog] button.bg-red-600, [role=alertdialog] button:last-of-type')?.click(); await wait(400);
+        out.afterClear = ExamBuilder.s.questions.length;
+        document.getElementById('ebUndoBtn').click(); await wait(300);
+        out.afterUndoClear = ExamBuilder.s.questions.length;
+        return out;
+    });
+    if (!ud.startDisabled || ud.stack !== 5 || ud.afterUndo !== ud.count - 1 || ud.afterClear !== 1 || ud.afterUndoClear !== ud.count - 1) errors.push('exam builder undo / clear all: ' + JSON.stringify(ud));
+
     // Print exam: Back from the preview returns to the Print exam dialog of the same exam.
     const pe = await page.evaluate(async () => {
         const { CourseExam } = await import('/js/course-exam.js');

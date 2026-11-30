@@ -878,3 +878,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Tests: phone-check.cjs (preview opens, Back shows the dialog of the same exam). Deploy: site files only (sw `portal-shell-v167`).
 
 - Update: Record Scores was briefly a pop-up window; it is now the collapsible section above. Deploy: site files only (sw `portal-shell-v168`).
+
+## Exam builder: Undo (last 5 steps) and Clear all
+
+- Toolbar has **Undo** (with the number of steps left, greyed when none) and **Clear all**. Undo restores the title, course and questions as they were before the action; up to the last 5 actions are kept, per open builder (not saved after closing).
+- Edits typed less than 1 second apart count as one action; adding, deleting, importing and clear all are their own actions.
+- Clear all asks to confirm, removes every question (keeps one blank multiple choice and the title) and can be undone.
+- Tests: phone-check.cjs (stack capped at 5, undo, clear all, undo of clear). Deploy: site files only (sw `portal-shell-v169`).
