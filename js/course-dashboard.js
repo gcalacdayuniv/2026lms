@@ -8,6 +8,7 @@ import { formatSchedule } from './schedule-time.js';
 import { getLocalDateString } from './date-utils.js';
 import { loadTerm } from './current-term.js';
 import { joinFormHtml } from './class-invite.js';
+import { todayCardHtml } from './student-today.js';
 import { refreshResetBadge } from './password-requests.js';
 
 // Maximum size of an uploaded submission file.
@@ -813,7 +814,7 @@ export const CourseDashboard = {
     },
 
     renderStudentDashboard: async (container, mode = 'open') => {
-        const paint = ({ myCoursesRes, examsRes }, isFresh = true) => {
+        const paint = ({ myCoursesRes, examsRes, todayRes }, isFresh = true) => {
             const assignedExams = examsRes.exams || [];
             CourseExam.studentAssignedExams = assignedExams;
             if (examsRes.student) {
@@ -841,6 +842,7 @@ export const CourseDashboard = {
             container.innerHTML = `
                 <div class="space-y-12 fade-in">
                     ${joinFormHtml()}
+                    ${todayCardHtml(todayRes, assignedExams)}
                     ${assignedExamsSectionHtml}
                     ${myCoursesRes.courses.length >= 4 ? searchBarHtml() : ''}
                     <section id="studentCoursesSection" class="scroll-mt-20">
@@ -861,11 +863,12 @@ export const CourseDashboard = {
             key: `${AppState.user.User_ID}:student`,
             fetchFresh: async () => {
                 const ts = new Date().getTime();
-                const [myCoursesRes, examsRes] = await Promise.all([
+                const [myCoursesRes, examsRes, todayRes] = await Promise.all([
                     apiFetch(`/api/my-courses?userId=${AppState.user.User_ID}&role=student&_t=${ts}`),
-                    apiFetch(`/api/student-accessible-exams?studentId=${AppState.user.User_ID}&_t=${ts}`).catch(() => ({ exams: [] }))
+                    apiFetch(`/api/student-accessible-exams?studentId=${AppState.user.User_ID}&_t=${ts}`).catch(() => ({ exams: [] })),
+                    apiFetch(`/api/student-today?studentId=${AppState.user.User_ID}&_t=${ts}`).catch(() => ({ classes: [] }))
                 ]);
-                return { myCoursesRes, examsRes };
+                return { myCoursesRes, examsRes, todayRes };
             }
         });
     },

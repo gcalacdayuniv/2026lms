@@ -134,6 +134,20 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     });
     if (!ud.startDisabled || ud.stack !== 5 || ud.afterUndo !== ud.count - 1 || ud.afterClear !== 1 || ud.afterUndoClear !== ud.count - 1 || ud.afterRedo !== 1) errors.push('exam builder undo / clear all: ' + JSON.stringify(ud));
 
+    // Student Today card: classes today with attendance, online/no-class chips, the topic and the waiting exams.
+    const td = await page.evaluate(async () => {
+        const { todayCardHtml } = await import('/js/student-today.js');
+        const h = todayCardHtml({ date: '2026-11-30', classes: [
+            { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals', time: '8:00 AM - 10:00 AM', room: 'R1', meetsToday: true, noClass: false, online: true, attendance: 'Late', topic: 'Bonds <b>and</b> Yields' },
+            { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }] }, [{ status: 'Pending' }, { status: 'Completed' }]);
+        const box = document.createElement('div'); box.id = 'todayTest'; box.className = 'p-4'; box.innerHTML = h; document.body.prepend(box);
+        const txt = box.textContent;
+        return { has: !!box.querySelector('#studentTodayCard'), late: txt.includes('Late'), online: txt.includes('Online class'), nocls: txt.includes('No class today'), exam: txt.includes('1 exam waiting'), escaped: !box.querySelector('b') && txt.includes('<b>and</b>'), empty: todayCardHtml({ classes: [] }, []) === '' };
+    });
+    await look('student today card');
+    await page.evaluate(() => document.getElementById('todayTest')?.remove());
+    if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty) errors.push('student today card: ' + JSON.stringify(td));
+
     // Present: closing the presentation returns to the exam menu.
     const pr = await page.evaluate(async () => {
         const m = document.getElementById('examManagerModal'), o = document.getElementById('examPresentationOverlay');

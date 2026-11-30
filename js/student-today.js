@@ -1,0 +1,39 @@
+// js/student-today.js
+// The student's "Today" card at the top of the dashboard: classes meeting today, online / no-class days, today's attendance,
+// the topic of the day (first line only), and how many exams are waiting. Data: GET /api/student-today.
+import { escapeHtml as esc } from './html-utils.js';
+
+const ATT = {
+    Present: ['bg-green-100 text-green-800', 'fa-circle-check'],
+    Late: ['bg-amber-100 text-amber-900', 'fa-clock'],
+    Excused: ['bg-blue-100 text-blue-800', 'fa-file-circle-check'],
+    Absent: ['bg-red-100 text-red-800', 'fa-circle-xmark']
+};
+
+const chip = (cls, icon, text) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${cls}"><i class="fa-solid ${icon}" aria-hidden="true"></i>${esc(text)}</span>`;
+
+const rowHtml = (c) => {
+    const chips = [];
+    if (c.noClass) chips.push(chip('bg-gray-200 text-gray-800', 'fa-ban', 'No class today'));
+    if (c.online && !c.noClass) chips.push(chip('bg-indigo-100 text-indigo-800', 'fa-video', 'Online class'));
+    if (c.attendance) { const [cls, icon] = ATT[c.attendance] || ['bg-gray-100 text-gray-800', 'fa-user-check']; chips.push(chip(cls, icon, c.attendance)); }
+    return `<li class="py-2.5 first:pt-0 last:pb-0">
+        <div class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span></div>
+        ${c.time || c.room ? `<div class="text-xs text-gray-600 mt-0.5">${esc([c.time, c.room ? 'Room ' + c.room : ''].filter(Boolean).join(' · '))}</div>` : ''}
+        ${chips.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${chips.join('')}</div>` : ''}
+        ${c.topic ? `<div class="text-sm text-gray-800 mt-1.5"><i class="fa-solid fa-book-open text-gray-500 mr-1.5" aria-hidden="true"></i><span class="font-bold">Topic:</span> ${esc(c.topic)}</div>` : ''}
+    </li>`;
+};
+
+// today: the /api/student-today answer (or null); exams: the student's assigned exams.
+export const todayCardHtml = (today, exams = []) => {
+    const classes = (today && today.classes) || [];
+    const open = exams.filter(e => e.status !== 'Completed').length;
+    if (!classes.length && !open) return '';
+    const day = today && today.date ? new Date(`${today.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today';
+    return `<section id="studentTodayCard" aria-label="Today" class="rounded-xl border-2 border-indigo-200 bg-indigo-50 p-4 sm:p-5">
+        <h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider mb-2"><i class="fa-regular fa-calendar-check mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
+        ${open ? `<p class="text-sm font-bold text-blue-900 bg-blue-100 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-pen-to-square mr-1.5" aria-hidden="true"></i>${open} exam${open === 1 ? '' : 's'} waiting for you. Scroll down to take ${open === 1 ? 'it' : 'them'}.</p>` : ''}
+        ${classes.length ? `<ul class="divide-y divide-indigo-200">${classes.map(rowHtml).join('')}</ul>` : ''}
+    </section>`;
+};

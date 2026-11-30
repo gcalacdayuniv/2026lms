@@ -2,6 +2,7 @@
 import { authorize } from './auth.js';
 import { handleAttendance } from './attendance.js';
 import { handleClassModes } from './class-modes.js';
+import { handleStudentToday } from './student-today.js';
 import { handleCoursePlan } from './course-plan.js';
 import { handleScores } from './scores.js';
 import { handlePracticals } from './practicals.js';
@@ -105,6 +106,9 @@ export default {
 
             const planResponse = await handleCoursePlan(request, env, path, url, corsHeaders, gate.user);
             if (planResponse) return planResponse;
+
+            const todayResponse = await handleStudentToday(request, env, path, url, corsHeaders);
+            if (todayResponse) return todayResponse;
 
             const classModesResponse = await handleClassModes(request, env, path, url, corsHeaders);
             if (classModesResponse) return classModesResponse;

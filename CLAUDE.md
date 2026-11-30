@@ -33,6 +33,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | seats.js | Seat Plan: `/api/set-seat` (no duplicate seats, lock), `/api/auto-seat` (eye group then last name; `planSeats`) |
 | groups.js | group sets: `/api/group-sets`, `group-set(-create/-rename/-delete/-save)`, `student-groups`; `groupNameIn()` used by uploads |
 | attendance.js | attendance dates, no-class days, attendance records, participation points |
+| student-today.js | `GET /api/student-today`: the student's Today card data (own classes: meets today, no class, online, attendance, first line of today's plan topic) |
 | class-modes.js | online/onsite class days + proof picture (Drive), `Class_Modes` |
 | course-plan.js | syllabus file (Drive) + learning plan topics + date→topic links (`Course_Syllabus`, `Plan_Topics`, `Plan_Day_Links`) |
 | scores.js | assessments, scores (capped at max, extra credit), `/api/student-summary`, `/api/class-summary` |
@@ -45,7 +46,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 
 ## Front-end map (`js/`; `app.js` initialises modules, `router.js` hash routes, `components*.js` = HTML templates)
 - Auth/profile: auth.js, components-auth.js, forgot-password.js, password-requests.js, profile-edit.js, edit-student.js, terms-consent.js.
-- Dashboard / class list: course-dashboard.js (course cards, **upload form logic**), components-dashboard.js (dashboard + student summary + submit/history/My Groups modals), dash-nav.js, card-more.js (menu shortcuts), duplicate-course.js, year-advance.js, current-term.js.
+- Dashboard / class list: course-dashboard.js (course cards, **upload form logic**), student-today.js (student Today card), components-dashboard.js (dashboard + student summary + submit/history/My Groups modals), dash-nav.js, card-more.js (menu shortcuts), duplicate-course.js, year-advance.js, current-term.js.
 - Class screen (lecturer): course.js (main click handlers, student summary open), course-class.js (roster, **submission history cards**), components-class.js (class template, Course Actions menu tiles, Record Scores/Groups/Edit-upload modals), course-attendance*.js (+ attendance-outbox.js: marks kept on the phone while offline, synced later), class-mode.js (online/onsite row on the attendance screen), course-plan.js (Course Plan page + "Topics today" row), course-recitation.js, course-activity-caller.js (Activity caller: draw or pick a group or student from a group set, no repeats, then Grade with timer; Saved grades button), course-practical.js (Grade with timer screen: countdown, grade, notes, copy to an assessment; opened from the caller), practical-review.js (Saved grades: criteria + points per activity), course-roster-tools.js, lecturer-notes.js, class-invite.js.
 - Scores/grades: course-scores.js (Record Scores, group fill), course-summary.js (Class Summary), grade-base.js (`onBase`, used only by the export), class-grade-export.js + class-grade-template.js (ExcelJS), participation.js.
 - Seat Plan: course-seats.js (modal in components-class.js, tile in the Course Actions menu and card-more.js); seat-map.js (classroom floor plan: student view = own seat only; lecturer view = landscape photo boxes + attendance taking).

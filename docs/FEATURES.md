@@ -909,3 +909,11 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 - Closing Present (or a failed load) now shows the Manage Exams menu again instead of leaving the class screen with no exam window. `CourseExam.closePresentation()`.
 - Tests: phone-check.cjs. Deploy: site files only (sw `portal-shell-v173`).
+
+## Student Today card
+
+- Top of the student dashboard: **Today · <weekday, date>** with, for each of the student's active classes that has something today: code, title, time, room, a chip for **No class today**, **Online class**, today's **attendance** (Present / Late / Excused / Absent), the **Topic** of the day, and a line "N exams waiting for you" counted from the student's assigned exams. Hidden when there is nothing today.
+- Worker: `GET /api/student-today?studentId` (`worker/student-today.js`; RULES `who: any, self: studentId`, so a student only reads their own). A class is listed when its ScheduleDay contains today's weekday, or it has a no-class day, an online day, an attendance mark or a linked plan topic today. Date is the visitor's zone (Asia/Manila default), same as the rest of the Worker.
+- Privacy: the topic is only the first line (max 140 characters) of the plan topic's Contents. Questions, outcomes, activities, assessments, references and the syllabus stay lecturer-only. Archived classes are left out.
+- Front end: `js/student-today.js` (`todayCardHtml`), loaded with the dashboard data in `renderStudentDashboard` (saved copy first like the rest; a failed call just hides the card).
+- Tests: worker.test.mjs (meets-today, first line only, attendance, own data only), phone-check.cjs (card, escaping, axe). Deploy: Worker + site files (sw `portal-shell-v174`).

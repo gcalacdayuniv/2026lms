@@ -1094,5 +1094,27 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('a student cannot read practical grades', stu.s === 403, String(stu.s));
 }
 
+// ---- Student Today card: what is on today for the student's own classes
+{
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const wd = new Date(today + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID,ScheduleDay) values('TD1','TD1','Today Course','L1','${wd}'),('TD2','TD2','Other Day','L1','Nope');
+    insert into Enrollments(Course_ID,Student_ID) values('TD1','S1'),('TD2','S1');`);
+  const s1 = await signToken(env, 'S1');
+  const t0 = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  ok('today lists the class that meets today, not the other day', t0.s === 200 && t0.j.date === today && t0.j.classes.some(c => c.courseId === 'TD1' && c.meetsToday) && !t0.j.classes.some(c => c.courseId === 'TD2'), JSON.stringify(t0.j));
+  const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'TD2', contents: 'Bonds and Yields\nSecond line stays private', questions: 'secret question' } });
+  const topicId = tp.j.topicId || (tp.j.topic && tp.j.topic.topicId);
+  await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'TD2', date: today, topicIds: [topicId] } });
+  sql.exec(`insert into Attendance values('TDA','TD1','S1','${today}','Late',0);`);
+  const t1 = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  const td2 = (t1.j.classes || []).find(c => c.courseId === 'TD2');
+  ok('a linked topic shows only its first line', td2 && td2.topic === 'Bonds and Yields' && !JSON.stringify(t1.j).includes('secret question') && !JSON.stringify(t1.j).includes('Second line'), JSON.stringify(t1.j));
+  ok('today attendance status is shown', (t1.j.classes || []).find(c => c.courseId === 'TD1').attendance === 'Late');
+  ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
+  const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
+  ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');
 process.exit(fail ? 1 : 0);
