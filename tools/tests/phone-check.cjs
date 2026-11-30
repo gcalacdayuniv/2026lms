@@ -323,6 +323,28 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
     if (!(await page.evaluate(() => !!document.getElementById('prvExport')))) errors.push('Saved grades has no Excel button');
     if (!rev.has || rev.one !== 1) errors.push('review did not show the saved criteria in one group card: ' + JSON.stringify(rev));
+    // Saved grades filters: date, group (or individuals) and search narrow the cards.
+    const fl = await page.evaluate(async () => {
+        const { PracticalReview } = await import('/js/practical-review.js');
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const s = PracticalReview.s; const keep = s.grades;
+        const mk = (id, name, grp, upd) => ({ Activity: 'Practical 1', Student_ID: id, Name: name, Group_Name: grp, Score: 9, Max_Score: 10, Notes: '', Criteria: [], Updated_At: upd });
+        s.grades = [mk('A1', 'Ana, A', 'Group 1', '2026-11-30 02:00:00'), mk('A2', 'Ben, B', 'Group 2', '2026-11-30 03:00:00'), mk('A3', 'Cy, C', '', '2026-12-01 02:00:00'), mk('A4', 'Di, D', 'Group 1', '2026-12-01 03:00:00')];
+        const act = document.getElementById('prvActivity'); act.innerHTML = '<option value="Practical 1">Practical 1</option>'; act.value = 'Practical 1';
+        PracticalReview.paint(); await wait(100);
+        const cards = () => document.querySelectorAll('#prvList article').length;
+        const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event(e.tagName === 'INPUT' ? 'input' : 'change', { bubbles: true })); };
+        const out = { shown: !document.getElementById('prvFilters').classList.contains('hidden'), dates: document.getElementById('prvDate').options.length, groups: document.getElementById('prvGroup').options.length, all: cards() };
+        set('prvDate', '2026-12-01'); await wait(100); out.byDate = cards();
+        set('prvGroup', 'Group 1'); await wait(100); out.dateGroup = cards();
+        set('prvDate', ''); set('prvGroup', '__solo'); await wait(100); out.solo = cards();
+        set('prvGroup', ''); set('prvSearch', 'ben'); await wait(100); out.search = cards();
+        set('prvSearch', 'zzz'); await wait(100); out.none = /No grades match/.test(document.getElementById('prvList').textContent);
+        set('prvSearch', ''); await wait(100);
+        s.grades = keep; PracticalReview.paint();
+        return out;
+    });
+    if (!fl.shown || fl.dates !== 3 || fl.groups !== 4 || fl.all !== 3 || fl.byDate !== 2 || fl.dateGroup !== 1 || fl.solo !== 1 || fl.search !== 1 || !fl.none) errors.push('saved grades filters: ' + JSON.stringify(fl));
     // Edit from Saved grades: criteria and scores come back; quick-score and templates work.
     await page.evaluate(() => document.querySelector('[data-prv-edit]').click()); await page.waitForTimeout(600); await look('edit saved grade');
     const ed = await page.evaluate(() => ({ act: document.getElementById('pgActivity').value, vals: [...document.querySelectorAll('[data-pg-crit]')].map(i => i.value), names: [...document.querySelectorAll('[data-pg-cname]')].map(i => i.value), total: document.getElementById('pgT-*')?.textContent, max: document.getElementById('pgMax').value }));

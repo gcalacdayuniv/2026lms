@@ -961,3 +961,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Rule for new screens: an empty list uses `emptyState` and the hint names the button to tap next.
 - Tests: phone-check.cjs (helper renders two states, escaped, button >= 44px). Deploy: site files only (sw `portal-shell-v183`).
 - Also fixed with this change (axe): exam builder draft note colours (amber/green/blue 800/700 for contrast) and the question row name (visible text is its name; "Edit question N" is now a tooltip).
+
+## Saved grades: filter by date, group and name
+
+- Saved grades (opened from the Activity caller) shows **Date**, **Group** and a **search** box under the Activity list once an activity has 2 or more saved grades. Date lists the days grades were saved (Philippine time, newest first); Group lists the groups of that activity plus Individuals; search matches name, student number or group. Filters follow the chosen activity (changing activity resets them) and show "No grades match" when nothing fits.
+- The card count, average and Edit all work on the filtered list. The Excel export still exports the whole activity.
+- Not changed: the Activity caller screen itself (the filters live where the saved grades are listed).
+- Tests: phone-check.cjs (date, date + group, individuals, search, no match). Deploy: site files only (sw `portal-shell-v184`).

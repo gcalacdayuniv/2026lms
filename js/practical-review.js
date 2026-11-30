@@ -11,6 +11,9 @@ import { emptyState } from './empty-state.js';
 
 const $ = (id) => document.getElementById(id);
 const num = (n) => String(Math.round(Number(n) * 100) / 100);
+// Day a grade was saved (Philippine time), e.g. 2026-12-01, for the Date filter.
+const dayOf = (s) => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(d); };
+const dayLabel = (k) => new Date(k + 'T12:00:00Z').toLocaleDateString('en-PH', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
 const when = (s) => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }); };
 
 // One sheet for one activity: a row per student with every criterion, the total, notes and when it was saved.
@@ -52,6 +55,14 @@ export const PracticalReview = {
                     <select id="prvActivity" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 text-base bg-white"><option>Loading...</option></select>
                     <button type="button" id="prvExport" class="min-h-[44px] px-3 rounded-md bg-emerald-700 text-white text-sm font-bold whitespace-nowrap hover:bg-emerald-800"><i class="fa-solid fa-file-excel mr-1" aria-hidden="true"></i>Excel</button>
                 </div>
+                <div id="prvFilters" class="hidden grid grid-cols-2 gap-2 mb-3">
+                    <div><label for="prvDate" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Date</label>
+                        <select id="prvDate" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"></select></div>
+                    <div><label for="prvGroup" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Group</label>
+                        <select id="prvGroup" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"></select></div>
+                    <div class="col-span-2"><label for="prvSearch" class="sr-only">Search saved grades by name</label>
+                        <input id="prvSearch" type="search" placeholder="Search name or group" autocomplete="off" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base bg-white"></div>
+                </div>
                 <div id="prvError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
                 <div id="prvList"></div>
             </div>`
@@ -72,6 +83,18 @@ export const PracticalReview = {
         } catch (e) { const el = $('prvError'); if (el) { el.textContent = (e && e.message) || 'Could not load the grades.'; el.classList.remove('hidden'); } }
     },
 
+    // Date and Group lists follow the chosen activity; a choice that no longer exists falls back to All.
+    paintFilters: (all) => {
+        const box = $('prvFilters'); if (!box) return;
+        box.classList.toggle('hidden', all.length < 2);
+        const days = [...new Set(all.map(g => dayOf(g.Updated_At)).filter(Boolean))].sort().reverse();
+        const groups = [...new Set(all.map(g => g.Group_Name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const hasSolo = all.some(g => !g.Group_Name);
+        const fill = (sel, html, keep) => { if (sel.dataset.sig === html) return; sel.dataset.sig = html; sel.innerHTML = html; sel.value = [...sel.options].some(o => o.value === keep) ? keep : ''; };
+        fill($('prvDate'), '<option value="">All dates</option>' + days.map(d => `<option value="${d}">${escapeHtml(dayLabel(d))}</option>`).join(''), $('prvDate').value);
+        fill($('prvGroup'), '<option value="">All groups</option>' + groups.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('') + (hasSolo && groups.length ? '<option value="__solo">Individuals</option>' : ''), $('prvGroup').value);
+    },
+
     // Members of one group saved together share a card when their grade and criteria are identical.
     cards: (grades) => {
         const map = new Map();
@@ -85,7 +108,13 @@ export const PracticalReview = {
 
     paint: () => {
         const s = PracticalReview.s, box = $('prvList'); if (!s || !box) return;
-        const act = $('prvActivity').value, list = s.grades.filter(g => g.Activity === act);
+        const act = $('prvActivity').value, all = s.grades.filter(g => g.Activity === act);
+        PracticalReview.paintFilters(all);
+        const day = $('prvDate').value, grp = $('prvGroup').value, q = ($('prvSearch').value || '').trim().toLowerCase();
+        const list = all.filter(g => (!day || dayOf(g.Updated_At) === day)
+            && (!grp || (grp === '__solo' ? !g.Group_Name : g.Group_Name === grp))
+            && (!q || `${g.Name || ''} ${g.Student_ID || ''} ${g.Group_Name || ''}`.toLowerCase().includes(q)));
+        if (all.length && !list.length) { box.innerHTML = emptyState({ icon: 'fa-solid fa-filter', title: 'No grades match', hint: 'Change the date or group, or clear the search.', compact: true }); return; }
         if (!list.length) { box.innerHTML = emptyState({ icon: 'fa-solid fa-clipboard-list', title: 'No saved grades yet', hint: 'Open the Activity caller, draw a group or student, then tap Grade.', compact: true }); return; }
         const cards = PracticalReview.cards(list).sort((a, b) => (a.title || a.rows[0].Name || '').localeCompare(b.title || b.rows[0].Name || ''));
         s.shown = cards;
@@ -142,7 +171,11 @@ export const PracticalReview = {
             const ed = e.target.closest('[data-prv-edit]'); if (ed) { PracticalReview.edit(Number(ed.dataset.prvEdit)); return; }
             if (e.target.closest('#openPracticalReviewBtn, #gcReview')) PracticalReview.open(window.location.hash.replace('#class-', ''));
         });
-        document.addEventListener('change', (e) => { if (e.target.id === 'prvActivity') PracticalReview.paint(); });
+        document.addEventListener('change', (e) => {
+            if (e.target.id === 'prvActivity') { ['prvDate', 'prvGroup'].forEach(id => { const el = $(id); if (el) { el.dataset.sig = ''; el.value = ''; } }); const q = $('prvSearch'); if (q) q.value = ''; PracticalReview.paint(); }
+            else if (e.target.id === 'prvDate' || e.target.id === 'prvGroup') PracticalReview.paint();
+        });
+        document.addEventListener('input', (e) => { if (e.target.id === 'prvSearch') PracticalReview.paint(); });
         // A grade was just saved: refresh the review if it is open.
         document.addEventListener('practical-saved', () => { if ($('practicalReviewModal')) PracticalReview.load(); });
     }
