@@ -17,12 +17,13 @@ const rowHtml = (c) => {
     if (c.noClass) chips.push(chip('bg-gray-200 text-gray-800', 'fa-ban', 'No class today'));
     if (c.online && !c.noClass) chips.push(chip('bg-indigo-100 text-indigo-800', 'fa-video', 'Online class'));
     if (c.attendance) { const [cls, icon] = ATT[c.attendance] || ['bg-gray-100 text-gray-800', 'fa-user-check']; chips.push(chip(cls, icon, c.attendance)); }
-    return `<li class="py-2.5 first:pt-0 last:pb-0">
+    // The whole row is a button: it opens the class summary (same hook as the class cards below).
+    return `<li class="first:pt-0 last:pb-0"><button type="button" data-course-id="${esc(c.courseId)}" data-course-title="${esc(c.code)} | ${esc(c.title)}" aria-label="Open ${esc(c.code)} ${esc(c.title)}" class="student-active-course w-full min-h-[44px] text-left py-2.5 rounded-lg hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
         <div class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span></div>
         ${c.time || c.room ? `<div class="text-xs text-gray-600 mt-0.5">${esc([c.time, c.room ? 'Room ' + c.room : ''].filter(Boolean).join(' · '))}</div>` : ''}
         ${chips.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${chips.join('')}</div>` : ''}
         ${c.topic ? `<div class="text-sm text-gray-800 mt-1.5"><i class="fa-solid fa-book-open text-gray-500 mr-1.5" aria-hidden="true"></i><span class="font-bold">Topic:</span> ${esc(c.topic)}</div>` : ''}
-    </li>`;
+    </button></li>`;
 };
 
 // today: the /api/student-today answer (or null); exams: the student's assigned exams.
@@ -33,7 +34,18 @@ export const todayCardHtml = (today, exams = []) => {
     const day = today && today.date ? new Date(`${today.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today';
     return `<section id="studentTodayCard" aria-label="Today" class="rounded-xl border-2 border-indigo-200 bg-indigo-50 p-4 sm:p-5">
         <h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider mb-2"><i class="fa-regular fa-calendar-check mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
-        ${open ? `<p class="text-sm font-bold text-blue-900 bg-blue-100 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-pen-to-square mr-1.5" aria-hidden="true"></i>${open} exam${open === 1 ? '' : 's'} waiting for you. Scroll down to take ${open === 1 ? 'it' : 'them'}.</p>` : ''}
+        ${open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-pen-to-square mr-1.5" aria-hidden="true"></i>${open} exam${open === 1 ? '' : 's'} waiting for you. Tap to go to ${open === 1 ? 'it' : 'them'}.</button>` : ''}
         ${classes.length ? `<ul class="divide-y divide-indigo-200">${classes.map(rowHtml).join('')}</ul>` : ''}
     </section>`;
+};
+
+// The exam line scrolls to the student's exam list.
+export const StudentToday = {
+    init: () => {
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#todayExamsBtn')) return;
+            const sec = document.getElementById('studentExamsSection');
+            if (sec) sec.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        });
+    }
 };

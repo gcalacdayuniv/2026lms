@@ -917,3 +917,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Privacy: the topic is only the first line (max 140 characters) of the plan topic's Contents. Questions, outcomes, activities, assessments, references and the syllabus stay lecturer-only. Archived classes are left out.
 - Front end: `js/student-today.js` (`todayCardHtml`), loaded with the dashboard data in `renderStudentDashboard` (saved copy first like the rest; a failed call just hides the card).
 - Tests: worker.test.mjs (meets-today, first line only, attendance, own data only), phone-check.cjs (card, escaping, axe). Deploy: Worker + site files (sw `portal-shell-v174`).
+
+## Today card is tappable
+
+- Each class row on the student Today card is a button that opens that class (same hook as the class cards: `.student-active-course` with `data-course-id` / `data-course-title`). The "N exams waiting" line is a button that scrolls to the exam list (`StudentToday.init()` in `js/student-today.js`).
+- Escape already closes Present (js/a11y.js clicks the top dialog's close button, which now returns to the exam menu); no extra handler was added.
+- The phone back button already closes full-screen windows through `js/a11y.js` (Present is deliberately excluded there, so a swipe back cannot end a presentation by accident).
+- Tests: phone-check.cjs. Deploy: site files only (sw `portal-shell-v175`).

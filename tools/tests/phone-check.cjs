@@ -142,11 +142,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
             { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }] }, [{ status: 'Pending' }, { status: 'Completed' }]);
         const box = document.createElement('div'); box.id = 'todayTest'; box.className = 'p-4'; box.innerHTML = h; document.body.prepend(box);
         const txt = box.textContent;
-        return { has: !!box.querySelector('#studentTodayCard'), late: txt.includes('Late'), online: txt.includes('Online class'), nocls: txt.includes('No class today'), exam: txt.includes('1 exam waiting'), escaped: !box.querySelector('b') && txt.includes('<b>and</b>'), empty: todayCardHtml({ classes: [] }, []) === '' };
+        return { has: !!box.querySelector('#studentTodayCard'), late: txt.includes('Late'), online: txt.includes('Online class'), nocls: txt.includes('No class today'), exam: txt.includes('1 exam waiting'), escaped: !box.querySelector('b') && txt.includes('<b>and</b>'), empty: todayCardHtml({ classes: [] }, []) === '', tap: !!box.querySelector('button.student-active-course[data-course-id="C1"]') && !!box.querySelector('#todayExamsBtn') };
     });
     await look('student today card');
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
-    if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty) errors.push('student today card: ' + JSON.stringify(td));
+    if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty || !td.tap) errors.push('student today card: ' + JSON.stringify(td));
 
     // Present: closing the presentation returns to the exam menu.
     const pr = await page.evaluate(async () => {
