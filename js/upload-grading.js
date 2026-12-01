@@ -48,6 +48,7 @@ const gradedG = (g) => g.members.every(m => GRADE_FIELDS.some(([k]) => m.grades[
 
 export const UploadGrading = {
     s: null,
+    nextTab: null,   // set by the lecturer bell: open straight on the Requirements tab
 
     open: (courseId) => {
         if (!courseId) return;
@@ -87,6 +88,8 @@ export const UploadGrading = {
         Requirements.attach(courseId, () => UploadGrading.refreshLinks());
         UploadGrading.load();
         Requirements.refresh();
+        const want = UploadGrading.nextTab; UploadGrading.nextTab = null;
+        if (want === 'req') UploadGrading.showTab('req');
     },
 
     load: async () => {

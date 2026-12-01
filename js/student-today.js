@@ -56,7 +56,7 @@ export const closingExams = (exams, now = Date.now()) => (exams || [])
     .map(e => ({ e, left: (closeMs(e.toDate) ?? Infinity) - now }))
     .filter(x => x.left > 0 && x.left <= CLOSING_HOURS * 3600000)
     .sort((a, b) => a.left - b.left)
-    .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', left: x.left }));
+    .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', courseTitle: x.e.courseTitle || '', left: x.left }));
 
 // Scores the student has not looked at yet: remembered on this device per student ("id:score", so a changed score counts as new).
 const isLecturer = () => String((AppState.user && AppState.user.role) || '').toLowerCase() === 'lecturer';
@@ -64,15 +64,23 @@ const seenKey = () => `bellSeen:${(AppState.user && AppState.user.User_ID) || ''
 const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); } catch (e) { return new Set(); } };
 const sig = (g) => `${g.id}:${g.score}`;
 
+// "Jan 5, 5:00 PM": deadlines are stored as Manila time.
+const dueText = (d) => {
+    const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(d || '')) ? Date.parse(`${d}:00+08:00`) : NaN;
+    return Number.isFinite(ms) ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : '';
+};
+
 const summary = (today, exams) => {
     const classes = (today && today.classes) || [];
-    const open = (exams || []).filter(e => e.status !== 'Completed').length;
+    const openList = (exams || []).filter(e => e.status !== 'Completed');
+    const open = openList.length;
     const day = today && today.date ? new Date(`${today.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today';
     const alerts = (today && today.alerts) || {};
     const seen = readSeen();
     const grades = (alerts.grades || []).map(g => ({ ...g, isNew: !seen.has(sig(g)) }));
     return {
-        classes, open, day, grades,
+        classes, open, openList, day, grades,
+        requirements: alerts.requirements || [],
         newGrades: grades.filter(g => g.isNew).length,
         absences: alerts.absences || [],
         closing: closingExams(exams),
@@ -108,9 +116,15 @@ export const openBellDropdown = ({ day, bodyHtml }) => {
     return o;
 };
 
+// Under the "N exams waiting" line: which class each one is for.
+const examLines = (list) => {
+    const shown = list.slice(0, 5).map(e => `<span class="block text-xs font-medium text-blue-900 mt-0.5">${esc([e.courseCode, e.examTitle || 'Exam'].filter(Boolean).join(': '))}</span>`);
+    return shown.join('') + (list.length > 5 ? `<span class="block text-xs font-medium text-blue-900 mt-0.5">+${list.length - 5} more</span>` : '');
+};
+
 export const todayPanelHtml = (today, exams = []) => {
     const m = summary(today, exams);
-    if (!m.classes.length && !m.open && !m.absences.length && !m.grades.length) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today, exam deadlines and new grades show up here.', compact: true });
+    if (!m.classes.length && !m.open && !m.absences.length && !m.grades.length && !m.requirements.length) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today, exam deadlines and new grades show up here.', compact: true });
     const out = [];
 
     // 1. No class / online today comes first: it changes what the student does this morning.
@@ -121,8 +135,10 @@ export const todayPanelHtml = (today, exams = []) => {
 
     // 2. Heads up: exams closing soon and absence warnings.
     const heads = [];
-    m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.title} closes in ${leftText(x.left)}`, x.code)}</button></li>`));
+    m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.code ? x.code + ': ' : ''}${x.title} closes in ${leftText(x.left)}`, x.courseTitle)}</button></li>`));
     m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, 'Talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
+    // Requirements the student's group (or the student) has not submitted: the class code leads the line.
+    m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null)}</li>`));
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
 
     // 3. New grades (a blue dot marks the ones not seen yet).
@@ -131,7 +147,7 @@ export const todayPanelHtml = (today, exams = []) => {
         ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`).join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.
-    const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you</button>` : ''}
+    const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you${examLines(m.openList)}</button>` : ''}
         ${m.classes.length ? `<ul class="divide-y divide-indigo-200">${m.classes.map(rowHtml).join('')}</ul>` : ''}`;
     if (m.classes.length || m.open) out.push(label('Today') + todayPart);
     return out.join('');
@@ -139,10 +155,10 @@ export const todayPanelHtml = (today, exams = []) => {
 
 let data = { today: null, exams: [] };
 
-// The bell shows what is new or waiting: classes today, the exam line, closing exams, absence warnings, unseen grades.
+// The bell shows what is new or waiting: classes today, the exam line, closing exams, absence warnings, requirements not submitted, unseen grades.
 const paintBell = () => {
     const m = summary(data.today, data.exams);
-    const n = m.classes.length + (m.open ? 1 : 0) + m.closing.length + m.absences.length + m.newGrades;
+    const n = m.classes.length + (m.open ? 1 : 0) + m.closing.length + m.absences.length + m.requirements.length + m.newGrades;
     const badge = document.getElementById('todayBellBadge');
     if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.classList.toggle('hidden', !n); }
     const btn = document.getElementById('todayBellBtn');

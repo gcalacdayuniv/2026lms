@@ -80,6 +80,54 @@ async function load(env, req) {
     return { ...st, unplaced: req.Set_ID === INDIVIDUAL ? 0 : roster.filter(r => !memberRows.some(m => m.Student_ID === r.Student_ID)).length };
 }
 
+const DAY = 86400000;
+const NAG_PAST_DAYS = 14;      // a student keeps seeing a missed requirement this long after the deadline
+const LECTURER_PAST_DAYS = 30; // a lecturer keeps seeing "not submitted" this long after the deadline
+const LECTURER_AHEAD_DAYS = 7; // ...and starts seeing it this long before
+const BELL_MAX = 10;
+
+async function requirementsOf(env, courseIds) {
+    if (!courseIds.length) return [];
+    await ensureGroupTables(env); await ensureRequirements(env);
+    const marks = courseIds.map(() => '?').join(',');
+    return ((await env.DB.prepare(`SELECT * FROM Submission_Requirements WHERE Course_ID IN (${marks}) ORDER BY Created_At LIMIT 100`).bind(...courseIds).all()).results) || [];
+}
+const byDeadline = (a, b) => (deadlineMs(a.deadline) ?? Infinity) - (deadlineMs(b.deadline) ?? Infinity);
+
+// The lecturer's bell: requirements (their own classes) that still have groups or students who have not submitted.
+export async function lecturerNotSubmitted(env, courseIds, now = Date.now()) {
+  const out = [];
+  for (const r of await requirementsOf(env, courseIds)) {
+    const dl = deadlineMs(r.Deadline);
+    if (dl != null && (dl < now - LECTURER_PAST_DAYS * DAY || dl > now + LECTURER_AHEAD_DAYS * DAY)) continue;
+    const st = await load(env, r);
+    const missing = st.parties.filter(p => !p.uploads.length).length;
+    if (missing) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, deadline: r.Deadline || '', overdue: dl != null && dl < now, missing, total: st.parties.length, who: r.Set_ID === INDIVIDUAL ? 'student' : 'group' });
+  }
+  return out.sort(byDeadline).slice(0, BELL_MAX);
+}
+
+// The student's bell: requirements for their own classes that their group (or they) have not submitted yet.
+export async function studentOpenRequirements(env, studentId, courseIds, now = Date.now()) {
+  const out = [];
+  for (const r of await requirementsOf(env, courseIds)) {
+    const dl = deadlineMs(r.Deadline);
+    if (dl != null && dl < now - NAG_PAST_DAYS * DAY) continue;
+    let members = [studentId], group = '';
+    if (r.Set_ID !== INDIVIDUAL) {
+      const rows = await setRows(env, r.Course_ID, r.Set_ID);
+      const mine = rows.find(m => m.Student_ID === studentId);
+      if (!mine) continue;                       // not in a group of this set: nothing is expected from them
+      group = mine.Group_Name;
+      members = rows.filter(m => m.Group_Name === group).map(m => m.Student_ID);
+    }
+    const marks = members.map(() => '?').join(',');
+    const done = await env.DB.prepare(`SELECT 1 AS ok FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${marks}) LIMIT 1`).bind(r.Course_ID, r.Requirement_ID, ...members).first();
+    if (!done) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, category: r.Category, deadline: r.Deadline || '', overdue: dl != null && dl < now, group });
+  }
+  return out.sort(byDeadline).slice(0, BELL_MAX);
+}
+
 export async function handleRequirements(request, env, path, url, corsHeaders, user = null) {
     const mine = ['/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
     if (!mine.includes(path)) return null;

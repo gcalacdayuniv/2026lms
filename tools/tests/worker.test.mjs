@@ -1220,6 +1220,23 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('individual requirement lists every enrolled student', ist.parties.length >= 3 && ist.parties.every(p => p.status === 'missing'), JSON.stringify(ist.counts));
   const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('class submissions carry the requirement link', cls.find(x => x.Submission_ID === 'RQ1').Requirement_ID === rid && cls.find(x => x.Submission_ID === 'RQ2').Requirement_ID === null);
+  // bell rows: a requirement due soon shows in the lecturer's bell and the group members' bell, each with its class
+  const soon = new Date(Date.now() + 2 * 86400000).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }).slice(0, 16).replace(' ', 'T');
+  const bq = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Poster', term: 'MidTerm', category: 'Report', deadline: soon, setId: 'reporting' } });
+  const lb = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+  const ln = (lb.notSubmitted || []).find(n => n.requirementId === bq.j.requirementId);
+  ok('lecturer bell: requirement not submitted, with the class', !!ln && ln.code === 'TL1' && ln.courseTitle === 'Bell Class' && ln.missing === 2 && ln.total === 2 && ln.who === 'group' && ln.overdue === false, JSON.stringify(lb.notSubmitted));
+  ok('lecturer bell: a requirement past the 30 day window is left out', !(lb.notSubmitted || []).some(n => n.requirementId === rid));
+  const sb = (await call('GET', '/api/student-today?studentId=S1', { token: await signToken(env, 'S1') })).j;
+  const sr = (sb.alerts.requirements || []).find(r => r.requirementId === bq.j.requirementId);
+  ok('student bell: group requirement not submitted, with class and group', !!sr && sr.code === 'TL1' && sr.courseTitle === 'Bell Class' && sr.group === 'Alpha', JSON.stringify(sb.alerts.requirements));
+  ok('student bell: no reminder for a requirement past the 14 day window', !(sb.alerts.requirements || []).some(r => r.requirementId === rid));
+  const s3 = (await call('GET', '/api/student-today?studentId=S3R', { token: await signToken(env, 'S3R') })).j;
+  ok('student bell: a student with no group gets no group requirement, but the individual one', !(s3.alerts.requirements || []).some(r => r.requirementId === bq.j.requirementId) && (s3.alerts.requirements || []).some(r => r.requirementId === ind.j.requirementId), JSON.stringify(s3.alerts.requirements));
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp,Requirement_ID) values('RQB','TL1','S2','MidTerm','Beta poster','file','https://f/beta','${today} 10:00:00','${bq.j.requirementId}');`);
+  const sb2 = (await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') })).j;
+  const lb2 = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+  ok('bells update once a group submits', !(sb2.alerts.requirements || []).some(r => r.requirementId === bq.j.requirementId) && (lb2.notSubmitted || []).find(n => n.requirementId === bq.j.requirementId).missing === 1);
   const del = await call('POST', '/api/requirement-delete', { token: L1, body: { courseId: 'TL1', requirementId: rid } });
   const cls2 = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('deleting a requirement unlinks its uploads', del.s === 200 && cls2.find(x => x.Submission_ID === 'RQ1').Requirement_ID === null);

@@ -1,11 +1,13 @@
 // worker/lecturer-today.js
 // The lecturer's bell: what is on today across the lecturer's own classes, and what is waiting for them.
 //   GET /api/lecturer-today?lecturerId -> { date, weekday, classes: [{ courseId, code, title, time, room, noClass, online, attendanceTaken, students }],
-//                                          waiting: [{ courseId, code, title, ungraded }] }
+//                                          waiting: [{ courseId, code, title, ungraded }],
+//                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, title, deadline, overdue, missing, total, who }] }
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
 import { getRequestDate } from './shared.js';
 import { ensureClassModes } from './schema.js';
+import { lecturerNotSubmitted } from './requirements.js';
 
 const MAX_COURSES = 80;
 const WAIT_DAYS = 60;        // uploads older than this are not "waiting" any more
@@ -25,7 +27,7 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
          WHERE Lecturer_ID = ? AND COALESCE(Archived, 0) = 0 ORDER BY CourseCode LIMIT ${MAX_COURSES}`
     ).bind(lecturerId).all()).results) || [];
     const ids = courses.map(c => c.Course_ID);
-    if (!ids.length) return json(corsHeaders, { success: true, date, weekday, classes: [], waiting: [] });
+    if (!ids.length) return json(corsHeaders, { success: true, date, weekday, classes: [], waiting: [], notSubmitted: [] });
     const marks = ids.map(() => '?').join(',');
     const since = new Date(new Date(`${date}T12:00:00Z`).getTime() - WAIT_DAYS * 86400000).toISOString().slice(0, 10);
 
@@ -61,5 +63,9 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
     }
     const waiting = courses.filter(c => (ungraded.get(c.Course_ID) || 0) > 0)
         .map(c => ({ courseId: c.Course_ID, code: c.CourseCode || '', title: c.CourseTitle || '', ungraded: ungraded.get(c.Course_ID) }));
-    return json(corsHeaders, { success: true, date, weekday, classes, waiting });
+    // Requirements with groups / students that have not submitted yet, each with the class it is for.
+    const info = new Map(courses.map(c => [c.Course_ID, c]));
+    let notSubmitted = [];
+    try { notSubmitted = (await lecturerNotSubmitted(env, ids)).map(n => ({ ...n, code: (info.get(n.courseId) || {}).CourseCode || '', courseTitle: (info.get(n.courseId) || {}).CourseTitle || '' })); } catch (e) { notSubmitted = []; }
+    return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted });
 }

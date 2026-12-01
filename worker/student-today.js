@@ -1,11 +1,12 @@
 // worker/student-today.js
 // The student's "Today" card: for each class the student is in, what is on today (GMT+8 / the visitor's zone).
 //   GET /api/student-today?studentId  -> { date, weekday, classes: [{ courseId, code, title, time, room, meetsToday, noClass, online, attendance, topic }],
-//                                         alerts: { absences: [{ courseId, code, courseTitle, absent }], grades: [{ id, courseId, code, courseTitle, term, category, title, score, max, date }] } }
+//                                         alerts: { absences: [{ courseId, code, courseTitle, absent }], grades: [{ id, courseId, code, courseTitle, term, category, title, score, max, date }], requirements: [{ requirementId, courseId, code, courseTitle, title, category, deadline, overdue, group }] } }
 // Only the student's own classes. The topic is the first line of today's linked plan topic (short); the rest of the plan stays lecturer-only.
 import { json } from './http.js';
 import { getRequestDate } from './shared.js';
 import { ensureCoursePlan, ensureClassModes } from './schema.js';
+import { studentOpenRequirements } from './requirements.js';
 
 const TOPIC_MAX = 140;
 const ABSENCE_ALERT = 3;      // this many absences in one class puts a warning in the student's bell
@@ -73,5 +74,7 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
         absences: absRows.filter(r => r.n >= ABSENCE_ALERT).map(r => ({ courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', absent: r.n })),
         grades: gradeRows.map(r => ({ id: r.Assessment_ID, courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', term: r.Term || '', category: r.Category || '', title: r.Title || '', score: r.Score, max: r.Max_Score, date: r.Date }))
     };
+    // Requirements the student's group (or the student) has not submitted yet, each with its class.
+    try { alerts.requirements = (await studentOpenRequirements(env, studentId, ids)).map(r => ({ ...r, code: codeOf.get(r.courseId) || '', courseTitle: titleOf.get(r.courseId) || '' })); } catch (e) { alerts.requirements = []; }
     return json(corsHeaders, { success: true, date, weekday, classes, alerts });
 }
