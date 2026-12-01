@@ -31,6 +31,11 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
+    if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
+        { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
+        { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
+        { courseId: 'C3', code: 'IT103', title: 'Databases', time: '3:00 PM', room: '', noClass: false, online: true, attendanceTaken: true, students: 25 }],
+        waiting: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', ungraded: 4 }] };
     if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }, { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }],
         alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', term: 'MidTerm', category: 'Written', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }] } };
     if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: new Date(Date.now() + 13 * 3600000).toISOString().slice(0, 16), questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
@@ -408,6 +413,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(async () => {   // the init script signs in a lecturer on every load, so switch the session in place
         const { AppState } = await import('/js/globals.js'); const { CourseDashboard } = await import('/js/course-dashboard.js');
         try { localStorage.removeItem('saved_dashboard'); } catch (e) { /* ignore */ }
+        window.__lecUser = AppState.user;
         AppState.user = { User_ID: 'S9', Name: 'Cruz, Ana', role: 'student', Username: 's', Email: 's@b.c', account_status: 'Active' };
         location.hash = '#dashboard';
         await CourseDashboard.loadDashboardData('fresh');
@@ -465,6 +471,19 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]:not([data-grade-term])')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown stayed open after opening a class');
+    // Lecturer bell: classes today (attendance state), uploads waiting, under the bell like the student's.
+    await page.evaluate(async () => {   // back to the lecturer session saved before the student checks
+        const { AppState } = await import('/js/globals.js'); const { CourseDashboard } = await import('/js/course-dashboard.js'); const { LecturerToday } = await import('/js/lecturer-today.js');
+        document.getElementById('studentSummaryModal')?.classList.add('hidden'); document.getElementById('detailsModal')?.classList.add('hidden');
+        AppState.user = window.__lecUser; location.hash = '#dashboard'; await CourseDashboard.loadDashboardData('fresh'); await LecturerToday.refresh();
+    }); await page.waitForTimeout(1000);
+    const lb = await page.evaluate(() => ({ bell: !!document.getElementById('todayBellBtn'), badge: (document.getElementById('todayBellBadge') || {}).textContent || '', h: Math.round((document.getElementById('todayBellBtn') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height) }));
+    if (!lb.bell || lb.h < 44 || lb.badge === '') errors.push('lecturer bell missing: ' + JSON.stringify(lb));
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(600); await look('lecturer bell');
+    const lt = await page.evaluate(() => { const d = document.getElementById('todayDlg'); const t = d ? d.textContent : ''; const b = document.getElementById('todayBellBtn').getBoundingClientRect(), p = d ? d.querySelector('[class*="shadow-2xl"]').getBoundingClientRect() : null;
+        return { open: !!d, notTaken: t.includes('Attendance not taken yet'), taken: t.includes('Attendance taken'), nocls: t.includes('No class today'), online: t.includes('Online class'), wait: t.includes('IT101: 4 uploads not graded'), link: !!d && !!d.querySelector('a[href="#class-C1"][data-intent="openAttendanceDatesBtn"]'), noIntentOnNoClass: !!d && !d.querySelector('a[href="#class-C2"][data-intent]'), below: !!p && p.top >= b.bottom - 2 }; });
+    if (!Object.values(lt).every(Boolean)) errors.push('lecturer bell content wrong: ' + JSON.stringify(lt));
+    await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up', 'row-points-area', 'row-status-note'];   // the last two are hook classes styled in components-class.js   // used in index.html but never had a style (not even with the old CDN)

@@ -59,6 +59,7 @@ export const closingExams = (exams, now = Date.now()) => (exams || [])
     .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', left: x.left }));
 
 // Scores the student has not looked at yet: remembered on this device per student ("id:score", so a changed score counts as new).
+const isLecturer = () => String((AppState.user && AppState.user.role) || '').toLowerCase() === 'lecturer';
 const seenKey = () => `bellSeen:${(AppState.user && AppState.user.User_ID) || ''}`;
 const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); } catch (e) { return new Set(); } };
 const sig = (g) => `${g.id}:${g.score}`;
@@ -87,7 +88,25 @@ const text = (title, sub) => `<span class="min-w-0 flex-1"><span class="block te
 const label = (t) => `<h3 class="text-[11px] font-black text-gray-600 uppercase tracking-wider mt-3 mb-1 px-1">${esc(t)}</h3>`;
 
 const classButton = (courseId, code, courseTitle, inner, aria, extra = '') =>
-    `<button type="button" data-course-id="${esc(courseId)}" data-course-title="${esc(code)} | ${esc(courseTitle)}"${extra} aria-label="${esc(aria)}" class="student-active-course ${GAP}">${inner}</button>`;
+    `<button type="button" data-course-id="${esc(courseId)}" data-course-title="${esc(code)} | ${esc(courseTitle)}"${extra} ${aria ? ` aria-label="${esc(aria)}"` : ''} class="student-active-course ${GAP}">${inner}</button>`;
+
+// Pieces shared with the lecturer bell (js/lecturer-today.js): same look, same dropdown.
+export const BellUI = { GAP, icon, text, label, chip };
+
+// The dropdown under the bell: right-aligned below the header, small caret, tap outside or Esc to close.
+export const openBellDropdown = ({ day, bodyHtml }) => {
+    const o = UI.overlay({
+        id: 'todayDlg', label: `Notifications, ${day}`, z: 160, padClass: 'pt-[68px] px-2 sm:px-4', alignClass: 'items-start',
+        backdropClass: 'bg-gray-900 bg-opacity-20',
+        panelClass: 'relative bg-white w-full sm:w-96 rounded-xl shadow-2xl border border-gray-200 p-3 max-h-[75vh] overflow-y-auto',
+        html: `<span aria-hidden="true" class="absolute -top-1.5 right-6 sm:right-5 w-3 h-3 bg-white border-l border-t border-gray-200 rotate-45"></span>
+            <div class="flex items-center justify-between mb-1"><h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider"><i class="fa-regular fa-bell mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
+            <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <div id="studentTodayCard">${bodyHtml}</div>`
+    });
+    o.el.style.justifyContent = 'flex-end';
+    return o;
+};
 
 export const todayPanelHtml = (today, exams = []) => {
     const m = summary(today, exams);
@@ -103,12 +122,12 @@ export const todayPanelHtml = (today, exams = []) => {
     // 2. Heads up: exams closing soon and absence warnings.
     const heads = [];
     m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.title} closes in ${leftText(x.left)}`, x.code)}</button></li>`));
-    m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, 'Talk to your lecturer if you have a valid reason.')}`, `${a.absent} absences in ${a.code}. Open the class`)}</li>`));
+    m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, 'Talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
 
     // 3. New grades (a blue dot marks the ones not seen yet).
     if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => `<li>${classButton(g.courseId, g.code, g.courseTitle,
-        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, `${g.code} ${g.title}, ${g.score} out of ${g.max}${g.isNew ? ', new' : ''}. Open the scores`,
+        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, null,
         ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`).join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.
@@ -152,17 +171,7 @@ export const StudentToday = {
     set: (today, exams) => { data = { today, exams: exams || [] }; paintBell(); },
     open: () => {
         const { day } = summary(data.today, data.exams);
-        // A dropdown under the bell (like a social app's notifications): right-aligned below the header, tap outside to close.
-        const o = UI.overlay({
-            id: 'todayDlg', label: `Notifications, ${day}`, z: 160, padClass: 'pt-[68px] px-2 sm:px-4', alignClass: 'items-start',
-            backdropClass: 'bg-gray-900 bg-opacity-20',
-            panelClass: 'relative bg-white w-full sm:w-96 rounded-xl shadow-2xl border border-gray-200 p-3 max-h-[75vh] overflow-y-auto',
-            html: `<span aria-hidden="true" class="absolute -top-1.5 right-6 sm:right-5 w-3 h-3 bg-white border-l border-t border-gray-200 rotate-45"></span>
-                <div class="flex items-center justify-between mb-1"><h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider"><i class="fa-regular fa-bell mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
-                <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-                <div id="studentTodayCard">${todayPanelHtml(data.today, data.exams)}</div>`
-        });
-        o.el.style.justifyContent = 'flex-end';
+        const o = openBellDropdown({ day, bodyHtml: todayPanelHtml(data.today, data.exams) });
         // Grades shown now count as seen: the blue dots stay in this view, the badge drops them.
         markGradesSeen(); paintBell();
         // A row that opens something closes the dropdown; the document-level handlers still get the same click.
@@ -174,7 +183,7 @@ export const StudentToday = {
     },
     init: () => {
         document.addEventListener('click', (e) => {
-            if (e.target.closest('#todayBellBtn')) { StudentToday.open(); return; }
+            if (e.target.closest('#todayBellBtn')) { if (!isLecturer()) StudentToday.open(); return; }
             if (!e.target.closest('#todayExamsBtn, [data-today-exams]')) return;
             // wait for the dropdown to close, then scroll the exam list into view
             setTimeout(() => {

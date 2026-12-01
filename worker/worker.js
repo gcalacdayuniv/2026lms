@@ -3,6 +3,7 @@ import { authorize } from './auth.js';
 import { handleAttendance } from './attendance.js';
 import { handleClassModes } from './class-modes.js';
 import { handleStudentToday } from './student-today.js';
+import { handleLecturerToday } from './lecturer-today.js';
 import { handleCoursePlan } from './course-plan.js';
 import { handleScores } from './scores.js';
 import { handlePracticals } from './practicals.js';
@@ -109,6 +110,9 @@ export default {
 
             const todayResponse = await handleStudentToday(request, env, path, url, corsHeaders);
             if (todayResponse) return todayResponse;
+
+            const lecturerTodayResponse = await handleLecturerToday(request, env, path, url, corsHeaders);
+            if (lecturerTodayResponse) return lecturerTodayResponse;
 
             const classModesResponse = await handleClassModes(request, env, path, url, corsHeaders);
             if (classModesResponse) return classModesResponse;

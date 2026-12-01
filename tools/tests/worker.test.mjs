@@ -30,7 +30,7 @@ create table Enrollments(Course_ID, Student_ID, Seat_Number, Group_Name, Assigne
 create table Attendance(Attendance_ID primary key, Course_ID, Student_ID, Date, Status, Performance_Points);
 create table Assessments(Assessment_ID primary key, Updated_At, Course_ID, Term, Category, Title, Max_Score, Date, Created_At default current_timestamp);
 create table Assessment_Scores(Score_ID primary key, Assessment_ID, Student_ID, Score);
-create table Submissions(Submission_ID primary key, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Timestamp);
+create table Submissions(Submission_ID primary key, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Timestamp, Grade_Narrative, Grade_Individual, Grade_Report);
 create table Exams(Exam_ID primary key, Lecturer_ID, Title, ExamData, Course, Created_At default current_timestamp);
 `);
 const pw = await hashPassword('pass1234', {});
@@ -1126,6 +1126,30 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
   const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
   ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));
+}
+
+// ---- Lecturer bell: today's classes (attendance taken or not) and uploads waiting to be graded
+{
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const wd = new Date(today + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID,ScheduleDay) values('TL1','TL1','Bell Class','L1','${wd}'),('TL2','TL2','Other Day','L1','Nope');
+    insert into Enrollments(Course_ID,Student_ID) values('TL1','S1'),('TL1','S2');`);
+  const l0 = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  const c0 = (l0.j.classes || []).find(c => c.courseId === 'TL1');
+  ok('lecturer bell lists a class that meets today, not the other day', l0.s === 200 && c0 && !(l0.j.classes || []).some(c => c.courseId === 'TL2'), JSON.stringify(l0.j));
+  ok('attendance not taken yet, with the student count', c0 && c0.attendanceTaken === false && c0.students === 2, JSON.stringify(c0));
+  sql.exec(`insert into Attendance values('TLA','TL1','S1','${today}','Present',0);`);
+  const l1 = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  ok('attendance taken once a mark exists today', (l1.j.classes || []).find(c => c.courseId === 'TL1').attendanceTaken === true);
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,Timestamp,Grade_Report) values
+    ('TLS1','TL1','S1','MidTerm','Fresh','Report','${today} 08:00:00',null),
+    ('TLS2','TL1','S2','MidTerm','Marked','Report','${today} 08:00:00',9),
+    ('TLS3','TL1','S2','MidTerm','Ancient','Report','2020-01-01 08:00:00',null);`);
+  const l2b = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  const w = (l2b.j.waiting || []).find(x => x.courseId === 'TL1');
+  ok('waiting to grade counts recent ungraded uploads only', w && w.ungraded === 1, JSON.stringify(l2b.j.waiting));
+  ok('another lecturer cannot read this lecturer\'s bell', (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: l2.j.token })).s === 403);
+  ok('a student cannot read it', (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: await signToken(env, 'S1') })).s === 403);
 }
 
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');

@@ -16,6 +16,9 @@ const load = async () => {
     return requests;
 };
 
+// How many requests the last load found (the lecturer bell reads this).
+export const resetRequestCount = () => requests.length;
+
 // The red number on the Manage Users tile.
 export const refreshResetBadge = async () => {
     await load();

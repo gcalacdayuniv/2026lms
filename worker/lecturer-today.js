@@ -1,0 +1,65 @@
+// worker/lecturer-today.js
+// The lecturer's bell: what is on today across the lecturer's own classes, and what is waiting for them.
+//   GET /api/lecturer-today?lecturerId -> { date, weekday, classes: [{ courseId, code, title, time, room, noClass, online, attendanceTaken, students }],
+//                                          waiting: [{ courseId, code, title, ungraded }] }
+// Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
+import { json } from './http.js';
+import { getRequestDate } from './shared.js';
+import { ensureClassModes } from './schema.js';
+
+const MAX_COURSES = 80;
+const WAIT_DAYS = 60;        // uploads older than this are not "waiting" any more
+
+export async function handleLecturerToday(request, env, path, url, corsHeaders) {
+    if (request.method !== 'GET' || path !== '/api/lecturer-today') return null;
+    const lecturerId = url.searchParams.get('lecturerId');
+    if (!lecturerId) return json(corsHeaders, { error: 'Missing lecturerId' }, 400);
+    await ensureClassModes(env);
+
+    const date = getRequestDate(request);
+    const weekday = new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    const wd = weekday.slice(0, 3).toLowerCase();
+
+    const courses = ((await env.DB.prepare(
+        `SELECT Course_ID, CourseCode, CourseTitle, ScheduleDay, TimePeriod, Room FROM Courses
+         WHERE Lecturer_ID = ? AND COALESCE(Archived, 0) = 0 ORDER BY CourseCode LIMIT ${MAX_COURSES}`
+    ).bind(lecturerId).all()).results) || [];
+    const ids = courses.map(c => c.Course_ID);
+    if (!ids.length) return json(corsHeaders, { success: true, date, weekday, classes: [], waiting: [] });
+    const marks = ids.map(() => '?').join(',');
+    const since = new Date(new Date(`${date}T12:00:00Z`).getTime() - WAIT_DAYS * 86400000).toISOString().slice(0, 10);
+
+    const [att, nc, mode, enr] = await Promise.all([
+        env.DB.prepare(`SELECT Course_ID, COUNT(*) AS n FROM Attendance WHERE Date = ? AND Course_ID IN (${marks}) GROUP BY Course_ID`).bind(date, ...ids).all(),
+        env.DB.prepare(`SELECT Course_ID FROM Course_Sessions WHERE Date = ? AND Is_No_Class = 1 AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
+        env.DB.prepare(`SELECT Course_ID FROM Class_Modes WHERE Date = ? AND Mode = 'online' AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
+        env.DB.prepare(`SELECT Course_ID, COUNT(*) AS n FROM Enrollments WHERE Course_ID IN (${marks}) GROUP BY Course_ID`).bind(...ids).all()
+    ]);
+    // Uploads nobody has graded yet (same rule as the history cards: all three grade fields empty). A table without those columns just shows none.
+    let ung = [];
+    try {
+        ung = (await env.DB.prepare(
+            `SELECT Course_ID, COUNT(*) AS n FROM Submissions
+             WHERE Course_ID IN (${marks}) AND Grade_Narrative IS NULL AND Grade_Individual IS NULL AND Grade_Report IS NULL AND substr(COALESCE(Timestamp, ''), 1, 10) >= ?
+             GROUP BY Course_ID`
+        ).bind(...ids, since).all()).results || [];
+    } catch (e) { ung = []; }
+
+    const count = (rows) => new Map((rows.results || rows).map(r => [r.Course_ID, r.n]));
+    const taken = count(att), students = count(enr), ungraded = count(ung);
+    const noClass = new Set((nc.results || []).map(r => r.Course_ID)), online = new Set((mode.results || []).map(r => r.Course_ID));
+
+    const classes = [];
+    for (const c of courses) {
+        const id = c.Course_ID;
+        const meets = String(c.ScheduleDay || '').toLowerCase().includes(wd);
+        const entry = {
+            courseId: id, code: c.CourseCode || '', title: c.CourseTitle || '', time: c.TimePeriod || '', room: c.Room || '',
+            noClass: noClass.has(id), online: online.has(id) && !noClass.has(id), attendanceTaken: (taken.get(id) || 0) > 0, students: students.get(id) || 0
+        };
+        if (meets || entry.noClass || entry.online) classes.push(entry);
+    }
+    const waiting = courses.filter(c => (ungraded.get(c.Course_ID) || 0) > 0)
+        .map(c => ({ courseId: c.Course_ID, code: c.CourseCode || '', title: c.CourseTitle || '', ungraded: ungraded.get(c.Course_ID) }));
+    return json(corsHeaders, { success: true, date, weekday, classes, waiting });
+}

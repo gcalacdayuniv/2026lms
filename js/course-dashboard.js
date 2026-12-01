@@ -9,6 +9,7 @@ import { getLocalDateString } from './date-utils.js';
 import { loadTerm } from './current-term.js';
 import { joinFormHtml } from './class-invite.js';
 import { StudentToday } from './student-today.js';
+import { LecturerToday } from './lecturer-today.js';
 import { refreshResetBadge } from './password-requests.js';
 
 // Maximum size of an uploaded submission file.
@@ -357,7 +358,7 @@ const studentChipsHtml = (c) => {
 
 const enrolledCourseCardHtml = (c) => `
                 <div data-course-card data-search="${escapeHtml([c.CourseCode, c.CourseTitle, c.LecturerName].filter(Boolean).join(' ').toLowerCase())}" class="cursor-pointer student-active-course p-5 border-2 border-green-200 rounded-xl shadow-sm bg-green-50 relative overflow-hidden transition hover:shadow-md hover:border-green-400 transform hover:-translate-y-1" data-course-id="${c.Course_ID}" data-course-title="${escapeHtml(c.CourseCode)} | ${escapeHtml(c.CourseTitle)}">
-                    <div class="absolute top-0 right-0 bg-green-500 text-white text-[10px] px-3 py-1 rounded-bl-xl font-bold shadow-sm tracking-widest uppercase">Enrolled</div>
+                    <div class="absolute top-0 right-0 bg-green-700 text-white text-[10px] px-3 py-1 rounded-bl-xl font-bold shadow-sm tracking-widest uppercase">Enrolled</div>
                     <div class="font-black text-xl text-green-800 pr-16">${escapeHtml(c.CourseCode)}</div>
                     <div class="text-gray-800 font-bold mb-2">${escapeHtml(c.CourseTitle)}</div>
                     <div class="text-sm text-gray-700 font-medium"><i class="fa-solid fa-chalkboard-user w-5 text-gray-400"></i> ${escapeHtml(c.LecturerName)}</div>
@@ -379,7 +380,7 @@ const buildAssignedExamsSection = (assignedExams, isBlind) => {
                                 <div>
                                     <div class="flex justify-between items-start gap-2">
                                         <span class="px-2.5 py-0.5 bg-blue-600 text-white font-black text-[10px] rounded uppercase tracking-wider">${escapeHtml(ex.courseCode)} &bull; ${escapeHtml(ex.term)}</span>
-                                        ${ex.toDate ? `<span class="text-[10px] text-gray-500 font-mono">Open until: ${escapeHtml(formatSchedule(ex.toDate, true))} (GMT+8)</span>` : ''}
+                                        ${ex.toDate ? `<span class="text-[10px] text-gray-600 font-mono">Open until: ${escapeHtml(formatSchedule(ex.toDate, true))} (GMT+8)</span>` : ''}
                                     </div>
                                     <h3 class="text-lg sm:text-xl font-black text-gray-900 mt-2">${escapeHtml(ex.examTitle)}</h3>
                                     <p class="text-xs text-gray-600 font-medium mt-0.5">${escapeHtml(ex.courseTitle)}</p>
@@ -906,7 +907,7 @@ export const CourseDashboard = {
         }
 
         // Refresh the shared current term in the background; the list repaints if it changed.
-        if (isLecturer) { loadTerm(); refreshResetBadge(); }
+        if (isLecturer) { loadTerm(); refreshResetBadge(); LecturerToday.refresh(); }
 
         return isLecturer
             ? CourseDashboard.renderLecturerDashboard(container, mode)

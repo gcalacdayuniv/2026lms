@@ -26,6 +26,7 @@ import { AttendanceOutbox } from './attendance-outbox.js';
 import { PracticalGrade } from './course-practical.js';
 import { ActivityCaller } from './course-activity-caller.js';
 import { StudentToday } from './student-today.js';
+import { LecturerToday } from './lecturer-today.js';
 import { PracticalReview } from './practical-review.js';
 import { CourseAttendanceDates } from './course-attendance-dates.js';
 import { CourseGroups } from './course-groups.js';
@@ -48,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PracticalGrade.init();
     ActivityCaller.init();
     StudentToday.init();
+    LecturerToday.init();
     PracticalReview.init();
     CourseSummary.init();
     CourseScores.init();

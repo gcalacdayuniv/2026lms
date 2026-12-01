@@ -1,0 +1,92 @@
+// js/lecturer-today.js
+// The lecturer's bell (same dropdown as the student's): today's classes with attendance taken or not, uploads waiting for a grade,
+// password reset requests, and what is still unsaved on this device. Data: GET /api/lecturer-today (own classes only).
+import { apiFetch, AppState } from './globals.js';
+import { escapeHtml as esc } from './html-utils.js';
+import { emptyState } from './empty-state.js';
+import { BellUI, openBellDropdown } from './student-today.js';
+import { resetRequestCount, refreshResetBadge } from './password-requests.js';
+import { UnsavedCenter } from './unsaved-center.js';
+
+const { GAP, icon, text, label, chip } = BellUI;
+const isLecturer = () => String((AppState.user && AppState.user.role) || '').toLowerCase() === 'lecturer';
+
+let data = null;          // the last /api/lecturer-today answer
+let dlg = null;           // the open dropdown, if any
+
+const summary = () => {
+    const classes = (data && data.classes) || [];
+    const waiting = (data && data.waiting) || [];
+    const day = data && data.date ? new Date(`${data.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today';
+    // A class that meets today and has no attendance yet is something to do; no-class days are not.
+    const toMark = classes.filter(c => !c.noClass && !c.attendanceTaken);
+    let unsaved = 0; try { unsaved = UnsavedCenter.count(); } catch (e) { unsaved = 0; }
+    return { classes, waiting, day, toMark, resets: resetRequestCount(), unsaved };
+};
+
+const classRow = (c) => {
+    const chips = [];
+    if (c.noClass) chips.push(chip('bg-gray-200 text-gray-800', 'fa-ban', 'No class today'));
+    else {
+        if (c.online) chips.push(chip('bg-indigo-100 text-indigo-800', 'fa-video', 'Online class'));
+        chips.push(c.attendanceTaken ? chip('bg-green-100 text-green-800', 'fa-circle-check', 'Attendance taken') : chip('bg-amber-100 text-amber-900', 'fa-clipboard-user', 'Attendance not taken yet'));
+    }
+    const sub = [c.time, c.room ? 'Room ' + c.room : '', c.students ? `${c.students} student${c.students === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+    // The link opens the class and then its attendance page (same shortcut as the dashboard cards).
+    return `<li><a href="#class-${esc(c.courseId)}" ${c.noClass ? '' : 'data-intent="openAttendanceDatesBtn" '}class="${GAP}" aria-label="Open ${esc(c.code)} ${esc(c.title)}">
+        <span class="min-w-0 flex-1"><span class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span></span>
+        ${sub ? `<span class="block text-xs text-gray-600 mt-0.5">${esc(sub)}</span>` : ''}
+        <span class="flex flex-wrap gap-1.5 mt-1.5">${chips.join('')}</span></span></a></li>`;
+};
+
+export const lecturerPanelHtml = () => {
+    const m = summary();
+    if (!m.classes.length && !m.waiting.length && !m.resets && !m.unsaved) return emptyState({ icon: 'fa-regular fa-bell', title: 'All caught up', hint: 'Classes today, uploads waiting for a grade and requests show up here.', compact: true });
+    const out = [];
+    const heads = [];
+    if (m.resets) heads.push(`<li><button type="button" data-dash-tab="admin" class="${GAP}">${icon('red', 'fa-key')}${text(`${m.resets} password reset request${m.resets === 1 ? '' : 's'}`, 'Open Admin to answer them.')}</button></li>`);
+    if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
+    if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
+    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, w.title)}</a></li>`).join('')}</ul>`);
+    if (m.classes.length) out.push(label('Classes today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
+    return out.join('');
+};
+
+// The bell counts things to do: classes still to mark, classes with uploads waiting, requests, unsaved items.
+const paintBell = () => {
+    if (!isLecturer()) return;
+    const m = summary();
+    const n = m.toMark.length + m.waiting.length + m.resets + m.unsaved;
+    const badge = document.getElementById('todayBellBadge');
+    if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.classList.toggle('hidden', !n); }
+    const btn = document.getElementById('todayBellBtn');
+    if (btn) btn.setAttribute('aria-label', n ? `Notifications, ${n} to do` : 'Notifications');
+};
+
+const repaintOpen = () => {
+    const host = dlg && dlg.el.isConnected ? dlg.el.querySelector('#studentTodayCard') : null;
+    if (host) host.innerHTML = lecturerPanelHtml();
+};
+
+export const LecturerToday = {
+    // Quiet refresh: a failed call keeps what was there (the bell is a convenience, never an error).
+    refresh: async () => {
+        if (!isLecturer() || !AppState.user.User_ID) return;
+        try {
+            data = await apiFetch(`/api/lecturer-today?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`);
+        } catch (e) { /* keep the last answer */ }
+        paintBell(); repaintOpen();
+        refreshResetBadge().then(() => { paintBell(); repaintOpen(); }).catch(() => {});
+    },
+    open: () => {
+        dlg = openBellDropdown({ day: summary().day, bodyHtml: lecturerPanelHtml() });
+        // Any row that goes somewhere closes the dropdown; the dashboard handlers still get the same click.
+        dlg.panel.addEventListener('click', (ev) => { if (ev.target.closest('a[href], [data-dash-tab], .open-unsaved')) setTimeout(dlg.close, 0); });
+        LecturerToday.refresh();   // attendance may have been taken since the last load
+    },
+    init: () => {
+        document.addEventListener('click', (e) => { if (e.target.closest('#todayBellBtn') && isLecturer()) LecturerToday.open(); });
+        // The unsaved count changes without a server call: keep the badge honest.
+        window.addEventListener('focus', paintBell);
+    }
+};

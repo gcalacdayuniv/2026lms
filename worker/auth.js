@@ -117,6 +117,7 @@ export const RULES = {
     'GET /api/no-class': { who: 'any', enrolled: true },
     'GET /api/class-modes': { who: 'any', enrolled: true },
     'GET /api/student-today': { who: 'any', self: ['studentId'] },
+    'GET /api/lecturer-today': { who: 'lecturer', mine: ['lecturerId'] },
     'GET /api/student-summary': { who: 'any', self: ['studentId'], enrolled: true },
     'GET /api/seat-map': { who: 'any', self: ['studentId'], enrolled: true },   // seat numbers only, no names
     'GET /api/group-members': { who: 'any', self: ['studentId'], enrolled: true },
