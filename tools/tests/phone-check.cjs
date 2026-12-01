@@ -151,6 +151,14 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
     if (!td.has || !td.late || !td.online || !td.nocls || !td.exam || !td.escaped || !td.empty || !td.tap) errors.push('student today card: ' + JSON.stringify(td));
 
+    // Attendance rows: tap targets (marks, mark-all, points +/-) are at least 44px.
+    const tt = await page.evaluate(() => {
+        const h = (sel) => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null).map(e => Math.round(e.getBoundingClientRect().height));
+        return { marks: h('.student-row .attendance-btn'), all: h('#markAllPresent'), pts: h('.student-row .points-input'), step: h('.student-row .pts-step') };
+    });
+    if (process.env.DBG) console.log('TT', JSON.stringify(tt));
+    const small = [...tt.marks, ...tt.all, ...tt.pts, ...tt.step].filter(v => v < 44);
+    if (small.length) errors.push('attendance controls under 44px: ' + JSON.stringify(tt));
     // Roster filter "Not marked yet" shows only students without an attendance mark.
     const um = await page.evaluate(async () => {
         const sel = document.getElementById('rosterFilter'); if (!sel) return { skipped: true };

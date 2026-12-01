@@ -332,7 +332,7 @@ export const CourseScores = {
                         <div class="text-[10px] text-gray-500">${esc(s.Student_Number || 'N/A')} <span class="sc-group-tag font-bold text-violet-600" data-student-id="${esc(s.User_ID)}">${esc(CourseScores.groupOf[s.User_ID] || '')}</span></div>
                     </td>
                     <td class="px-3 py-2 text-center">
-                        <input type="number" step="any" min="0" data-student-id="${esc(s.User_ID)}" data-name="${esc(s.Name)}" class="score-input w-24 px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-center bg-gray-50 focus:bg-white font-mono" value="${val !== undefined && val !== null ? val : ''}" placeholder="—">
+                        <input type="number" step="any" min="0" data-student-id="${esc(s.User_ID)}" data-name="${esc(s.Name)}" class="score-input w-24 min-h-[44px] px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none text-center bg-gray-50 focus:bg-white font-mono" value="${val !== undefined && val !== null ? val : ''}" placeholder="—">
                     </td>
                 </tr>
             `;

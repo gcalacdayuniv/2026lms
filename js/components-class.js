@@ -1143,7 +1143,7 @@ export const ClassComponents = {
                                 <i class="fa-solid ${isStatusCollapsed() ? 'fa-chevron-down' : 'fa-chevron-up'} mr-1" aria-hidden="true"></i><span>${isStatusCollapsed() ? 'Expand Status' : 'Collapse Status'}</span>
                             </button>
                             <span class="flex items-baseline gap-2 min-w-0"><span class="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">${students.length} Enrolled</span><span id="rosterCounts" class="flex gap-x-2 text-sm font-black text-gray-800" role="status" aria-label="Attendance count for the date"></span><span id="cmProofSlot" class="flex items-center gap-1"></span></span>
-                            <button type="button" id="markAllPresent" class="text-[10px] sm:text-xs font-bold text-green-700 hover:text-green-900 underline min-h-[32px]">Mark All Present</button>
+                            <button type="button" id="markAllPresent" class="text-xs font-bold text-green-700 hover:text-green-900 underline min-h-[44px] px-2">Mark All Present</button>
                         </div>
                     </div>
                     ${students.length > 1 ? `

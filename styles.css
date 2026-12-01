@@ -93,8 +93,9 @@ html.dialog-open body {
 .student-row[data-swipe="Absent"]::after { content: "Absent"; right: .75rem; color: #991b1b; }
 .student-row[data-swipe-ready]::after { opacity: 1; }
 @media (max-width: 639px) {
-    .student-row .attendance-btn { min-height: 2.5rem; }
-    .student-row .pts-step { width: 2.5rem; height: 2.5rem; }
+    .student-row .attendance-btn { min-height: 2.75rem; }
+    .student-row .pts-step { width: 2.75rem; height: 2.75rem; }
+    .student-row .points-input { min-height: 2.75rem; }
 }
 
 

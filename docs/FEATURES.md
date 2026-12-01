@@ -981,3 +981,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Fixed in `dark.css`: Course Actions menu labels, the scanner tab text (rose), indigo text (600/700 lighter) and the indigo-50 chip background (solid), and the hover colour of the exam builder question rows (`hover:bg-indigo-50/60`).
 - Rule for new screens: any new Tailwind colour class that is not already mapped in `dark.css` gets a dark rule in the same commit; check with the DARK scan.
 - Deploy: site files only (sw `portal-shell-v186`).
+
+## Attendance and score entry: 44px tap targets
+
+- On phones the attendance marks (Present / Late / Excused / Absent), the points box and its +/- buttons, **Mark All Present** (now `text-xs`, 44px tall) and the Record Scores boxes are all at least 44px tall. Rows are a little taller, so about one fewer student fits on the screen.
+- Already in place and unchanged: Mark All Present (and "Mark Shown Present" while a filter is on) shows an **Undo** toast that restores every row, and a swipe on a row marks Present / Absent.
+- Tests: phone-check.cjs fails if any attendance control is under 44px. Deploy: site files only (sw `portal-shell-v187`).
