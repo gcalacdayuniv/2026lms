@@ -1,12 +1,16 @@
 // worker/student-today.js
 // The student's "Today" card: for each class the student is in, what is on today (GMT+8 / the visitor's zone).
-//   GET /api/student-today?studentId  -> { date, weekday, classes: [{ courseId, code, title, time, room, meetsToday, noClass, online, attendance, topic }] }
+//   GET /api/student-today?studentId  -> { date, weekday, classes: [{ courseId, code, title, time, room, meetsToday, noClass, online, attendance, topic }],
+//                                         alerts: { absences: [{ courseId, code, courseTitle, absent }], grades: [{ id, courseId, code, courseTitle, title, score, max, date }] } }
 // Only the student's own classes. The topic is the first line of today's linked plan topic (short); the rest of the plan stays lecturer-only.
 import { json } from './http.js';
 import { getRequestDate } from './shared.js';
 import { ensureCoursePlan, ensureClassModes } from './schema.js';
 
 const TOPIC_MAX = 140;
+const ABSENCE_ALERT = 3;      // this many absences in one class puts a warning in the student's bell
+const GRADE_DAYS = 14;        // scores of activities dated in the last 14 days count as "new grades"
+const GRADE_MAX = 10;
 const firstLine = (t) => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 
 export async function handleStudentToday(request, env, path, url, corsHeaders) {
@@ -31,15 +35,23 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     const marks = ids.map(() => '?').join(',');
     const byCourse = (rows) => new Map((rows || []).map(r => [r.Course_ID, r]));
     let att = new Map(), nc = new Map(), mode = new Map(), topic = new Map();
+    let absRows = [], gradeRows = [];
+    const since = new Date(new Date(`${date}T12:00:00Z`).getTime() - GRADE_DAYS * 86400000).toISOString().slice(0, 10);
     if (ids.length) {
-        const [a1, a2, a3, a4] = await Promise.all([
+        const [a1, a2, a3, a4, a5, a6] = await Promise.all([
             env.DB.prepare(`SELECT Course_ID, Status FROM Attendance WHERE Student_ID = ? AND Date = ? AND Course_ID IN (${marks})`).bind(studentId, date, ...ids).all(),
             env.DB.prepare(`SELECT Course_ID FROM Course_Sessions WHERE Date = ? AND Is_No_Class = 1 AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
             env.DB.prepare(`SELECT Course_ID FROM Class_Modes WHERE Date = ? AND Mode = 'online' AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
             // First topic of the day per class (lowest Sort_Order wins below).
             env.DB.prepare(`SELECT l.Course_ID, t.Contents, t.Sort_Order FROM Plan_Day_Links l JOIN Plan_Topics t ON t.Topic_ID = l.Topic_ID
-                            WHERE l.Date = ? AND l.Course_ID IN (${marks}) ORDER BY t.Sort_Order`).bind(date, ...ids).all()
+                            WHERE l.Date = ? AND l.Course_ID IN (${marks}) ORDER BY t.Sort_Order`).bind(date, ...ids).all(),
+            // The student's own absences per class (warning at ABSENCE_ALERT) and recent scores (same capped score the summary shows).
+            env.DB.prepare(`SELECT Course_ID, COUNT(*) AS n FROM Attendance WHERE Student_ID = ? AND Status = 'Absent' AND Course_ID IN (${marks}) GROUP BY Course_ID`).bind(studentId, ...ids).all(),
+            env.DB.prepare(`SELECT a.Assessment_ID, a.Course_ID, a.Title, a.Max_Score, a.Date, CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE s.Score END AS Score
+                            FROM Assessments a JOIN Assessment_Scores s ON s.Assessment_ID = a.Assessment_ID AND s.Student_ID = ?
+                            WHERE a.Course_ID IN (${marks}) AND a.Date >= ? AND s.Score IS NOT NULL ORDER BY a.Date DESC LIMIT ${GRADE_MAX}`).bind(studentId, ...ids, since).all()
         ]);
+        absRows = a5.results || []; gradeRows = a6.results || [];
         att = byCourse(a1.results); nc = byCourse(a2.results); mode = byCourse(a3.results);
         for (const r of (a4.results || [])) if (!topic.has(r.Course_ID)) topic.set(r.Course_ID, r);
     }
@@ -55,5 +67,11 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
         };
         if (entry.meetsToday || entry.noClass || entry.online || entry.attendance || entry.topic) classes.push(entry);
     }
-    return json(corsHeaders, { success: true, date, weekday, classes });
+    const codeOf = new Map(courses.map(c => [c.Course_ID, c.CourseCode || '']));
+    const titleOf = new Map(courses.map(c => [c.Course_ID, c.CourseTitle || '']));
+    const alerts = {
+        absences: absRows.filter(r => r.n >= ABSENCE_ALERT).map(r => ({ courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', absent: r.n })),
+        grades: gradeRows.map(r => ({ id: r.Assessment_ID, courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', title: r.Title || '', score: r.Score, max: r.Max_Score, date: r.Date }))
+    };
+    return json(corsHeaders, { success: true, date, weekday, classes, alerts });
 }

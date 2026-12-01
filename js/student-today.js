@@ -4,6 +4,7 @@
 import { escapeHtml as esc } from './html-utils.js';
 import { UI } from './ui-feedback.js';
 import { emptyState } from './empty-state.js';
+import { AppState } from './globals.js';
 
 const ATT = {
     Present: ['bg-green-100 text-green-800', 'fa-circle-check'],
@@ -28,31 +29,110 @@ const rowHtml = (c) => {
     </button></li>`;
 };
 
+// ---- What goes in the bell -------------------------------------------------------------------------------------
 // today: the /api/student-today answer (or null); exams: the student's assigned exams.
+const CLOSING_HOURS = 48;     // an exam that closes within this many hours is listed
+const EXAM_OFFSET = '+08:00'; // exam open / close times are Philippine time (same rule as worker/exams.js scheduleMs)
+
+const closeMs = (v) => {
+    const t = String(v || '').trim();
+    if (!t) return null;
+    let ms;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) ms = Date.parse(`${t}T23:59:59.999${EXAM_OFFSET}`);
+    else if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(t)) { const u = t.replace(' ', 'T'); ms = Date.parse(`${u}${u.length === 16 ? ':00' : ''}${EXAM_OFFSET}`); }
+    else ms = Date.parse(t);
+    return Number.isFinite(ms) ? ms : null;
+};
+const leftText = (ms) => {
+    const min = Math.max(1, Math.round(ms / 60000));
+    if (min < 60) return `${min} min`;
+    const h = Math.round(min / 60);
+    return h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
+};
+
+// Open exams (not yet taken) that close within CLOSING_HOURS, soonest first.
+export const closingExams = (exams, now = Date.now()) => (exams || [])
+    .filter(e => e.status !== 'Completed')
+    .map(e => ({ e, left: (closeMs(e.toDate) ?? Infinity) - now }))
+    .filter(x => x.left > 0 && x.left <= CLOSING_HOURS * 3600000)
+    .sort((a, b) => a.left - b.left)
+    .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', left: x.left }));
+
+// Scores the student has not looked at yet: remembered on this device per student ("id:score", so a changed score counts as new).
+const seenKey = () => `bellSeen:${(AppState.user && AppState.user.User_ID) || ''}`;
+const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); } catch (e) { return new Set(); } };
+const sig = (g) => `${g.id}:${g.score}`;
+
 const summary = (today, exams) => {
     const classes = (today && today.classes) || [];
     const open = (exams || []).filter(e => e.status !== 'Completed').length;
     const day = today && today.date ? new Date(`${today.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today';
-    return { classes, open, day };
+    const alerts = (today && today.alerts) || {};
+    const seen = readSeen();
+    const grades = (alerts.grades || []).map(g => ({ ...g, isNew: !seen.has(sig(g)) }));
+    return {
+        classes, open, day, grades,
+        newGrades: grades.filter(g => g.isNew).length,
+        absences: alerts.absences || [],
+        closing: closingExams(exams),
+        noClass: classes.filter(c => c.noClass),
+        online: classes.filter(c => c.online && !c.noClass)
+    };
 };
 
+const GAP = 'w-full min-h-[44px] flex items-start gap-3 text-left px-2 py-2 rounded-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+const TONE = { red: 'bg-red-100 text-red-700', amber: 'bg-amber-100 text-amber-800', blue: 'bg-blue-100 text-blue-700', indigo: 'bg-indigo-100 text-indigo-700', gray: 'bg-gray-200 text-gray-700' };
+const icon = (tone, fa) => `<span class="mt-0.5 w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${TONE[tone]}"><i class="fa-solid ${fa}" aria-hidden="true"></i></span>`;
+const text = (title, sub) => `<span class="min-w-0 flex-1"><span class="block text-sm font-bold text-gray-900">${esc(title)}</span>${sub ? `<span class="block text-xs text-gray-600 mt-0.5">${esc(sub)}</span>` : ''}</span>`;
+const label = (t) => `<h3 class="text-[11px] font-black text-gray-600 uppercase tracking-wider mt-3 mb-1 px-1">${esc(t)}</h3>`;
+
+const classButton = (courseId, code, courseTitle, inner, aria) =>
+    `<button type="button" data-course-id="${esc(courseId)}" data-course-title="${esc(code)} | ${esc(courseTitle)}" aria-label="${esc(aria)}" class="student-active-course ${GAP}">${inner}</button>`;
+
 export const todayPanelHtml = (today, exams = []) => {
-    const { classes, open } = summary(today, exams);
-    if (!classes.length && !open) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today and waiting exams show up here.', compact: true });
-    return `${open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${open} exam${open === 1 ? '' : 's'} waiting for you</button>` : ''}
-        ${classes.length ? `<ul class="divide-y divide-indigo-200">${classes.map(rowHtml).join('')}</ul>` : ''}`;
+    const m = summary(today, exams);
+    if (!m.classes.length && !m.open && !m.absences.length && !m.grades.length) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today, exam deadlines and new grades show up here.', compact: true });
+    const out = [];
+
+    // 1. No class / online today comes first: it changes what the student does this morning.
+    const flash = [];
+    if (m.noClass.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-gray-100 px-3 py-2">${icon('gray', 'fa-ban')}${text('No class today', m.noClass.map(c => c.code).join(', '))}</div>`);
+    if (m.online.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-indigo-50 px-3 py-2">${icon('indigo', 'fa-video')}${text('Online class today', m.online.map(c => c.code).join(', '))}</div>`);
+    if (flash.length) out.push(`<div class="space-y-1.5">${flash.join('')}</div>`);
+
+    // 2. Heads up: exams closing soon and absence warnings.
+    const heads = [];
+    m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.title} closes in ${leftText(x.left)}`, x.code)}</button></li>`));
+    m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, 'Talk to your lecturer if you have a valid reason.')}`, `${a.absent} absences in ${a.code}. Open the class`)}</li>`));
+    if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
+
+    // 3. New grades (a blue dot marks the ones not seen yet).
+    if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => `<li>${classButton(g.courseId, g.code, g.courseTitle,
+        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, `${g.code} ${g.title}, ${g.score} out of ${g.max}${g.isNew ? ', new' : ''}. Open the class`)}</li>`).join('')}</ul>`);
+
+    // 4. Classes today and the waiting-exams line.
+    const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you</button>` : ''}
+        ${m.classes.length ? `<ul class="divide-y divide-indigo-200">${m.classes.map(rowHtml).join('')}</ul>` : ''}`;
+    if (m.classes.length || m.open) out.push(label('Today') + todayPart);
+    return out.join('');
 };
 
 let data = { today: null, exams: [] };
 
-// The bell shows how many things are waiting today (classes + one for the exam line).
+// The bell shows what is new or waiting: classes today, the exam line, closing exams, absence warnings, unseen grades.
 const paintBell = () => {
-    const { classes, open } = summary(data.today, data.exams);
-    const n = classes.length + (open ? 1 : 0);
+    const m = summary(data.today, data.exams);
+    const n = m.classes.length + (m.open ? 1 : 0) + m.closing.length + m.absences.length + m.newGrades;
     const badge = document.getElementById('todayBellBadge');
     if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.classList.toggle('hidden', !n); }
     const btn = document.getElementById('todayBellBtn');
-    if (btn) btn.setAttribute('aria-label', n ? `Today's schedule, ${n} item${n === 1 ? '' : 's'}` : "Today's schedule");
+    if (btn) btn.setAttribute('aria-label', n ? `Notifications, ${n} item${n === 1 ? '' : 's'}` : 'Notifications');
+};
+
+const markGradesSeen = () => {
+    const grades = (((data.today || {}).alerts || {}).grades || []);
+    if (!grades.length) return;
+    try { localStorage.setItem(seenKey(), JSON.stringify(grades.map(sig))); } catch (e) { /* private window: they stay "new" */ }
 };
 
 export const StudentToday = {
@@ -62,7 +142,7 @@ export const StudentToday = {
         const { day } = summary(data.today, data.exams);
         // A dropdown under the bell (like a social app's notifications): right-aligned below the header, tap outside to close.
         const o = UI.overlay({
-            id: 'todayDlg', label: `Today, ${day}`, z: 160, padClass: 'pt-[68px] px-2 sm:px-4', alignClass: 'items-start',
+            id: 'todayDlg', label: `Notifications, ${day}`, z: 160, padClass: 'pt-[68px] px-2 sm:px-4', alignClass: 'items-start',
             backdropClass: 'bg-gray-900 bg-opacity-20',
             panelClass: 'relative bg-white w-full sm:w-96 rounded-xl shadow-2xl border border-gray-200 p-3 max-h-[75vh] overflow-y-auto',
             html: `<span aria-hidden="true" class="absolute -top-1.5 right-6 sm:right-5 w-3 h-3 bg-white border-l border-t border-gray-200 rotate-45"></span>
@@ -71,14 +151,16 @@ export const StudentToday = {
                 <div id="studentTodayCard">${todayPanelHtml(data.today, data.exams)}</div>`
         });
         o.el.style.justifyContent = 'flex-end';
-        // A class row or the exam line closes the dropdown; the document-level handlers still get the same click.
-        o.panel.addEventListener('click', (ev) => { if (ev.target.closest('button[data-course-id], #todayExamsBtn')) setTimeout(o.close, 0); });
+        // Grades shown now count as seen: the blue dots stay in this view, the badge drops them.
+        markGradesSeen(); paintBell();
+        // A row that opens something closes the dropdown; the document-level handlers still get the same click.
+        o.panel.addEventListener('click', (ev) => { if (ev.target.closest('button[data-course-id], #todayExamsBtn, [data-today-exams]')) setTimeout(o.close, 0); });
     },
     init: () => {
         document.addEventListener('click', (e) => {
             if (e.target.closest('#todayBellBtn')) { StudentToday.open(); return; }
-            if (!e.target.closest('#todayExamsBtn')) return;
-            // wait for the sheet to close, then scroll the exam list into view
+            if (!e.target.closest('#todayExamsBtn, [data-today-exams]')) return;
+            // wait for the dropdown to close, then scroll the exam list into view
             setTimeout(() => {
                 const sec = document.getElementById('studentExamsSection');
                 if (sec) sec.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });

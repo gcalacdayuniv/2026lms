@@ -31,8 +31,9 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
-    if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }] };
-    if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: '2026-12-01T23:59', questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
+    if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }, { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }],
+        alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }] } };
+    if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: new Date(Date.now() + 13 * 3600000).toISOString().slice(0, 16), questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
     if (p === '/api/group-sets') return { success: true, sets: [{ Set_ID: 'reporting', Name: 'Reporting' }] };
     if (p === '/api/group-set') return { success: true, groups: [1, 2, 3].map(g => ({ name: 'Group ' + g, topic: 'Topic ' + g, members: [0, 1].map(k => ({ User_ID: 'S' + (g * 2 - 2 + k), Name: 'Student Number ' + (g * 2 - 2 + k), Student_Number: '', Seat_Number: '' })) })), unassigned: [] };
     return { success: true }; };
@@ -417,12 +418,18 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         r.h = document.getElementById('todayBellBtn') ? Math.round(document.getElementById('todayBellBtn').getBoundingClientRect().height) : 0;
         return r;
     });
-    if (sd.inline || !sd.bell || !sd.badge || !sd.section || sd.h < 44) errors.push('student bell missing/wrong: ' + JSON.stringify(sd));
+    if (sd.inline || !sd.bell || sd.badge !== '6' || !sd.section || sd.h < 44) errors.push('student bell missing/wrong (badge should count 2 classes + exam line + closing exam + absence + new grade): ' + JSON.stringify(sd));
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(500); await look('student today dropdown');
     const tsh = await page.evaluate(() => ({ dlg: !!document.getElementById('todayDlg'), row: !!document.querySelector('#todayDlg button[data-course-id="C1"]'), exam: !!document.querySelector('#todayDlg #todayExamsBtn') }));
     const pos = await page.evaluate(() => { const b = document.getElementById('todayBellBtn').getBoundingClientRect(), p = document.querySelector('#todayDlg > div:last-child, #todayDlg [class*="shadow-2xl"]').getBoundingClientRect(); return { below: p.top >= b.bottom - 2, right: Math.abs(p.right - window.innerWidth) < 24 }; });
     if (!pos.below || !pos.right) errors.push('today dropdown not under the bell: ' + JSON.stringify(pos));
+    const nt = await page.evaluate(() => { const t = document.getElementById('todayDlg').textContent; return { nocls: t.includes('No class today'), closes: /Midterm Quiz closes in \d+ h/.test(t), abs: t.includes('3 absences in IT101'), grade: t.includes('IT101: Quiz 1') && t.includes('8 / 10'), dot: !!document.querySelector('#todayDlg [title="New"]'), badge: document.getElementById('todayBellBadge').textContent, order: t.indexOf('No class today') < t.indexOf('Heads up') && t.indexOf('Heads up') < t.indexOf('Recent grades') && t.indexOf('Recent grades') < t.indexOf('Today', t.indexOf('Recent grades')) }; });
+    if (!nt.nocls || !nt.closes || !nt.abs || !nt.grade || !nt.dot || nt.badge !== '5' || !nt.order) errors.push('bell items wrong: ' + JSON.stringify(nt));
     if (!tsh.dlg || !tsh.row || !tsh.exam) errors.push('today dropdown wrong: ' + JSON.stringify(tsh));
+    await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(300);
+    const again = await page.evaluate(() => ({ dot: !!document.querySelector('#todayDlg [title="New"]'), grade: document.getElementById('todayDlg').textContent.includes('Quiz 1') }));
+    if (again.dot || !again.grade) errors.push('seen grade should stay listed without the New dot: ' + JSON.stringify(again));
     await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
     if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown did not close');
     // Dashboard: a failed refresh while online keeps the saved copy and says so (offline has its own banner).

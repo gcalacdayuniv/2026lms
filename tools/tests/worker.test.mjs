@@ -1111,6 +1111,18 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const td2 = (t1.j.classes || []).find(c => c.courseId === 'TD2');
   ok('a linked topic shows only its first line', td2 && td2.topic === 'Bonds and Yields' && !JSON.stringify(t1.j).includes('secret question') && !JSON.stringify(t1.j).includes('Second line'), JSON.stringify(t1.j));
   ok('today attendance status is shown', (t1.j.classes || []).find(c => c.courseId === 'TD1').attendance === 'Late');
+  // Alerts: absences warn from 3 in one class; recent scores come back capped; old ones and other students' scores do not.
+  sql.exec(`insert into Attendance values('TDB1','TD2','S1','2026-02-01','Absent',0),('TDB2','TD2','S1','2026-02-02','Absent',0),('TDB3','TD1','S1','2026-02-03','Absent',0),('TDB4','TD1','S1','2026-02-04','Absent',0);`);
+  const t1a = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  ok('two absences give no warning', t1a.j.alerts && t1a.j.alerts.absences.length === 0, JSON.stringify(t1a.j.alerts));
+  sql.exec(`insert into Attendance values('TDB5','TD2','S1','2026-02-05','Absent',0);`);
+  const t1b = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  ok('three absences in one class warn for that class only', t1b.j.alerts.absences.length === 1 && t1b.j.alerts.absences[0].courseId === 'TD2' && t1b.j.alerts.absences[0].absent === 3, JSON.stringify(t1b.j.alerts));
+  sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('TDG1','TD1','MidTerm','Written','Fresh quiz',10,'${today}'),('TDG2','TD1','MidTerm','Written','Old quiz',10,'2020-01-01'),('TDG3','TD1','MidTerm','Written','Not scored',10,'${today}');
+    insert into Assessment_Scores values('TDS1','TDG1','S1',14),('TDS2','TDG2','S1',5),('TDS3','TDG1','S2',9);`);
+  const t1c = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  const gr = t1c.j.alerts.grades.filter(g => g.courseId === 'TD1');   // S1 is also in C1, which has other test scores
+  ok('new grades: recent and scored only, capped at the max', gr.length === 1 && gr[0].id === 'TDG1' && gr[0].score === 10 && gr[0].max === 10 && gr[0].code === 'TD1', JSON.stringify(gr));
   ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
   const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
   ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));
