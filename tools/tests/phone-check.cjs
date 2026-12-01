@@ -418,11 +418,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return r;
     });
     if (sd.inline || !sd.bell || !sd.badge || !sd.section || sd.h < 44) errors.push('student bell missing/wrong: ' + JSON.stringify(sd));
-    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(500); await look('student today sheet');
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(500); await look('student today dropdown');
     const tsh = await page.evaluate(() => ({ dlg: !!document.getElementById('todayDlg'), row: !!document.querySelector('#todayDlg button[data-course-id="C1"]'), exam: !!document.querySelector('#todayDlg #todayExamsBtn') }));
-    if (!tsh.dlg || !tsh.row || !tsh.exam) errors.push('today sheet wrong: ' + JSON.stringify(tsh));
+    const pos = await page.evaluate(() => { const b = document.getElementById('todayBellBtn').getBoundingClientRect(), p = document.querySelector('#todayDlg > div:last-child, #todayDlg [class*="shadow-2xl"]').getBoundingClientRect(); return { below: p.top >= b.bottom - 2, right: Math.abs(p.right - window.innerWidth) < 24 }; });
+    if (!pos.below || !pos.right) errors.push('today dropdown not under the bell: ' + JSON.stringify(pos));
+    if (!tsh.dlg || !tsh.row || !tsh.exam) errors.push('today dropdown wrong: ' + JSON.stringify(tsh));
     await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
-    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today sheet did not close');
+    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown did not close');
     // Dashboard: a failed refresh while online keeps the saved copy and says so (offline has its own banner).
     const sv = await page.evaluate(async () => {
         const { CourseDashboard } = await import('/js/course-dashboard.js');
@@ -448,7 +450,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
 
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
-    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today sheet stayed open after opening a class');
+    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown stayed open after opening a class');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up', 'row-points-area', 'row-status-note'];   // the last two are hook classes styled in components-class.js   // used in index.html but never had a style (not even with the old CDN)

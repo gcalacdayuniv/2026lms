@@ -60,14 +60,18 @@ export const StudentToday = {
     set: (today, exams) => { data = { today, exams: exams || [] }; paintBell(); },
     open: () => {
         const { day } = summary(data.today, data.exams);
+        // A dropdown under the bell (like a social app's notifications): right-aligned below the header, tap outside to close.
         const o = UI.overlay({
-            id: 'todayDlg', label: `Today, ${day}`, z: 160, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
-            panelClass: 'bg-white sm:max-w-md w-full rounded-t-2xl sm:rounded-xl shadow-xl p-4 pb-6 max-h-[85vh] overflow-y-auto',
-            html: `<div class="flex items-center justify-between mb-2"><h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider"><i class="fa-regular fa-calendar-check mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
+            id: 'todayDlg', label: `Today, ${day}`, z: 160, padClass: 'pt-[68px] px-2 sm:px-4', alignClass: 'items-start',
+            backdropClass: 'bg-gray-900 bg-opacity-20',
+            panelClass: 'relative bg-white w-full sm:w-96 rounded-xl shadow-2xl border border-gray-200 p-3 max-h-[75vh] overflow-y-auto',
+            html: `<span aria-hidden="true" class="absolute -top-1.5 right-6 sm:right-5 w-3 h-3 bg-white border-l border-t border-gray-200 rotate-45"></span>
+                <div class="flex items-center justify-between mb-1"><h2 class="text-sm font-black text-indigo-900 uppercase tracking-wider"><i class="fa-regular fa-bell mr-1.5" aria-hidden="true"></i>Today &middot; ${esc(day)}</h2>
                 <button type="button" data-overlay-close class="min-w-[44px] min-h-[44px] rounded-lg text-gray-500 hover:bg-gray-100" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
                 <div id="studentTodayCard">${todayPanelHtml(data.today, data.exams)}</div>`
         });
-        // A class row or the exam line closes the sheet; the document-level handlers still get the same click.
+        o.el.style.justifyContent = 'flex-end';
+        // A class row or the exam line closes the dropdown; the document-level handlers still get the same click.
         o.panel.addEventListener('click', (ev) => { if (ev.target.closest('button[data-course-id], #todayExamsBtn')) setTimeout(o.close, 0); });
     },
     init: () => {
