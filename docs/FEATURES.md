@@ -993,3 +993,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Rules: placeholders are static markup (no user data). Select placeholders and button "Loading..." labels are unchanged.
 - Tests: phone-check "skeleton helpers" check; run-tests and axe (light + dark) clean.
 - Deploy: site files only (sw `portal-shell-v188`). No Worker, Apps Script or secrets.
+
+## Student Today schedule moved behind a notification bell
+- What: the Today card no longer takes space on the student dashboard. A bell button (`#todayBellBtn`, 44px, students only, left of the profile button) opens a bottom sheet (`#todayDlg`, UI.overlay) with the same content: the "N exams waiting" line, and each class meeting today with time, room, online / no-class / attendance chips and the topic line. A red badge (`#todayBellBadge`) counts today's classes plus one for waiting exams (9+ cap); hidden when nothing is scheduled. With nothing today the sheet shows an empty state.
+- Rules: tapping a class row opens that class and closes the sheet; the exam line closes the sheet and scrolls to the exam list (`#studentExamsSection`). Data and Worker route unchanged (`/api/student-today`).
+- Front end: `js/student-today.js` (`StudentToday.set(today, exams)` called from `renderStudentDashboard`, `StudentToday.open()`, `todayPanelHtml`), bell markup in `DashboardUI.renderHeader` (`js/components-dashboard.js`). `todayCardHtml` is removed.
+- Tests: phone-check (no inline card, bell 44px with badge, sheet rows, closes on X and after opening a class; axe light + dark clean).
+- Deploy: site files only (sw `portal-shell-v189`).

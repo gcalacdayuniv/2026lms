@@ -139,13 +139,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
 
     // Student Today card: classes today with attendance, online/no-class chips, the topic and the waiting exams.
     const td = await page.evaluate(async () => {
-        const { todayCardHtml } = await import('/js/student-today.js');
-        const h = todayCardHtml({ date: '2026-11-30', classes: [
+        const { todayPanelHtml } = await import('/js/student-today.js');
+        const h = '<div id="studentTodayCard">' + todayPanelHtml({ date: '2026-11-30', classes: [
             { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals', time: '8:00 AM - 10:00 AM', room: 'R1', meetsToday: true, noClass: false, online: true, attendance: 'Late', topic: 'Bonds <b>and</b> Yields' },
-            { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }] }, [{ status: 'Pending' }, { status: 'Completed' }]);
+            { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }] }, [{ status: 'Pending' }, { status: 'Completed' }]) + '</div>';
         const box = document.createElement('div'); box.id = 'todayTest'; box.className = 'p-4'; box.innerHTML = h; document.body.prepend(box);
         const txt = box.textContent;
-        return { has: !!box.querySelector('#studentTodayCard'), late: txt.includes('Late'), online: txt.includes('Online class'), nocls: txt.includes('No class today'), exam: txt.includes('1 exam waiting'), escaped: !box.querySelector('b') && txt.includes('<b>and</b>'), empty: todayCardHtml({ classes: [] }, []) === '', tap: !!box.querySelector('button.student-active-course[data-course-id="C1"]') && !!box.querySelector('#todayExamsBtn') };
+        return { has: !!box.querySelector('#studentTodayCard'), late: txt.includes('Late'), online: txt.includes('Online class'), nocls: txt.includes('No class today'), exam: txt.includes('1 exam waiting'), escaped: !box.querySelector('b') && txt.includes('<b>and</b>'), empty: todayPanelHtml({ classes: [] }, []).includes('Nothing scheduled today'), tap: !!box.querySelector('button.student-active-course[data-course-id="C1"]') && !!box.querySelector('#todayExamsBtn') };
     });
     await look('student today card');
     await page.evaluate(() => document.getElementById('todayTest')?.remove());
@@ -411,8 +411,18 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         location.hash = '#dashboard';
         await CourseDashboard.loadDashboardData('fresh');
     }); await page.waitForTimeout(1500); await look('student dashboard');
-    const sd = await page.evaluate(() => ({ card: !!document.getElementById('studentTodayCard'), row: !!document.querySelector('#studentTodayCard button[data-course-id="C1"]'), exam: !!document.getElementById('todayExamsBtn'), section: !!document.getElementById('studentExamsSection') }));
-    if (!sd.card || !sd.row || !sd.exam || !sd.section) errors.push('student dashboard Today card missing: ' + JSON.stringify(sd));
+    // Today schedule lives behind the header bell: no card on the dashboard, badge on the bell, sheet with the rows.
+    const sd = await page.evaluate(async () => {
+        const r = { inline: !!document.getElementById('studentTodayCard'), bell: !!document.getElementById('todayBellBtn'), badge: (document.getElementById('todayBellBadge') || {}).textContent || '', section: !!document.getElementById('studentExamsSection') };
+        r.h = document.getElementById('todayBellBtn') ? Math.round(document.getElementById('todayBellBtn').getBoundingClientRect().height) : 0;
+        return r;
+    });
+    if (sd.inline || !sd.bell || !sd.badge || !sd.section || sd.h < 44) errors.push('student bell missing/wrong: ' + JSON.stringify(sd));
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(500); await look('student today sheet');
+    const tsh = await page.evaluate(() => ({ dlg: !!document.getElementById('todayDlg'), row: !!document.querySelector('#todayDlg button[data-course-id="C1"]'), exam: !!document.querySelector('#todayDlg #todayExamsBtn') }));
+    if (!tsh.dlg || !tsh.row || !tsh.exam) errors.push('today sheet wrong: ' + JSON.stringify(tsh));
+    await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
+    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today sheet did not close');
     // Dashboard: a failed refresh while online keeps the saved copy and says so (offline has its own banner).
     const sv = await page.evaluate(async () => {
         const { CourseDashboard } = await import('/js/course-dashboard.js');
@@ -436,7 +446,9 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     });
     if (sk.blocks < 8 || sk.status !== 2 || sk.hidden !== 2 || sk.spinner) errors.push('skeleton helpers: ' + JSON.stringify(sk));
 
-    await page.evaluate(() => document.querySelector('#studentTodayCard button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
+    if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today sheet stayed open after opening a class');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up', 'row-points-area', 'row-status-note'];   // the last two are hook classes styled in components-class.js   // used in index.html but never had a style (not even with the old CDN)

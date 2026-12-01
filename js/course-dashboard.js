@@ -8,7 +8,7 @@ import { formatSchedule } from './schedule-time.js';
 import { getLocalDateString } from './date-utils.js';
 import { loadTerm } from './current-term.js';
 import { joinFormHtml } from './class-invite.js';
-import { todayCardHtml } from './student-today.js';
+import { StudentToday } from './student-today.js';
 import { refreshResetBadge } from './password-requests.js';
 
 // Maximum size of an uploaded submission file.
@@ -849,6 +849,8 @@ export const CourseDashboard = {
 
             const assignedExamsSectionHtml = buildAssignedExamsSection(assignedExams, isBlind);
 
+            StudentToday.set(todayRes, assignedExams);   // the bell in the header opens today's schedule
+
             const enrolledIds = myCoursesRes.courses.map(c => c.Course_ID);
 
             let enrolledHtml = myCoursesRes.courses.map(enrolledCourseCardHtml).join('');
@@ -860,7 +862,6 @@ export const CourseDashboard = {
             container.innerHTML = `
                 <div class="space-y-12 fade-in">
                     ${joinFormHtml()}
-                    ${todayCardHtml(todayRes, assignedExams)}
                     ${assignedExamsSectionHtml}
                     ${myCoursesRes.courses.length >= 4 ? searchBarHtml() : ''}
                     <section id="studentCoursesSection" class="scroll-mt-20">
