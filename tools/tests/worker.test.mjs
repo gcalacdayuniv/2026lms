@@ -1122,7 +1122,7 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
     insert into Assessment_Scores values('TDS1','TDG1','S1',14),('TDS2','TDG2','S1',5),('TDS3','TDG1','S2',9);`);
   const t1c = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
   const gr = t1c.j.alerts.grades.filter(g => g.courseId === 'TD1');   // S1 is also in C1, which has other test scores
-  ok('new grades: recent and scored only, capped at the max', gr.length === 1 && gr[0].id === 'TDG1' && gr[0].score === 10 && gr[0].max === 10 && gr[0].code === 'TD1', JSON.stringify(gr));
+  ok('new grades: recent and scored only, capped at the max', gr.length === 1 && gr[0].id === 'TDG1' && gr[0].score === 10 && gr[0].max === 10 && gr[0].code === 'TD1' && gr[0].term === 'MidTerm' && gr[0].category === 'Written', JSON.stringify(gr));
   ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
   const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
   ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));

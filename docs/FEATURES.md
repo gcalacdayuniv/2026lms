@@ -1008,3 +1008,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Worker: `GET /api/student-today` now also returns `alerts: { absences: [{courseId, code, courseTitle, absent}], grades: [{id, courseId, code, courseTitle, title, score, max, date}] }` (two more batched queries; constants `ABSENCE_ALERT = 3`, `GRADE_DAYS = 14`, `GRADE_MAX = 10` in `worker/student-today.js`). Own data only (same `self: studentId` rule).
 - Tests: worker.test.mjs (2 absences no warning, 3 warns for that class only, grades recent + scored only + capped, other students' scores excluded); phone-check (badge count, sections and order, New dot gone on reopen, axe light + dark).
 - Deploy: Worker (alerts) and site files (sw `portal-shell-v191`). No new tables, no Apps Script, no secrets.
+
+## Bell grade opens the score list
+- What: tapping a row under "Recent grades" in the student bell opens the class summary and then the score list of that grade's term + category (e.g. "Mid-Term | Written"; Major Exam for exams), the same list the summary tile opens, instead of stopping at the summary.
+- How: `/api/student-today` grades now carry `term` and `category`; the row has `data-grade-term` / `data-grade-category`. `StudentToday.takePending()` is read once by the class-summary opener in `js/course.js`, and after the summary loads `StudentToday.openScores()` taps the matching `.view-scores-trigger` tile (same code path as tapping it by hand). Other bell rows (absences, classes) still open only the summary.
+- Tests: worker.test.mjs (term + category returned), phone-check (grade row opens the Written list and closes the dropdown; axe light + dark).
+- Deploy: Worker (two more fields) and site files (sw `portal-shell-v192`).

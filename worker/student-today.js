@@ -1,7 +1,7 @@
 // worker/student-today.js
 // The student's "Today" card: for each class the student is in, what is on today (GMT+8 / the visitor's zone).
 //   GET /api/student-today?studentId  -> { date, weekday, classes: [{ courseId, code, title, time, room, meetsToday, noClass, online, attendance, topic }],
-//                                         alerts: { absences: [{ courseId, code, courseTitle, absent }], grades: [{ id, courseId, code, courseTitle, title, score, max, date }] } }
+//                                         alerts: { absences: [{ courseId, code, courseTitle, absent }], grades: [{ id, courseId, code, courseTitle, term, category, title, score, max, date }] } }
 // Only the student's own classes. The topic is the first line of today's linked plan topic (short); the rest of the plan stays lecturer-only.
 import { json } from './http.js';
 import { getRequestDate } from './shared.js';
@@ -47,7 +47,7 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
                             WHERE l.Date = ? AND l.Course_ID IN (${marks}) ORDER BY t.Sort_Order`).bind(date, ...ids).all(),
             // The student's own absences per class (warning at ABSENCE_ALERT) and recent scores (same capped score the summary shows).
             env.DB.prepare(`SELECT Course_ID, COUNT(*) AS n FROM Attendance WHERE Student_ID = ? AND Status = 'Absent' AND Course_ID IN (${marks}) GROUP BY Course_ID`).bind(studentId, ...ids).all(),
-            env.DB.prepare(`SELECT a.Assessment_ID, a.Course_ID, a.Title, a.Max_Score, a.Date, CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE s.Score END AS Score
+            env.DB.prepare(`SELECT a.Assessment_ID, a.Course_ID, a.Term, a.Category, a.Title, a.Max_Score, a.Date, CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE s.Score END AS Score
                             FROM Assessments a JOIN Assessment_Scores s ON s.Assessment_ID = a.Assessment_ID AND s.Student_ID = ?
                             WHERE a.Course_ID IN (${marks}) AND a.Date >= ? AND s.Score IS NOT NULL ORDER BY a.Date DESC LIMIT ${GRADE_MAX}`).bind(studentId, ...ids, since).all()
         ]);
@@ -71,7 +71,7 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     const titleOf = new Map(courses.map(c => [c.Course_ID, c.CourseTitle || '']));
     const alerts = {
         absences: absRows.filter(r => r.n >= ABSENCE_ALERT).map(r => ({ courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', absent: r.n })),
-        grades: gradeRows.map(r => ({ id: r.Assessment_ID, courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', title: r.Title || '', score: r.Score, max: r.Max_Score, date: r.Date }))
+        grades: gradeRows.map(r => ({ id: r.Assessment_ID, courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', term: r.Term || '', category: r.Category || '', title: r.Title || '', score: r.Score, max: r.Max_Score, date: r.Date }))
     };
     return json(corsHeaders, { success: true, date, weekday, classes, alerts });
 }

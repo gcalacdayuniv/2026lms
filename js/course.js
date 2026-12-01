@@ -8,6 +8,7 @@ import { CourseExam } from './course-exam.js';
 import { getLoadableAvatarSrc } from './components.js';
 import { UI } from './ui-feedback.js';
 import { StudentSummaryUI } from './student-summary-ui.js';
+import { StudentToday } from './student-today.js';
 import './lecturer-notes.js';
 import './year-advance.js';
 import './current-term.js';
@@ -305,6 +306,7 @@ export const CourseModule = {
             const card = e.target.closest('.student-active-course');
             const courseId = card.dataset.courseId;
             const courseTitle = card.dataset.courseTitle;
+            const goToScores = StudentToday.takePending();   // set when a grade in the bell was tapped
 
             // the card holds "CODE | Title": the code is the small heading, the title sits under it
             const sep = String(courseTitle || '').indexOf(' | ');
@@ -349,6 +351,7 @@ export const CourseModule = {
 
                 document.getElementById('summaryLoading').classList.add('hidden');
                 document.getElementById('summaryContent').classList.remove('hidden');
+                StudentToday.openScores(goToScores);
             } catch(err) {
                 console.error("Failed to load summary", err);
                 const errDiv = document.getElementById('summaryError');

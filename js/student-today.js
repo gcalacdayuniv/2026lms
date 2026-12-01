@@ -86,8 +86,8 @@ const icon = (tone, fa) => `<span class="mt-0.5 w-9 h-9 shrink-0 rounded-full fl
 const text = (title, sub) => `<span class="min-w-0 flex-1"><span class="block text-sm font-bold text-gray-900">${esc(title)}</span>${sub ? `<span class="block text-xs text-gray-600 mt-0.5">${esc(sub)}</span>` : ''}</span>`;
 const label = (t) => `<h3 class="text-[11px] font-black text-gray-600 uppercase tracking-wider mt-3 mb-1 px-1">${esc(t)}</h3>`;
 
-const classButton = (courseId, code, courseTitle, inner, aria) =>
-    `<button type="button" data-course-id="${esc(courseId)}" data-course-title="${esc(code)} | ${esc(courseTitle)}" aria-label="${esc(aria)}" class="student-active-course ${GAP}">${inner}</button>`;
+const classButton = (courseId, code, courseTitle, inner, aria, extra = '') =>
+    `<button type="button" data-course-id="${esc(courseId)}" data-course-title="${esc(code)} | ${esc(courseTitle)}"${extra} aria-label="${esc(aria)}" class="student-active-course ${GAP}">${inner}</button>`;
 
 export const todayPanelHtml = (today, exams = []) => {
     const m = summary(today, exams);
@@ -108,7 +108,8 @@ export const todayPanelHtml = (today, exams = []) => {
 
     // 3. New grades (a blue dot marks the ones not seen yet).
     if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => `<li>${classButton(g.courseId, g.code, g.courseTitle,
-        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, `${g.code} ${g.title}, ${g.score} out of ${g.max}${g.isNew ? ', new' : ''}. Open the class`)}</li>`).join('')}</ul>`);
+        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, `${g.code} ${g.title}, ${g.score} out of ${g.max}${g.isNew ? ', new' : ''}. Open the scores`,
+        ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`).join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.
     const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you</button>` : ''}
@@ -135,7 +136,18 @@ const markGradesSeen = () => {
     try { localStorage.setItem(seenKey(), JSON.stringify(grades.map(sig))); } catch (e) { /* private window: they stay "new" */ }
 };
 
+// A grade row opens the class summary and then the score list of that term + category (the same list the summary tile opens).
+let pendingScores = null;
+
 export const StudentToday = {
+    // Read once by the class-summary opener (js/course.js) and cleared, so it never goes stale.
+    takePending: () => { const p = pendingScores; pendingScores = null; return p; },
+    // After the summary has loaded: tap the matching tile (same path as tapping it by hand).
+    openScores: (p) => {
+        if (!p || !p.term || !p.category) return;
+        const tile = [...document.querySelectorAll('#studentSummaryModal .view-scores-trigger')].find(t => t.dataset.term === p.term && t.dataset.category === p.category);
+        if (tile) tile.click();
+    },
     // Called whenever the dashboard data (saved copy or fresh) is painted.
     set: (today, exams) => { data = { today, exams: exams || [] }; paintBell(); },
     open: () => {
@@ -154,7 +166,11 @@ export const StudentToday = {
         // Grades shown now count as seen: the blue dots stay in this view, the badge drops them.
         markGradesSeen(); paintBell();
         // A row that opens something closes the dropdown; the document-level handlers still get the same click.
-        o.panel.addEventListener('click', (ev) => { if (ev.target.closest('button[data-course-id], #todayExamsBtn, [data-today-exams]')) setTimeout(o.close, 0); });
+        o.panel.addEventListener('click', (ev) => {
+            const g = ev.target.closest('[data-grade-term]');
+            pendingScores = g ? { term: g.dataset.gradeTerm, category: g.dataset.gradeCategory } : null;
+            if (ev.target.closest('button[data-course-id], #todayExamsBtn, [data-today-exams]')) setTimeout(o.close, 0);
+        });
     },
     init: () => {
         document.addEventListener('click', (e) => {

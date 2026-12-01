@@ -32,7 +32,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
     if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }, { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }],
-        alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }] } };
+        alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', term: 'MidTerm', category: 'Written', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }] } };
     if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: new Date(Date.now() + 13 * 3600000).toISOString().slice(0, 16), questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
     if (p === '/api/group-sets') return { success: true, sets: [{ Set_ID: 'reporting', Name: 'Reporting' }] };
     if (p === '/api/group-set') return { success: true, groups: [1, 2, 3].map(g => ({ name: 'Group ' + g, topic: 'Topic ' + g, members: [0, 1].map(k => ({ User_ID: 'S' + (g * 2 - 2 + k), Name: 'Student Number ' + (g * 2 - 2 + k), Student_Number: '', Seat_Number: '' })) })), unassigned: [] };
@@ -455,8 +455,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     });
     if (sk.blocks < 8 || sk.status !== 2 || sk.hidden !== 2 || sk.spinner) errors.push('skeleton helpers: ' + JSON.stringify(sk));
 
+    // A grade in the bell opens the score list of that term + category (not just the summary).
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
-    await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
+    await page.evaluate(() => document.querySelector('#todayDlg button[data-grade-term]').click()); await page.waitForTimeout(1500);
+    const gl = await page.evaluate(() => { const m = document.getElementById('detailsModal'); return { open: !!m && !m.classList.contains('hidden'), title: (document.getElementById('detailsModalTitle') || {}).textContent || '', closed: !document.getElementById('todayDlg') }; });
+    if (!gl.open || !/Written/i.test(gl.title) || !gl.closed) errors.push('grade in the bell should open the Written score list: ' + JSON.stringify(gl));
+    await look('student scores from bell grade');
+    await page.evaluate(() => { document.getElementById('detailsModal')?.classList.add('hidden'); document.getElementById('studentSummaryModal')?.classList.add('hidden'); });
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]:not([data-grade-term])')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown stayed open after opening a class');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
