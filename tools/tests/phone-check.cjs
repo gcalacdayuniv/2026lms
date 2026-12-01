@@ -99,6 +99,22 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#uploadGradingModal [data-ug="Grade_Report"]', '8.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(700);
     const ugSave = await page.evaluate(() => ({ state: document.querySelector('#uploadGradingModal [data-ug-state]').textContent, count: document.getElementById('ugCount').textContent, still: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length }));
     if (!gradeBody || !gradeBody.includes('"gradeReport":8.5') || !gradeBody.includes('"fileUrl":"https://example.com/f1"') || !/Saved/.test(ugSave.state) || !/^0 to grade/.test(ugSave.count) || ugSave.still !== 1) errors.push('save from the list wrong: ' + JSON.stringify({ gradeBody, ugSave }));
+    // Grade each member separately: one call per member (by submission, not by file), then "Same grade for all" goes back.
+    const memberBodies = []; page.on('request', rq => { if (rq.url().includes('/api/grade-submission')) memberBodies.push(rq.postData()); });
+    await page.click('#uploadGradingModal [data-ug-split]'); await page.waitForTimeout(250);
+    const sp = await page.evaluate(() => ({ members: document.querySelectorAll('#uploadGradingModal [data-ug-member]').length, pressed: document.querySelector('#uploadGradingModal [data-ug-split]').getAttribute('aria-pressed'), pre: document.querySelector('#uploadGradingModal [data-ug-member] [data-ug="Grade_Report"]').value, h: Math.min(...[...document.querySelectorAll('#uploadGradingModal [data-ug-member] input, #uploadGradingModal [data-ug-split]')].map(e => Math.round(e.getBoundingClientRect().height))) }));
+    if (sp.members !== 2 || sp.pressed !== 'true' || sp.pre !== '8.5' || sp.h < 44) errors.push('each-member mode wrong: ' + JSON.stringify(sp));
+    await look('uploads to grade each member');
+    const inputs = await page.$$('#uploadGradingModal [data-ug-member] [data-ug="Grade_Report"]');
+    await inputs[0].fill('7'); await inputs[1].fill('9.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(800);
+    const mb = memberBodies.slice(-2).map(b => JSON.parse(b));
+    if (mb.length !== 2 || mb[0].submissionId !== 'U1' || mb[1].submissionId !== 'U2' || mb[0].fileUrl !== null || mb[1].fileUrl !== null || mb[0].gradeReport !== 7 || mb[1].gradeReport !== 9.5) errors.push('per-member save bodies wrong: ' + JSON.stringify(mb));
+    await page.click('#uploadGradingModal [data-ug-split]'); await page.waitForTimeout(250);
+    const back = await page.evaluate(() => ({ same: document.querySelectorAll('#uploadGradingModal [data-ug-member]').length === 0, val: document.querySelector('#uploadGradingModal [data-ug="Grade_Report"]').value }));
+    if (!back.same || back.val !== '') errors.push('different member grades should not show one shared value: ' + JSON.stringify(back));
+    // Saving "everyone" with nothing typed while members differ must not wipe them.
+    memberBodies.length = 0; await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(500);
+    if (memberBodies.length) errors.push('empty save over different member grades should send nothing');
     // Edit term + title from the list: the editor opens above the page and sends the new details.
     let editBody = null; page.on('request', rq => { if (rq.url().includes('/api/update-submission')) editBody = rq.postData(); });
     await page.click('#uploadGradingModal [data-ug-edit]'); await page.waitForTimeout(400);

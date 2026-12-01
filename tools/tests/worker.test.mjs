@@ -1164,6 +1164,16 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   // grading from the list uses the existing route and drops it from "waiting"
   const g = await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLS1', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 7 } });
   const after = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  // Group upload: a grade by submission touches one member, a grade by file touches every member.
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values
+    ('TLG1','TL1','S1','MidTerm','Team doc','file','https://f/group','2026-11-30 03:00:00'),('TLG2','TL1','S2','MidTerm','Team doc','file','https://f/group','2026-11-30 03:00:00');`);
+  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 6 } });
+  let gm = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
+  ok('member grade: only that member changes', gm.find(x => x.Submission_ID === 'TLG1').Grade_Report === 6 && gm.find(x => x.Submission_ID === 'TLG2').Grade_Report === null, JSON.stringify(gm.filter(x => x.Submission_ID.startsWith('TLG')).map(x => [x.Submission_ID, x.Grade_Report])));
+  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: null, gradeIndividual: null, gradeReport: 9 } });
+  gm = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
+  ok('grade by file: every member gets it', gm.filter(x => x.Submission_ID.startsWith('TLG')).every(x => x.Grade_Report === 9));
+  ok('member grade: another lecturer cannot grade a member', (await call('POST', '/api/grade-submission', { token: l2.j.token, body: { submissionId: 'TLG2', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 1 } })).s === 403);
   ok('grading an upload removes it from the lecturer bell', g.s === 200 && !(after.j.waiting || []).some(x => x.courseId === 'TL1'), JSON.stringify(after.j.waiting));
 }
 
