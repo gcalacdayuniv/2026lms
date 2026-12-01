@@ -40,6 +40,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
 (async () => {
     const browser = await chromium.launch();
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    if (process.env.DARK) await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'dark'); } catch (e) { /* ignore */ } });   // DARK=1: run every check in dark mode
     await ctx.addInitScript(() => {
         window.__csp = [];
         document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
@@ -63,8 +64,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         if (process.env.AXE_PATH) {   // optional accessibility scan: AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs
             try {
                 await page.evaluate(require('fs').readFileSync(process.env.AXE_PATH, 'utf8'));
-                const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].target.join(' ') })));
-                res.filter(v => v.impact === 'critical' || v.impact === 'serious').forEach(v => axeFound.push(name + ': ' + v.id + ' (' + v.impact + ', ' + v.n + ') e.g. ' + v.sample));
+                const res = await page.evaluate(async () => (await window.axe.run({ exclude: [['#toastHost']] }, { resultTypes: ['violations'] })).violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].target.join(' '), why: ((v.nodes[0].any[0] || {}).message || '').slice(0, 150) })));
+                res.filter(v => v.impact === 'critical' || v.impact === 'serious').forEach(v => axeFound.push(name + ': ' + v.id + ' (' + v.impact + ', ' + v.n + ') e.g. ' + v.sample + (process.env.DBG ? ' :: ' + v.why : '')));
             } catch (e) { axeFound.push(name + ': axe failed ' + e.message); }
         }
     };
@@ -197,7 +198,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return out;
     });
     if (!nv.shown || nv.opts !== 13 || !nv.opened || !nv.foldEnabled || !nv.folded) errors.push('exam builder navigation: ' + JSON.stringify(nv));
-    await look('exam builder long exam');
+    await page.waitForTimeout(600); await look('exam builder long exam');
 
     // Exam card "More": opens an action sheet with Present, Share, Copy, Archive, Delete; a row runs the card's own handler.
     const sh = await page.evaluate(async () => {

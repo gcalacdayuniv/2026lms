@@ -974,3 +974,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - `keyboardHints()` in `js/app-feel.js` runs when any field gets focus: number fields without `inputmode` get the numeric pad (whole-number step) or the decimal pad (step 0.5 / any); a field with a negative minimum keeps the full keyboard (needs a minus sign); number fields get a Done key, search boxes a Search key, contact-number fields (`manageContactInput`, `regContact`, `udContact`) the phone pad. Fields that already set `inputmode` / `enterkeyhint` are untouched. Student numbers are left on the normal keyboard because they can contain dashes.
 - Already in place and unchanged: scrolling the focused field above the on-screen keyboard (`reveal` in app-feel.js) and the date fields using `type="date"`.
 - Tests: phone-check.cjs (numeric, decimal, negative, existing mode kept, search, tel, other text untouched). Deploy: site files only (sw `portal-shell-v185`).
+
+## Dark mode check (axe) and fixes
+
+- `DARK=1 AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs` runs every phone-check screen in dark mode with the accessibility scan (toasts are skipped because they fade in; their colours are fixed in `ui-feedback.js`). Run it without `DARK` too: both are clean now.
+- Fixed in `dark.css`: Course Actions menu labels, the scanner tab text (rose), indigo text (600/700 lighter) and the indigo-50 chip background (solid), and the hover colour of the exam builder question rows (`hover:bg-indigo-50/60`).
+- Rule for new screens: any new Tailwind colour class that is not already mapped in `dark.css` gets a dark rule in the same commit; check with the DARK scan.
+- Deploy: site files only (sw `portal-shell-v186`).
