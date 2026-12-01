@@ -86,7 +86,10 @@ All dialogs keep their element IDs and close-button IDs (`close...Btn`, `close..
 On screens 640px and wider, every type except Class Summary shows as a normal centered modal. The `sheet-panel` class slides up on phones and scales in on larger screens. Sheets add bottom padding for the iPhone home bar through `env(safe-area-inset-bottom)`.
 
 ## Known Gaps & Planned Work
-None open. New templates must pass every user-supplied value through `escapeHtml()` (`js/html-utils.js`) and every link through `safeUrl()`; text set with `textContent`, `UI.*` messages and CSV cells are not HTML and are left unescaped.
+Parked (do not start until the owner says; the feature is in use):
+- **Exam sets: one picker in Print.** Sets A-F are generated from the exam ID plus the set letter, so set A-D (or A-E) is identical whatever the set count. Remove the "number of sets" select (`printExamSets`) from the Print dialog and keep only "which set" (`printExamSet`); show the "SET X" label whenever a set is chosen. Keep the count only in Scanner setup (`scnSetCount`), where it sets the number of set bubbles on the answer sheet (a sheet made for 4 sets has no E bubble). Files: `js/course-exam.js` (print), `js/exam-print.js`, `js/sheet-print.js` (`saveSetCount`), `js/course-scanner.js`. Test: phone-check print flow plus a worker/scan test that A-D keys match for count 4 and 6.
+
+New templates must pass every user-supplied value through `escapeHtml()` (`js/html-utils.js`) and every link through `safeUrl()`; text set with `textContent`, `UI.*` messages and CSV cells are not HTML and are left unescaped.
 
 ## Testing and Deploy Checklist
 
