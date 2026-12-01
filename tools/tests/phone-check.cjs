@@ -35,7 +35,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { Submission_ID: 'U1', Student_ID: 'S1', Name: 'Cruz, Ana', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
         { Submission_ID: 'U2', Student_ID: 'S2', Name: 'Reyes, Ben', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
         { Submission_ID: 'U3', Student_ID: 'S3', Name: 'Lim, Cy', Term: 'FinalTerm', Title: 'Narrative 2', Description: '', Type: 'url', File_URL: 'https://example.com/f2', Timestamp: '2026-11-29 02:00:00', Grade_Narrative: 9, Grade_Individual: null, Grade_Report: null }] };
-    if (p === '/api/grade-submission') return { success: true };
+    if (p === '/api/grade-submission' || p === '/api/update-submission') return { success: true };
     if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
@@ -99,6 +99,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#uploadGradingModal [data-ug="Grade_Report"]', '8.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(700);
     const ugSave = await page.evaluate(() => ({ state: document.querySelector('#uploadGradingModal [data-ug-state]').textContent, count: document.getElementById('ugCount').textContent, still: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length }));
     if (!gradeBody || !gradeBody.includes('"gradeReport":8.5') || !gradeBody.includes('"fileUrl":"https://example.com/f1"') || !/Saved/.test(ugSave.state) || !/^0 to grade/.test(ugSave.count) || ugSave.still !== 1) errors.push('save from the list wrong: ' + JSON.stringify({ gradeBody, ugSave }));
+    // Edit term + title from the list: the editor opens above the page and sends the new details.
+    let editBody = null; page.on('request', rq => { if (rq.url().includes('/api/update-submission')) editBody = rq.postData(); });
+    await page.click('#uploadGradingModal [data-ug-edit]'); await page.waitForTimeout(400);
+    const ugEd = await page.evaluate(() => { const m = document.getElementById('editSubmissionModal'); const r = m.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { visible: !m.classList.contains('hidden'), above: !!top && m.contains(top), term: document.getElementById('seTerm').value, title: document.getElementById('seTitle').value, desc: document.getElementById('seDesc').value }; });
+    if (!ugEd.visible || !ugEd.above || ugEd.term !== 'MidTerm' || ugEd.title !== 'Network Report' || ugEd.desc !== 'Group report') errors.push('edit from the list wrong: ' + JSON.stringify(ugEd));
+    await look('uploads to grade edit');
+    await page.selectOption('#seTerm', 'FinalTerm'); await page.fill('#seTitle', 'Network Report 2'); await page.click('#seSaveBtn'); await page.waitForTimeout(800);
+    if (!editBody || !editBody.includes('"term":"FinalTerm"') || !editBody.includes('"title":"Network Report 2"') || !editBody.includes('"submissionId":"U1"')) errors.push('edit save body wrong: ' + editBody);
+    if (await page.evaluate(() => !document.getElementById('editSubmissionModal').classList.contains('hidden'))) errors.push('edit modal should close after saving');
     await page.fill('#ugSearch', 'zzz'); await page.waitForTimeout(200);
     if (!(await page.evaluate(() => document.getElementById('ugList').textContent.includes('No uploads match') || document.getElementById('ugList').textContent.includes('Nothing left')))) errors.push('empty state missing for no match');
     await page.evaluate(() => history.back()); await page.waitForTimeout(300);

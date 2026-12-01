@@ -1030,3 +1030,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Files: `js/upload-grading.js` (`UploadGrading`, `groupUploads`), route in `worker/uploads.js`, tile in `js/components-class.js`, init in `js/app.js`.
 - Tests: worker.test.mjs (list with names and grades, only this class, other lecturer / student / missing id refused, grading removes it from the bell); phone-check (tile opens it, group shown once, filters, save sends `fileUrl` + grade, empty state; axe light + dark).
 - Deploy: Worker (new route) and site files (sw `portal-shell-v194`). No new tables, no Apps Script, no secrets.
+
+## Edit details from Uploads to Grade
+- What: each row in Uploads to Grade has an **Edit** button (next to View) that opens the same editor as the student summary: term (Mid / Final), title and description. A group upload changes for every member (the Worker keeps the "[Group Upload ...]" tags). The row also shows the description (system tags hidden, two lines). After saving, the list reloads and keeps the filters, so an upload whose term changed moves with its term filter.
+- How: `SubmissionEdit.openFor(sub, then)` in `js/submission-edit.js` (the student summary path uses it too, refreshing the summary); `UploadGrading.edit` passes a reload. `#editSubmissionModal` z-index raised from 120 to 200 so it opens above the full-page list. Route unchanged (`POST /api/update-submission`, same validation: title rules, term list, 2000-character description).
+- Tests: phone-check (Edit opens above the list with the current term, title and description; saving sends submissionId, term and title; modal closes; axe light + dark); the Worker route keeps its existing tests.
+- Deploy: site files only (sw `portal-shell-v195`).

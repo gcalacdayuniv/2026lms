@@ -8,6 +8,7 @@ import { CourseClass } from './course-class.js';
 const byId = (id) => document.getElementById(id);
 const TAG_AT = /\n\n\[(Group Upload by:|Uploaded by lecturer:)/;
 let editingId = null;
+let afterSave = null;     // what to refresh once the details are saved (the student summary by default)
 
 const alertBox = (message) => {
     const box = byId('seAlert');
@@ -16,7 +17,7 @@ const alertBox = (message) => {
     box.classList.toggle('hidden', !message);
 };
 
-const close = () => { byId('editSubmissionModal')?.classList.add('hidden'); editingId = null; };
+const close = () => { byId('editSubmissionModal')?.classList.add('hidden'); editingId = null; afterSave = null; };
 
 const refresh = async () => {
     const studentId = CourseClass.currentSummaryStudentId;
@@ -27,22 +28,28 @@ const refresh = async () => {
     CourseClass.renderSubmissionsHistory(data.submissions, 'historySubmissionsList');
 };
 
+const openFor = (sub, then) => {
+    if (!sub || !byId('editSubmissionModal')) return;
+    editingId = sub.Submission_ID;
+    afterSave = then || refresh;
+    const d = String(sub.Description || '');
+    const at = d.search(TAG_AT);
+    byId('seTerm').value = sub.Term === 'FinalTerm' ? 'FinalTerm' : 'MidTerm';
+    byId('seTitle').value = sub.Title || '';
+    byId('seDesc').value = at >= 0 ? d.slice(0, at) : d;
+    alertBox('');
+    byId('editSubmissionModal').classList.remove('hidden');
+};
+
 export const SubmissionEdit = {
+    // Also used by Uploads to Grade (js/upload-grading.js): sub = { Submission_ID, Term, Title, Description }, then = refresh after saving.
+    openFor,
     init: () => document.addEventListener('click', SubmissionEdit.handleClicks),
 
     handleClicks: async (e) => {
         const edit = e.target.closest('.edit-submission-btn');
         if (edit) {
-            const sub = ((CourseClass.currentSummaryData || {}).submissions || []).find(x => x.Submission_ID === edit.dataset.subId);
-            if (!sub || !byId('editSubmissionModal')) return;
-            editingId = sub.Submission_ID;
-            const d = String(sub.Description || '');
-            const at = d.search(TAG_AT);
-            byId('seTerm').value = sub.Term === 'FinalTerm' ? 'FinalTerm' : 'MidTerm';
-            byId('seTitle').value = sub.Title || '';
-            byId('seDesc').value = at >= 0 ? d.slice(0, at) : d;
-            alertBox('');
-            byId('editSubmissionModal').classList.remove('hidden');
+            openFor(((CourseClass.currentSummaryData || {}).submissions || []).find(x => x.Submission_ID === edit.dataset.subId));
             return;
         }
         if (e.target.closest('#closeEditSubmissionBtn') || e.target.id === 'closeEditSubmissionBg') { close(); return; }
@@ -55,8 +62,9 @@ export const SubmissionEdit = {
                     method: 'POST',
                     body: JSON.stringify({ submissionId: editingId, term: byId('seTerm').value, title: byId('seTitle').value, description: byId('seDesc').value })
                 });
+                const then = afterSave || refresh;
                 close();
-                await refresh();
+                await then();
                 UI.toast('Details saved.', 'success');
             } catch (err) { alertBox(err.message || 'Could not save.'); }
             btn.disabled = false;

@@ -707,7 +707,7 @@ const ClassUI = {
     `,
 
     renderEditSubmissionModal: () => `
-        <div id="editSubmissionModal" class="hidden fixed inset-0 z-[120] flex items-center justify-center fade-in p-0 sm:p-4">
+        <div id="editSubmissionModal" class="hidden fixed inset-0 z-[200] flex items-center justify-center fade-in p-0 sm:p-4">
             <div class="absolute inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm" id="closeEditSubmissionBg"></div>
             <div class="bg-white rounded-none sm:rounded-lg shadow-xl w-full sm:max-w-md h-full sm:h-auto p-4 sm:p-6 relative z-10 sheet-panel app-page max-h-full sm:max-h-[92vh] overflow-y-auto">
                 <div class="flex items-center gap-3 mb-4 border-b pb-3 app-page-header">

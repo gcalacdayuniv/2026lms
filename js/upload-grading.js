@@ -8,11 +8,14 @@ import { Skeleton } from './skeletons.js';
 import { emptyState } from './empty-state.js';
 import { escapeHtml as esc, safeUrl, fileViewUrl } from './html-utils.js';
 import { LecturerToday } from './lecturer-today.js';
+import { SubmissionEdit } from './submission-edit.js';
 
 const $ = (id) => document.getElementById(id);
 const GRADE_FIELDS = [['Grade_Narrative', 'Narrative', 'ugNarr'], ['Grade_Individual', 'Individual', 'ugInd'], ['Grade_Report', 'Report', 'ugRep']];
 const isGraded = (r) => GRADE_FIELDS.some(([k]) => r[k] != null);
 const when = (s) => { const d = new Date(String(s || '').replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }); };
+// The note without the "[Group Upload by ...]" tags the system adds.
+const plainDesc = (d) => String(d || '').split(/\n\n\[(?:Group Upload by:|Uploaded by lecturer:)/)[0].replace(/\[(?:Group Upload by|Included Members): .*?\]/g, '').trim();
 const shortName = (n) => String(n || '').trim() || 'Unknown student';
 
 // One entry per file: a group upload has a row per member with the same File_URL (grading one grades them all, as the server does).
@@ -21,7 +24,7 @@ export const groupUploads = (rows) => {
     for (const r of rows || []) {
         const key = r.File_URL || r.Submission_ID;
         let g = by.get(key);
-        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', names: [], grades: {} }; by.set(key, g); }
+        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', names: [], grades: {} }; by.set(key, g); }
         g.names.push(shortName(r.Name));
         GRADE_FIELDS.forEach(([k]) => { if (g.grades[k] == null && r[k] != null) g.grades[k] = r[k]; });
         if (String(r.Timestamp || '') > g.time) g.time = r.Timestamp;
@@ -117,8 +120,12 @@ export const UploadGrading = {
                     <p class="text-sm font-bold text-gray-900 break-words">${esc(g.title || 'Untitled')} <span class="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded ml-1">${esc(g.term)}</span></p>
                     <p class="text-xs text-gray-700 mt-0.5">${g.names.length > 1 ? '<i class="fa-solid fa-users mr-1" aria-hidden="true"></i>' : ''}${who}</p>
                     <p class="text-[11px] text-gray-600 mt-0.5">${esc(when(g.time))}</p>
+                    ${plainDesc(g.desc) ? `<p class="text-xs text-gray-600 mt-1 break-words line-clamp-2">${esc(plainDesc(g.desc))}</p>` : ''}
                 </div>
-                <a href="${safeUrl(fileViewUrl(g.fileUrl))}" target="_blank" rel="noopener noreferrer" class="shrink-0 min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-gray-50 text-xs font-bold text-gray-700 hover:bg-gray-100"><i class="fa-solid ${g.type === 'url' ? 'fa-link' : 'fa-download'}" aria-hidden="true"></i>View</a>
+                <div class="shrink-0 flex flex-col gap-1.5">
+                    <a href="${safeUrl(fileViewUrl(g.fileUrl))}" target="_blank" rel="noopener noreferrer" class="min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-gray-50 text-xs font-bold text-gray-700 hover:bg-gray-100"><i class="fa-solid ${g.type === 'url' ? 'fa-link' : 'fa-download'}" aria-hidden="true"></i>View</a>
+                    <button type="button" data-ug-edit="${esc(g.key)}" class="min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-white text-xs font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit</button>
+                </div>
             </div>
             <div class="grid grid-cols-3 gap-2 mt-2">${inputs}</div>
             <div class="flex items-center justify-between gap-2 mt-2">
@@ -147,10 +154,17 @@ export const UploadGrading = {
         finally { btn.disabled = false; btn.textContent = old; }
     },
 
+    // Term, title and note of an upload (a group upload changes for every member). The list reloads after saving, keeping the filters.
+    edit: (key) => {
+        const g = UploadGrading.s && UploadGrading.s.items.find(x => x.key === key); if (!g) return;
+        SubmissionEdit.openFor({ Submission_ID: g.id, Term: g.term, Title: g.title, Description: g.desc }, () => UploadGrading.load());
+    },
+
     init: () => {
         document.addEventListener('click', (e) => {
             if (e.target.closest('#openUploadGradingBtn')) { UploadGrading.open(window.location.hash.replace('#class-', '')); return; }
-            const sv = e.target.closest('[data-ug-save]'); if (sv) UploadGrading.save(sv.dataset.ugSave, sv);
+            const sv = e.target.closest('[data-ug-save]'); if (sv) { UploadGrading.save(sv.dataset.ugSave, sv); return; }
+            const ed = e.target.closest('[data-ug-edit]'); if (ed) UploadGrading.edit(ed.dataset.ugEdit);
         });
         document.addEventListener('change', (e) => { if (e.target.id === 'ugStatus' || e.target.id === 'ugTerm') { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); } });
         document.addEventListener('input', (e) => { if (e.target.id === 'ugSearch') UploadGrading.paint(); });
