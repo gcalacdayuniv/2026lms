@@ -342,6 +342,19 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         return new Response(JSON.stringify({ success: true, term: defaultUploadTerm(c) }), { status: 200, headers: corsHeaders });
     }
 
+    // Every upload of one class in a single list (lecturer only; courseId is checked against the signed-in lecturer in auth.js),
+    // so grading does not need one student summary per student. Newest first, capped.
+    if (request.method === "GET" && path === "/api/class-submissions") {
+        const courseId = url.searchParams.get("courseId");
+        if (!courseId) return new Response(JSON.stringify({ error: "Missing courseId" }), { status: 400, headers: corsHeaders });
+        const rows = await env.DB.prepare(
+            `SELECT s.Submission_ID, s.Student_ID, u.Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
+             FROM Submissions s LEFT JOIN Users u ON u.User_ID = s.Student_ID
+             WHERE s.Course_ID = ? ORDER BY s.Timestamp DESC LIMIT 1000`
+        ).bind(courseId).all();
+        return new Response(JSON.stringify({ success: true, submissions: rows.results || [] }), { status: 200, headers: corsHeaders });
+    }
+
     // A lecturer changes the details (term, title, description) of a student's upload. Rows of a group upload share the file,
     // so they are all updated; the "[Group Upload ...]" tags (and the old "[Uploaded by lecturer ...]" ones) are kept.
     if (request.method === "POST" && path === "/api/update-submission") {

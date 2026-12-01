@@ -1152,5 +1152,20 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('a student cannot read it', (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: await signToken(env, 'S1') })).s === 403);
 }
 
+// ---- Uploads to grade: every upload of a class in one list (lecturer only)
+{
+  const r = await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 });
+  const subs = r.j.submissions || [];
+  ok('class submissions: lecturer gets the class uploads with student names and grades', r.s === 200 && subs.length === 3 && subs.some(x => x.Submission_ID === 'TLS2' && x.Grade_Report === 9) && subs.some(x => x.Submission_ID === 'TLS1' && x.Grade_Report === null), JSON.stringify(subs.map(x => [x.Submission_ID, x.Name, x.Grade_Report])));
+  ok('class submissions: only this class', !subs.some(x => x.Submission_ID === 'TLX'), '');
+  ok('class submissions: another lecturer is refused', (await call('GET', '/api/class-submissions?courseId=TL1', { token: l2.j.token })).s === 403);
+  ok('class submissions: a student is refused', (await call('GET', '/api/class-submissions?courseId=TL1', { token: await signToken(env, 'S1') })).s === 403);
+  ok('class submissions: missing courseId is refused', (await call('GET', '/api/class-submissions', { token: L1 })).s >= 400);
+  // grading from the list uses the existing route and drops it from "waiting"
+  const g = await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLS1', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 7 } });
+  const after = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  ok('grading an upload removes it from the lecturer bell', g.s === 200 && !(after.j.waiting || []).some(x => x.courseId === 'TL1'), JSON.stringify(after.j.waiting));
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');
 process.exit(fail ? 1 : 0);

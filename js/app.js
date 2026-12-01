@@ -28,6 +28,7 @@ import { ActivityCaller } from './course-activity-caller.js';
 import { StudentToday } from './student-today.js';
 import { LecturerToday } from './lecturer-today.js';
 import { PracticalReview } from './practical-review.js';
+import { UploadGrading } from './upload-grading.js';
 import { CourseAttendanceDates } from './course-attendance-dates.js';
 import { CourseGroups } from './course-groups.js';
 import { CourseSeats } from './course-seats.js';
@@ -51,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
     StudentToday.init();
     LecturerToday.init();
     PracticalReview.init();
+    UploadGrading.init();
     CourseSummary.init();
     CourseScores.init();
     CourseExam.init();

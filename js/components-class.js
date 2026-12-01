@@ -94,6 +94,10 @@ const ClassUI = {
                             <span class="menu-tile-icon bg-teal-100 text-teal-700"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Record Scores</span>
                         </button>
+                        <button type="button" id="openUploadGradingBtn" class="menu-tile">
+                            <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Uploads to Grade</span>
+                        </button>
                         <button type="button" id="openExamManagerBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-indigo-100 text-indigo-700"><i class="fa-solid fa-file-contract" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Manage Exams</span>

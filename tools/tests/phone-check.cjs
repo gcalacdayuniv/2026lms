@@ -31,6 +31,11 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
+    if (p === '/api/class-submissions') return { success: true, submissions: [
+        { Submission_ID: 'U1', Student_ID: 'S1', Name: 'Cruz, Ana', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
+        { Submission_ID: 'U2', Student_ID: 'S2', Name: 'Reyes, Ben', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
+        { Submission_ID: 'U3', Student_ID: 'S3', Name: 'Lim, Cy', Term: 'FinalTerm', Title: 'Narrative 2', Description: '', Type: 'url', File_URL: 'https://example.com/f2', Timestamp: '2026-11-29 02:00:00', Grade_Narrative: 9, Grade_Individual: null, Grade_Report: null }] };
+    if (p === '/api/grade-submission') return { success: true };
     if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
@@ -77,10 +82,26 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     };
     await page.goto(`http://localhost:${PORT}/#dashboard`); await page.waitForTimeout(1500); await look('dashboard');
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');
-    for (const id of ['openScoresModalBtn', 'openExamManagerBtn', 'openClassSummaryBtn', 'openCourseMenuBtn', 'openScannerBtn', 'openAddStudentModalBtn']) {
+    for (const id of ['openScoresModalBtn', 'openExamManagerBtn', 'openClassSummaryBtn', 'openCourseMenuBtn', 'openScannerBtn', 'openAddStudentModalBtn', 'openUploadGradingBtn']) {
         await page.evaluate((i) => document.getElementById(i)?.click(), id); await page.waitForTimeout(900); await look(id);
         await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     }
+    // Uploads to grade: group upload shown once, filters, save from the list.
+    await page.evaluate(() => document.getElementById('openUploadGradingBtn').click()); await page.waitForTimeout(900);
+    const ug = await page.evaluate(() => ({ rows: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length, count: document.getElementById('ugCount').textContent, group: document.querySelector('#uploadGradingModal').textContent.includes('Cruz, Ana; Reyes, Ben'), h: Math.min(...[...document.querySelectorAll('#uploadGradingModal [data-ug], #uploadGradingModal [data-ug-save]')].map(e => Math.round(e.getBoundingClientRect().height))) }));
+    if (ug.rows !== 1 || !ug.group || !/^1 to grade . 2 uploads in total$/.test(ug.count) || ug.h < 44) errors.push('uploads to grade list wrong: ' + JSON.stringify(ug));
+    await page.selectOption('#ugStatus', 'all'); await page.waitForTimeout(200);
+    if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 2) errors.push('All uploads should list 2 files');
+    await page.selectOption('#ugTerm', 'FinalTerm'); await page.waitForTimeout(200);
+    if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 1) errors.push('Term filter should leave 1 file');
+    await page.selectOption('#ugTerm', ''); await page.selectOption('#ugStatus', 'todo'); await page.waitForTimeout(200);
+    let gradeBody = null; page.on('request', rq => { if (rq.url().includes('/api/grade-submission')) gradeBody = rq.postData(); });
+    await page.fill('#uploadGradingModal [data-ug="Grade_Report"]', '8.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(700);
+    const ugSave = await page.evaluate(() => ({ state: document.querySelector('#uploadGradingModal [data-ug-state]').textContent, count: document.getElementById('ugCount').textContent, still: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length }));
+    if (!gradeBody || !gradeBody.includes('"gradeReport":8.5') || !gradeBody.includes('"fileUrl":"https://example.com/f1"') || !/Saved/.test(ugSave.state) || !/^0 to grade/.test(ugSave.count) || ugSave.still !== 1) errors.push('save from the list wrong: ' + JSON.stringify({ gradeBody, ugSave }));
+    await page.fill('#ugSearch', 'zzz'); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => document.getElementById('ugList').textContent.includes('No uploads match') || document.getElementById('ugList').textContent.includes('Nothing left')))) errors.push('empty state missing for no match');
+    await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     // Lecturer uploads a document on behalf of a student (Manage Student > Upload document for student).
     let sentMeta = null;
     page.on('request', rq => { if (rq.method() === 'POST' && rq.url().includes('/api/upload-submission')) sentMeta = rq.headers()['x-submission-meta']; });

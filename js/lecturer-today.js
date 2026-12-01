@@ -47,7 +47,7 @@ export const lecturerPanelHtml = () => {
     if (m.resets) heads.push(`<li><button type="button" data-dash-tab="admin" class="${GAP}">${icon('red', 'fa-key')}${text(`${m.resets} password reset request${m.resets === 1 ? '' : 's'}`, 'Open Admin to answer them.')}</button></li>`);
     if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
-    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, w.title)}</a></li>`).join('')}</ul>`);
+    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, w.title)}</a></li>`).join('')}</ul>`);
     if (m.classes.length) out.push(label('Classes today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
     return out.join('');
 };
