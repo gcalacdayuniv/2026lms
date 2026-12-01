@@ -4,6 +4,7 @@
 
 import { callGas } from './gas.js';
 import { groupNameIn, REPORTING } from './groups.js';
+import { ensureRequirements } from './schema.js';
 
 // A 25 MB file is about 33.4 MB of base64 text. Leave a little room for the wrapper.
 const MAX_SINGLE_BODY_BYTES = 36 * 1024 * 1024;
@@ -347,8 +348,9 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
     if (request.method === "GET" && path === "/api/class-submissions") {
         const courseId = url.searchParams.get("courseId");
         if (!courseId) return new Response(JSON.stringify({ error: "Missing courseId" }), { status: 400, headers: corsHeaders });
+        await ensureRequirements(env);   // adds Submissions.Requirement_ID
         const rows = await env.DB.prepare(
-            `SELECT s.Submission_ID, s.Student_ID, u.Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
+            `SELECT s.Submission_ID, s.Student_ID, u.Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
              FROM Submissions s LEFT JOIN Users u ON u.User_ID = s.Student_ID
              WHERE s.Course_ID = ? ORDER BY s.Timestamp DESC LIMIT 1000`
         ).bind(courseId).all();

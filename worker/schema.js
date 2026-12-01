@@ -298,6 +298,16 @@ export const ensureCourseRoom = once(async (env) => {
     }
 });
 
+// Submission requirements: "what must be handed in" for a class (title, term, category, deadline, and who: every group of a set or every student).
+// A lecturer links uploads to a requirement (Submissions.Requirement_ID); the Uploads to Grade screen shows who has not submitted.
+export const ensureRequirements = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Submission_Requirements (Requirement_ID TEXT PRIMARY KEY, Course_ID TEXT NOT NULL, Title TEXT NOT NULL, Term TEXT NOT NULL, Category TEXT NOT NULL, Deadline TEXT, Set_ID TEXT NOT NULL, Created_At DATETIME DEFAULT CURRENT_TIMESTAMP)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_requirements_course ON Submission_Requirements (Course_ID)")
+    ]);
+    try { await env.DB.prepare("ALTER TABLE Submissions ADD COLUMN Requirement_ID TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+});
+
 // Group sets: several named sets of groups per class (for different activities). The "Reporting" set is not stored here;
 // it is the existing Enrollments.Group_Name / Assigned_Topic. Every other set keeps one row per student in Group_Members.
 export const ensureGroupTables = once(async (env) => {

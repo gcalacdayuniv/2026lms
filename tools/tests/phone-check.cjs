@@ -36,6 +36,13 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { Submission_ID: 'U2', Student_ID: 'S2', Name: 'Reyes, Ben', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
         { Submission_ID: 'U3', Student_ID: 'S3', Name: 'Lim, Cy', Term: 'FinalTerm', Title: 'Narrative 2', Description: '', Type: 'url', File_URL: 'https://example.com/f2', Timestamp: '2026-11-29 02:00:00', Grade_Narrative: 9, Grade_Individual: null, Grade_Report: null }] };
     if (p === '/api/grade-submission' || p === '/api/update-submission') return { success: true };
+    if (p === '/api/requirements') return { success: true, requirements: [{ Requirement_ID: 'R1', Course_ID: 'C1', Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '2026-11-01T09:00', Set_ID: 'reporting', SetName: 'Reporting groups', counts: { total: 3, submitted: 2, missing: 1, late: 1, duplicate: 1 }, lateFiles: ['https://example.com/f1'], dupFiles: ['https://example.com/g1', 'https://example.com/g2'] }] };
+    if (p === '/api/requirement-status') return { success: true, requirement: { Requirement_ID: 'R1', Course_ID: 'C1', Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '2026-11-01T09:00', Set_ID: 'reporting' }, counts: { total: 3, submitted: 2, missing: 1, late: 1, duplicate: 1 }, unplaced: 2, orphans: 0, parties: [
+        { key: 'Gamma', name: 'Gamma', members: ['Cruz, Ana', 'Reyes, Ben'], status: 'submitted', late: false, duplicate: true, uploads: [{ submissionId: 'D1', fileUrl: 'https://example.com/g1', title: 'Gamma report', time: '2026-10-30 02:00:00', late: false }, { submissionId: 'D2', fileUrl: 'https://example.com/g2', title: 'Gamma report v2', time: '2026-10-31 02:00:00', late: false }] },
+        { key: 'Beta', name: 'Beta', members: ['Lim, Cy'], status: 'late', late: true, duplicate: false, uploads: [{ submissionId: 'U1', fileUrl: 'https://example.com/f1', title: 'Network Report', time: '2026-11-30 02:00:00', late: true }] },
+        { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
+    if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
+    if (p === '/api/link-submission') { const b = JSON.parse(req.postData() || '{}'); if (b.submissionId === 'U3' && b.requirementId && !b.force) return { __status: 409, error: 'This already has an upload.', duplicate: true }; return { success: true }; }
     if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
@@ -62,7 +69,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.route('**/*', r => {
         const u = r.request().url();
         if (u.startsWith('http://localhost:' + PORT)) return r.continue();
-        if (u.includes('workers.dev')) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(api(u, r.request())) });
+        if (u.includes('workers.dev')) { const out = api(u, r.request()); return r.fulfill({ status: (out && out.__status) || 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(out) }); }
         if (u.includes('fontawesome')) return r.fulfill({ contentType: 'text/css', body: '' });   // icons are not what is tested here
         return r.abort();
     });
@@ -115,6 +122,39 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     // Saving "everyone" with nothing typed while members differ must not wipe them.
     memberBodies.length = 0; await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(500);
     if (memberBodies.length) errors.push('empty save over different member grades should send nothing');
+    // Requirements tab: who has not submitted, deadline, late and duplicates; create one; link an upload from the list.
+    await page.click('#ugTabReq'); await page.waitForTimeout(500);
+    const rq = await page.evaluate(() => { const t = document.getElementById('ugReqPane').textContent; return { card: t.includes('Group Report 1') && t.includes('2 of 3 submitted') && t.includes('1 not submitted') && t.includes('1 late') && t.includes('1 duplicate'), passed: t.includes('(passed)'), selected: document.getElementById('ugTabReq').getAttribute('aria-selected'), upHidden: document.getElementById('ugUploadsPane').classList.contains('hidden') }; });
+    if (!rq.card || !rq.passed || rq.selected !== 'true' || !rq.upHidden) errors.push('requirements tab wrong: ' + JSON.stringify(rq));
+    await look('requirements list');
+    await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(500);
+    const rd = await page.evaluate(() => { const t = document.getElementById('ugReqPane').textContent; const names = [...document.querySelectorAll('#ugReqPane li > div > span.text-sm')].map(e => e.textContent); return { first: names[0], order: names.join(','), dup: t.includes('Duplicate upload') && t.includes('Keep one and unlink the others'), notSub: t.includes('Not submitted'), unplaced: t.includes('2 enrolled students are not in any group'), unlinks: document.querySelectorAll('#ugReqPane [data-rq-unlink]').length, h: Math.min(...[...document.querySelectorAll('#ugReqPane [data-rq-unlink], #ugReqPane [data-rq-edit], #ugReqPane [data-rq-delete], #ugReqPane [data-rq-back]')].map(e => Math.round(e.getBoundingClientRect().height))) }; });
+    if (rd.first !== 'Alpha' || rd.order !== 'Alpha,Beta,Gamma' || !rd.dup || !rd.notSub || !rd.unplaced || rd.unlinks !== 3 || rd.h < 44) errors.push('requirement detail wrong (missing first): ' + JSON.stringify(rd));
+    await look('requirement detail');
+    let rqSaved = null; page.on('request', rq2 => { if (rq2.url().includes('/api/requirement-save')) rqSaved = rq2.postData(); });
+    await page.click('[data-rq-back]'); await page.waitForTimeout(400);
+    await page.click('[data-rq-new]'); await page.waitForTimeout(500); await look('requirement form');
+    await page.fill('#rqTitle', 'Narrative 2'); await page.selectOption('#rqCategory', 'Narrative'); await page.fill('#rqDeadline', '2026-12-20T17:00'); await page.selectOption('#rqSet', 'individual');
+    await page.click('#rqSave'); await page.waitForTimeout(700);
+    const rqBody = rqSaved ? JSON.parse(rqSaved) : {};
+    if (rqBody.title !== 'Narrative 2' || rqBody.category !== 'Narrative' || rqBody.deadline !== '2026-12-20T17:00' || rqBody.setId !== 'individual' || rqBody.term !== 'MidTerm' || await page.evaluate(() => !!document.getElementById('requirementFormModal'))) errors.push('requirement save wrong: ' + rqSaved);
+    await page.click('#ugTabUploads'); await page.waitForTimeout(300);
+    // link an upload: the row shows Late (its file is in the requirement's late list); a second upload for the same group asks first
+    let linkBody = null; page.on('request', rq3 => { if (rq3.url().includes('/api/link-submission')) linkBody = rq3.postData(); });
+    await page.selectOption('#ugStatus', 'all'); await page.waitForTimeout(200);
+    const key = 'https://example.com/f1';
+    await page.selectOption(`[data-ug-link="${key}"]`, 'R1'); await page.waitForTimeout(800);
+    const lk = await page.evaluate((k) => ({ late: document.querySelector(`[data-ug-flags="${k}"]`).textContent.includes('Late'), val: document.querySelector(`[data-ug-link="${k}"]`).value }), key);
+    if (!linkBody || !linkBody.includes('"submissionId":"U1"') || !linkBody.includes('"requirementId":"R1"') || !lk.late || lk.val !== 'R1') errors.push('link wrong: ' + JSON.stringify({ linkBody, lk }));
+    await page.selectOption('#ugReq', 'R1'); await page.waitForTimeout(250);
+    if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 1) errors.push('requirement filter should leave the linked upload only');
+    await page.selectOption('#ugReq', ''); await page.waitForTimeout(250);
+    await page.selectOption('[data-ug-link="https://example.com/f2"]', 'R1'); await page.waitForTimeout(600);
+    const dupAsk = await page.evaluate(() => document.body.textContent.includes('Duplicate upload') && document.body.textContent.includes('Link anyway'));
+    if (!dupAsk) errors.push('duplicate link should ask first');
+    await look('duplicate link asks');
+    await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(400);
+    if (await page.evaluate(() => document.querySelector('[data-ug-link="https://example.com/f2"]').value) !== '') errors.push('cancelled link should leave the upload unlinked');
     // Edit term + title from the list: the editor opens above the page and sends the new details.
     let editBody = null; page.on('request', rq => { if (rq.url().includes('/api/update-submission')) editBody = rq.postData(); });
     await page.click('#uploadGradingModal [data-ug-edit]'); await page.waitForTimeout(400);

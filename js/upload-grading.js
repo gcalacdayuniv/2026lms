@@ -2,6 +2,8 @@
 // "Uploads to grade": every upload of a class in one list, so the lecturer grades without opening each student's summary.
 // Filter by status (Not graded / Graded / All), term and name or title. Rows of a group upload share one file and are shown once:
 // by default one grade goes to every member; "Grade each member" gives every member their own grade.
+// A second tab, Requirements (js/upload-requirements.js), lists what each group or student must submit with a deadline and who has not.
+// Each upload can be linked to a requirement here (the lecturer links it); Late and Duplicate show on the row.
 // Data: GET /api/class-submissions (lecturer only). Saving uses POST /api/grade-submission (by file for everyone, by submission for one member).
 import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
@@ -10,6 +12,7 @@ import { emptyState } from './empty-state.js';
 import { escapeHtml as esc, safeUrl, fileViewUrl } from './html-utils.js';
 import { LecturerToday } from './lecturer-today.js';
 import { SubmissionEdit } from './submission-edit.js';
+import { Requirements, STATUS_CHIP } from './upload-requirements.js';
 
 const $ = (id) => document.getElementById(id);
 const GRADE_FIELDS = [['Grade_Narrative', 'Narrative', 'ugNarr'], ['Grade_Individual', 'Individual', 'ugInd'], ['Grade_Report', 'Report', 'ugRep']];
@@ -27,8 +30,9 @@ export const groupUploads = (rows) => {
     for (const r of rows || []) {
         const key = r.File_URL || r.Submission_ID;
         let g = by.get(key);
-        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', members: [] }; by.set(key, g); }
+        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', reqId: '', members: [] }; by.set(key, g); }
         g.members.push({ id: r.Submission_ID, name: shortName(r.Name), grades: gradesOf(r) });
+        if (!g.reqId && r.Requirement_ID) g.reqId = r.Requirement_ID;
         if (String(r.Timestamp || '') > g.time) g.time = r.Timestamp;
     }
     for (const g of by.values()) {
@@ -57,6 +61,11 @@ export const UploadGrading = {
                     <h3 class="text-lg font-black text-gray-900"><i class="fa-solid fa-file-circle-check text-blue-600 mr-2" aria-hidden="true"></i>Uploads to grade</h3>
                     <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
+                <div role="tablist" aria-label="Uploads or requirements" class="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-lg mb-3">
+                    <button type="button" role="tab" id="ugTabUploads" aria-selected="true" data-ug-tab="uploads" class="min-h-[44px] rounded-md text-sm font-bold bg-white shadow text-blue-700">Uploads</button>
+                    <button type="button" role="tab" id="ugTabReq" aria-selected="false" data-ug-tab="req" class="min-h-[44px] rounded-md text-sm font-bold text-gray-700">Requirements</button>
+                </div>
+                <div id="ugUploadsPane">
                 <div class="grid grid-cols-2 gap-2 mb-2">
                     <div><label for="ugStatus" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Show</label>
                         <select id="ugStatus" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="todo">Not graded</option><option value="done">Graded</option><option value="all">All uploads</option></select></div>
@@ -64,14 +73,20 @@ export const UploadGrading = {
                         <select id="ugTerm" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All terms</option><option value="MidTerm">Mid Term</option><option value="FinalTerm">Final Term</option></select></div>
                     <div class="col-span-2"><label for="ugSearch" class="sr-only">Search uploads by student or title</label>
                         <input id="ugSearch" type="search" placeholder="Search student or title" autocomplete="off" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base bg-white"></div>
+                    <div class="col-span-2"><label for="ugReq" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Requirement</label>
+                        <select id="ugReq" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All uploads</option><option value="__none">Not linked to a requirement</option></select></div>
                 </div>
                 <p id="ugCount" class="text-sm font-bold text-gray-700 mb-2" aria-live="polite"></p>
                 <div id="ugError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
                 <div id="ugList">${Skeleton.list('Loading uploads…', 5)}</div>
+                </div>
+                <div id="ugReqPane" class="hidden"></div>
             </div>`
         });
-        UploadGrading.s = { courseId, items: [], saved: new Set(), split: new Set() };
+        UploadGrading.s = { courseId, items: [], saved: new Set(), split: new Set(), tab: 'uploads' };
+        Requirements.attach(courseId, () => UploadGrading.refreshLinks());
         UploadGrading.load();
+        Requirements.refresh();
     },
 
     load: async () => {
@@ -92,9 +107,10 @@ export const UploadGrading = {
 
     visible: () => {
         const s = UploadGrading.s; if (!s) return [];
-        const st = $('ugStatus')?.value || 'todo', term = $('ugTerm')?.value || '', q = ($('ugSearch')?.value || '').trim().toLowerCase();
+        const st = $('ugStatus')?.value || 'todo', term = $('ugTerm')?.value || '', req = $('ugReq')?.value || '', q = ($('ugSearch')?.value || '').trim().toLowerCase();
         return s.items.filter(g => {
             if (term && g.term !== term) return false;
+            if (req === '__none' ? !!g.reqId : (req && g.reqId !== req)) return false;
             // a row just saved stays in the Not graded view until the next repaint, so it does not jump away under the finger
             if (st === 'todo' && gradedG(g) && !s.saved.has(g.key)) return false;
             if (st === 'done' && !gradedG(g)) return false;
@@ -150,12 +166,56 @@ export const UploadGrading = {
                     <button type="button" data-ug-edit="${esc(g.key)}" class="min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1 rounded-md border border-blue-200 bg-white text-xs font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit</button>
                 </div>
             </div>
+            <div class="mt-2 flex flex-wrap items-center gap-2"><div class="flex-1 min-w-[10rem]"><label for="ugLink-${esc(g.key)}" class="block text-[11px] font-bold text-gray-500 uppercase">Requirement</label>
+                <select id="ugLink-${esc(g.key)}" data-ug-link="${esc(g.key)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white">${UploadGrading.linkOptions(g.reqId)}</select></div>
+                <span data-ug-flags="${esc(g.key)}" class="flex flex-wrap gap-1.5">${UploadGrading.flagsHtml(g)}</span></div>
             ${group ? `<button type="button" data-ug-split="${esc(g.key)}" aria-pressed="${split}" class="mt-2 min-h-[44px] px-3 rounded-md border border-purple-200 bg-purple-50 text-xs font-bold text-purple-800 hover:bg-purple-100"><i class="fa-solid ${split ? 'fa-user-group' : 'fa-user'} mr-1" aria-hidden="true"></i>${split ? 'Same grade for all members' : 'Grade each member separately'}</button>` : ''}
             ${gradeArea}
             <div class="flex items-center justify-between gap-2 mt-2">
                 <span data-ug-state class="text-xs font-bold ${done ? 'text-green-700' : 'text-gray-600'}">${state}</span>
                 <button type="button" data-ug-save="${esc(g.key)}" class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">Save grades</button>
             </div></li>`;
+    },
+
+    linkOptions: (cur) => `<option value="">Not linked</option>${Requirements.list().map(r => `<option value="${esc(r.Requirement_ID)}"${r.Requirement_ID === cur ? ' selected' : ''}>${esc(r.Title)} · ${esc(r.Term === 'FinalTerm' ? 'Final' : 'Mid')}</option>`).join('')}`,
+
+    // Late and Duplicate for an upload linked to a requirement (the list comes from /api/requirements).
+    flagsHtml: (g) => {
+        const r = g.reqId && Requirements.byId(g.reqId); if (!r) return '';
+        const k = g.fileUrl || g.id;
+        return `${(r.lateFiles || []).includes(k) ? STATUS_CHIP.late : ''}${(r.dupFiles || []).includes(k) ? STATUS_CHIP.duplicate : ''}`;
+    },
+
+    // The requirements changed: update the link boxes, flags and the filter without repainting rows (typed grades stay).
+    refreshLinks: () => {
+        const s = UploadGrading.s; if (!s) return;
+        s.items.forEach(g => {
+            const sel = document.querySelector(`[data-ug-link="${CSS.escape(g.key)}"]`); if (sel) sel.innerHTML = UploadGrading.linkOptions(g.reqId);
+            const fl = document.querySelector(`[data-ug-flags="${CSS.escape(g.key)}"]`); if (fl) fl.innerHTML = UploadGrading.flagsHtml(g);
+        });
+        const f = $('ugReq'); if (f) { const cur = f.value; f.innerHTML = `<option value="">All uploads</option><option value="__none">Not linked to a requirement</option>${Requirements.list().map(r => `<option value="${esc(r.Requirement_ID)}">${esc(r.Title)}</option>`).join('')}`; f.value = [...f.options].some(o => o.value === cur) ? cur : ''; }
+        if (s.tab === 'req') Requirements.repaint();
+    },
+
+    linkTo: async (key, value, sel) => {
+        const s = UploadGrading.s; const g = s && s.items.find(x => x.key === key); if (!g) return;
+        sel.disabled = true;
+        try {
+            if (await Requirements.link(g.id, value)) { g.reqId = value; g.members.forEach(m => { m.reqId = value; }); UI.success(value ? 'Linked.' : 'Unlinked.'); }
+            else sel.value = g.reqId || '';
+        } catch (e) { sel.value = g.reqId || ''; UI.error(e.message || 'Could not link.'); }
+        finally { sel.disabled = false; UploadGrading.refreshLinks(); }
+    },
+
+    showTab: (tab) => {
+        const s = UploadGrading.s; if (!s) return;
+        s.tab = tab;
+        $('ugUploadsPane')?.classList.toggle('hidden', tab !== 'uploads'); $('ugReqPane')?.classList.toggle('hidden', tab !== 'req');
+        [['ugTabUploads', 'uploads'], ['ugTabReq', 'req']].forEach(([id, t]) => {
+            const b = $(id); if (!b) return; const on = t === tab;
+            b.setAttribute('aria-selected', String(on)); b.className = `min-h-[44px] rounded-md text-sm font-bold ${on ? 'bg-white shadow text-blue-700' : 'text-gray-700'}`;
+        });
+        if (tab === 'req') Requirements.paint($('ugReqPane'));
     },
 
     // Switch one row between "same grade for all" and "each member"; what was typed is carried over.
@@ -217,11 +277,15 @@ export const UploadGrading = {
     init: () => {
         document.addEventListener('click', (e) => {
             if (e.target.closest('#openUploadGradingBtn')) { UploadGrading.open(window.location.hash.replace('#class-', '')); return; }
+            const tb = e.target.closest('[data-ug-tab]'); if (tb) { UploadGrading.showTab(tb.dataset.ugTab); return; }
             const sv = e.target.closest('[data-ug-save]'); if (sv) { UploadGrading.save(sv.dataset.ugSave, sv); return; }
             const sp = e.target.closest('[data-ug-split]'); if (sp) { UploadGrading.toggleSplit(sp.dataset.ugSplit); return; }
             const ed = e.target.closest('[data-ug-edit]'); if (ed) UploadGrading.edit(ed.dataset.ugEdit);
         });
-        document.addEventListener('change', (e) => { if (e.target.id === 'ugStatus' || e.target.id === 'ugTerm') { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); } });
+        document.addEventListener('change', (e) => {
+            if (e.target.matches && e.target.matches('[data-ug-link]')) { UploadGrading.linkTo(e.target.dataset.ugLink, e.target.value, e.target); return; }
+            if (e.target.id === 'ugStatus' || e.target.id === 'ugTerm' || e.target.id === 'ugReq') { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); }
+        });
         document.addEventListener('input', (e) => { if (e.target.id === 'ugSearch') UploadGrading.paint(); });
         // Enter in a grade box saves that row
         document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-ug]')) { e.preventDefault(); e.target.closest('[data-ug-row]')?.querySelector('[data-ug-save]')?.click(); } });

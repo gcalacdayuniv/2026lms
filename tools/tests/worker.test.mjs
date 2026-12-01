@@ -1177,5 +1177,53 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('grading an upload removes it from the lecturer bell', g.s === 200 && !(after.j.waiting || []).some(x => x.courseId === 'TL1'), JSON.stringify(after.j.waiting));
 }
 
+// ---- Submission requirements: who has not submitted, late, duplicates, linking
+{
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // two groups in the Reporting set of TL1 (S1 = Alpha, S2 = Beta); a third enrolled student has no group
+  sql.exec(`insert into Users(User_ID,Name,role,account_status) values('S3R','Lim, Cy','student','Active') on conflict do nothing;
+    insert into Enrollments(Course_ID,Student_ID) select 'TL1','S3R' where not exists (select 1 from Enrollments where Course_ID='TL1' and Student_ID='S3R');
+    update Enrollments set Group_Name='Alpha' where Course_ID='TL1' and Student_ID='S1'; update Enrollments set Group_Name='Beta' where Course_ID='TL1' and Student_ID='S2';`);
+  const bad = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Report 1', term: 'Nope', category: 'Report', deadline: '', setId: 'reporting' } });
+  ok('requirement: bad term refused', bad.s === 400);
+  const bad2 = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Report 1', term: 'MidTerm', category: 'Report', deadline: '2026-13-99', setId: 'reporting' } });
+  ok('requirement: bad deadline refused', bad2.s === 400);
+  const mk = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Report 1', term: 'MidTerm', category: 'Report', deadline: '2026-01-01T09:00', setId: 'reporting' } });
+  const rid = mk.j.requirementId;
+  ok('requirement: created', mk.s === 200 && !!rid, JSON.stringify(mk.j));
+  ok('requirement: another lecturer cannot read it', (await call('GET', '/api/requirements?courseId=TL1', { token: l2.j.token })).s === 403);
+  ok('requirement: a student cannot read it', (await call('GET', '/api/requirements?courseId=TL1', { token: await signToken(env, 'S1') })).s === 403);
+  let st = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${rid}`, { token: L1 })).j;
+  ok('requirement: both groups are missing at first', st.parties.length === 2 && st.parties.every(p => p.status === 'missing') && st.counts.missing === 2, JSON.stringify(st.counts));
+  // an upload by Alpha (S1) after the deadline, shared by the group file
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values('RQ1','TL1','S1','MidTerm','Alpha report','file','https://f/alpha','${today} 08:00:00'),('RQ2','TL1','S1','MidTerm','Alpha report v2','file','https://f/alpha2','${today} 09:00:00');`);
+  const l1 = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ1', requirementId: rid } });
+  ok('link: first upload links', l1.s === 200);
+  st = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${rid}`, { token: L1 })).j;
+  const alpha = st.parties.find(p => p.name === 'Alpha'), beta = st.parties.find(p => p.name === 'Beta');
+  ok('requirement: Alpha submitted but late (deadline was in January), Beta still missing', alpha.status === 'late' && alpha.uploads.length === 1 && beta.status === 'missing', JSON.stringify(st.parties.map(p => [p.name, p.status])));
+  const dup = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ2', requirementId: rid } });
+  ok('link: a second upload for the same group warns (409 duplicate)', dup.s === 409 && dup.j.duplicate === true && dup.j.existing.length === 1, JSON.stringify(dup.j));
+  const forced = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ2', requirementId: rid, force: true } });
+  st = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${rid}`, { token: L1 })).j;
+  ok('link: forced link makes the group a duplicate', forced.s === 200 && st.parties.find(p => p.name === 'Alpha').duplicate === true && st.counts.duplicate === 1);
+  const list = (await call('GET', '/api/requirements?courseId=TL1', { token: L1 })).j.requirements.find(r => r.Requirement_ID === rid);
+  ok('requirements list: counts and file flags', list.counts.total === 2 && list.counts.missing === 1 && list.dupFiles.length === 2 && list.lateFiles.length === 2 && list.SetName === 'Reporting groups', JSON.stringify(list));
+  const un = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ2', requirementId: null } });
+  st = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${rid}`, { token: L1 })).j;
+  ok('unlink: the extra upload leaves, no duplicate', un.s === 200 && !st.parties.find(p => p.name === 'Alpha').duplicate);
+  ok('link: a submission of another class is refused', (await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'C1', submissionId: 'RQ1', requirementId: rid } })).s === 404);
+  ok('link: another lecturer cannot link', (await call('POST', '/api/link-submission', { token: l2.j.token, body: { courseId: 'TL1', submissionId: 'RQ1', requirementId: rid } })).s === 403);
+  // individual requirement: every enrolled student, the group upload counts for the uploader's own row
+  const ind = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Narrative 1', term: 'MidTerm', category: 'Narrative', deadline: '', setId: 'individual' } });
+  const ist = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${ind.j.requirementId}`, { token: L1 })).j;
+  ok('individual requirement lists every enrolled student', ist.parties.length >= 3 && ist.parties.every(p => p.status === 'missing'), JSON.stringify(ist.counts));
+  const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
+  ok('class submissions carry the requirement link', cls.find(x => x.Submission_ID === 'RQ1').Requirement_ID === rid && cls.find(x => x.Submission_ID === 'RQ2').Requirement_ID === null);
+  const del = await call('POST', '/api/requirement-delete', { token: L1, body: { courseId: 'TL1', requirementId: rid } });
+  const cls2 = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
+  ok('deleting a requirement unlinks its uploads', del.s === 200 && cls2.find(x => x.Submission_ID === 'RQ1').Requirement_ID === null);
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');
 process.exit(fail ? 1 : 0);

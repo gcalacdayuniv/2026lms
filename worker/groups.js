@@ -13,7 +13,7 @@ const json = (data, status, corsHeaders) => new Response(JSON.stringify(data), {
 const clean = (v) => String(v == null ? '' : v).trim().slice(0, MAX_NAME);
 
 // Rows { Student_ID, Group_Name, Topic } for a set (only students currently enrolled).
-async function setRows(env, courseId, setId) {
+export async function setRows(env, courseId, setId) {
     if (setId === REPORTING) {
         const r = await env.DB.prepare(
             `SELECT Student_ID, Group_Name, Assigned_Topic AS Topic FROM Enrollments
@@ -29,7 +29,7 @@ async function setRows(env, courseId, setId) {
     return r.results || [];
 }
 
-async function setBelongs(env, courseId, setId) {
+export async function setBelongs(env, courseId, setId) {
     if (setId === REPORTING) return true;
     const row = await env.DB.prepare('SELECT 1 AS ok FROM Group_Sets WHERE Set_ID = ? AND Course_ID = ?').bind(setId, courseId).first();
     return !!row;

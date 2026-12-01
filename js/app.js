@@ -29,6 +29,7 @@ import { StudentToday } from './student-today.js';
 import { LecturerToday } from './lecturer-today.js';
 import { PracticalReview } from './practical-review.js';
 import { UploadGrading } from './upload-grading.js';
+import { Requirements } from './upload-requirements.js';
 import { CourseAttendanceDates } from './course-attendance-dates.js';
 import { CourseGroups } from './course-groups.js';
 import { CourseSeats } from './course-seats.js';
@@ -53,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
     LecturerToday.init();
     PracticalReview.init();
     UploadGrading.init();
+    Requirements.init();
     CourseSummary.init();
     CourseScores.init();
     CourseExam.init();

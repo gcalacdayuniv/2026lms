@@ -1,0 +1,173 @@
+// worker/requirements.js
+// Submission requirements: what a class must hand in (title, term, category, deadline) and who must hand it in (every group of a
+// group set, or every enrolled student). A lecturer links uploads to a requirement; the status shows who submitted, who is late,
+// who has not submitted, and who has more than one upload for the same thing (a duplicate).
+//   GET  /api/requirements?courseId                    -> { requirements: [{ ..., counts, lateFiles, dupFiles }] }
+//   GET  /api/requirement-status?courseId&requirementId -> { requirement, parties: [{ key, name, members, status, late, duplicate, uploads }], unplaced }
+//   POST /api/requirement-save    { courseId, requirementId?, title, term, category, deadline, setId }
+//   POST /api/requirement-delete  { courseId, requirementId }   (its uploads become "not linked")
+//   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
+// Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
+import { ensureGroupTables, ensureRequirements } from './schema.js';
+import { setRows, setBelongs, REPORTING } from './groups.js';
+
+export const CATEGORIES = ['Narrative', 'Individual', 'Report'];
+export const INDIVIDUAL = 'individual';
+const TERMS = ['MidTerm', 'FinalTerm'];
+const MAX_REQUIREMENTS = 100;
+const json = (data, status, corsHeaders) => new Response(JSON.stringify(data), { status, headers: corsHeaders });
+
+// Deadlines are Philippine time ("2026-12-05T17:00"); upload times are UTC ("2026-12-05 08:30:00").
+export const deadlineMs = (d) => { const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(d || '')) ? Date.parse(`${d}:00+08:00`) : NaN; return Number.isFinite(ms) ? ms : null; };
+const uploadMs = (t) => { const ms = Date.parse(String(t || '').replace(' ', 'T') + 'Z'); return Number.isFinite(ms) ? ms : null; };
+
+// Who must submit, and what each has uploaded. Pure data in, status out (also used by the tests).
+export const buildStatus = (req, roster, memberRows, subs) => {
+    const nameOf = new Map(roster.map(r => [r.Student_ID, r.Name || r.Student_ID]));
+    const parties = [], partyOf = new Map();
+    if (req.Set_ID === INDIVIDUAL) {
+        for (const r of roster) { const p = { key: r.Student_ID, name: nameOf.get(r.Student_ID), members: [nameOf.get(r.Student_ID)], uploads: [] }; parties.push(p); partyOf.set(r.Student_ID, p); }
+    } else {
+        const by = new Map();
+        for (const m of memberRows) {
+            if (!nameOf.has(m.Student_ID)) continue;
+            let p = by.get(m.Group_Name);
+            if (!p) { p = { key: m.Group_Name, name: m.Group_Name, members: [], uploads: [] }; by.set(m.Group_Name, p); parties.push(p); }
+            p.members.push(nameOf.get(m.Student_ID)); partyOf.set(m.Student_ID, p);
+        }
+        parties.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+    }
+    const dl = deadlineMs(req.Deadline);
+    let orphans = 0;
+    const seen = new Set();
+    for (const s of [...subs].sort((a, b) => String(a.Timestamp).localeCompare(String(b.Timestamp)))) {
+        const p = partyOf.get(s.Student_ID);
+        if (!p) { orphans++; continue; }
+        const fileKey = `${p.key}|${s.File_URL || s.Submission_ID}`;
+        if (seen.has(fileKey)) continue;            // a group upload has a row per member: one upload
+        seen.add(fileKey);
+        const t = uploadMs(s.Timestamp);
+        p.uploads.push({ submissionId: s.Submission_ID, fileUrl: s.File_URL || '', title: s.Title || '', time: s.Timestamp || '', late: dl != null && t != null && t > dl });
+    }
+    for (const p of parties) {
+        p.duplicate = p.uploads.length > 1;
+        // late only when every upload came after the deadline (an on-time upload counts)
+        p.late = p.uploads.length > 0 && p.uploads.every(u => u.late);
+        p.status = !p.uploads.length ? 'missing' : p.late ? 'late' : 'submitted';
+    }
+    return { parties, orphans };
+};
+
+const counts = (parties) => ({
+    total: parties.length,
+    submitted: parties.filter(p => p.uploads.length).length,
+    missing: parties.filter(p => !p.uploads.length).length,
+    late: parties.filter(p => p.late).length,
+    duplicate: parties.filter(p => p.duplicate).length
+});
+
+async function ownsCourse(env, courseId, user) {
+    if (!user) return true;   // gate switched off (tests of the old open mode)
+    const c = await env.DB.prepare('SELECT Lecturer_ID FROM Courses WHERE Course_ID = ?').bind(courseId).first();
+    return !!c && c.Lecturer_ID === user.id;
+}
+
+async function load(env, req) {
+    const roster = ((await env.DB.prepare('SELECT e.Student_ID, u.Name FROM Enrollments e JOIN Users u ON u.User_ID = e.Student_ID WHERE e.Course_ID = ?').bind(req.Course_ID).all()).results) || [];
+    const memberRows = req.Set_ID === INDIVIDUAL ? [] : await setRows(env, req.Course_ID, req.Set_ID);
+    const subs = ((await env.DB.prepare('SELECT Submission_ID, Student_ID, Title, File_URL, Timestamp FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ?').bind(req.Course_ID, req.Requirement_ID).all()).results) || [];
+    const st = buildStatus(req, roster, memberRows, subs);
+    return { ...st, unplaced: req.Set_ID === INDIVIDUAL ? 0 : roster.filter(r => !memberRows.some(m => m.Student_ID === r.Student_ID)).length };
+}
+
+export async function handleRequirements(request, env, path, url, corsHeaders, user = null) {
+    const mine = ['/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
+    if (!mine.includes(path)) return null;
+    await ensureGroupTables(env);
+    await ensureRequirements(env);
+    const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+    const courseId = String(request.method === 'GET' ? url.searchParams.get('courseId') || '' : body.courseId || '');
+    if (!courseId) return json({ error: 'Missing courseId' }, 400, corsHeaders);
+    if (!await ownsCourse(env, courseId, user)) return json({ error: 'This belongs to another lecturer.' }, 403, corsHeaders);
+    const getReq = (id) => env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(String(id || ''), courseId).first();
+
+    if (request.method === 'GET' && path === '/api/requirements') {
+        const rows = ((await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Course_ID = ? ORDER BY Created_At, Title LIMIT ?').bind(courseId, MAX_REQUIREMENTS).all()).results) || [];
+        const sets = new Map(((await env.DB.prepare('SELECT Set_ID, Name FROM Group_Sets WHERE Course_ID = ?').bind(courseId).all()).results || []).map(s => [s.Set_ID, s.Name]));
+        const out = [];
+        for (const r of rows) {
+            const st = await load(env, r);
+            out.push({ ...r, SetName: r.Set_ID === INDIVIDUAL ? 'Each student' : r.Set_ID === REPORTING ? 'Reporting groups' : (sets.get(r.Set_ID) || 'Group set'),
+                counts: counts(st.parties),
+                lateFiles: st.parties.flatMap(p => p.uploads.filter(u => u.late).map(u => u.fileUrl || u.submissionId)),
+                dupFiles: st.parties.filter(p => p.duplicate).flatMap(p => p.uploads.map(u => u.fileUrl || u.submissionId)) });
+        }
+        return json({ success: true, requirements: out }, 200, corsHeaders);
+    }
+
+    if (request.method === 'GET' && path === '/api/requirement-status') {
+        const r = await getReq(url.searchParams.get('requirementId'));
+        if (!r) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+        const st = await load(env, r);
+        return json({ success: true, requirement: r, counts: counts(st.parties), parties: st.parties, unplaced: st.unplaced, orphans: st.orphans }, 200, corsHeaders);
+    }
+
+    if (request.method === 'POST' && path === '/api/requirement-save') {
+        const title = String(body.title == null ? '' : body.title).trim();
+        const deadline = String(body.deadline || '').trim();
+        const setId = String(body.setId || '').trim();
+        if (!title || title.length > 150) return json({ error: 'Title is required (150 characters maximum).' }, 400, corsHeaders);
+        if (!TERMS.includes(body.term)) return json({ error: 'Invalid term.' }, 400, corsHeaders);
+        if (!CATEGORIES.includes(body.category)) return json({ error: 'Invalid category.' }, 400, corsHeaders);
+        if (deadline && deadlineMs(deadline) == null) return json({ error: 'Invalid deadline.' }, 400, corsHeaders);
+        if (setId !== INDIVIDUAL && !await setBelongs(env, courseId, setId)) return json({ error: 'Group set not found.' }, 400, corsHeaders);
+        if (body.requirementId) {
+            if (!await getReq(body.requirementId)) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+            await env.DB.prepare('UPDATE Submission_Requirements SET Title = ?, Term = ?, Category = ?, Deadline = ?, Set_ID = ? WHERE Requirement_ID = ? AND Course_ID = ?')
+                .bind(title, body.term, body.category, deadline || null, setId, body.requirementId, courseId).run();
+            return json({ success: true, requirementId: body.requirementId }, 200, corsHeaders);
+        }
+        const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM Submission_Requirements WHERE Course_ID = ?').bind(courseId).first();
+        if ((n && n.n) >= MAX_REQUIREMENTS) return json({ error: 'Too many requirements for one class.' }, 400, corsHeaders);
+        const id = crypto.randomUUID();
+        await env.DB.prepare('INSERT INTO Submission_Requirements (Requirement_ID, Course_ID, Title, Term, Category, Deadline, Set_ID) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .bind(id, courseId, title, body.term, body.category, deadline || null, setId).run();
+        return json({ success: true, requirementId: id }, 200, corsHeaders);
+    }
+
+    if (request.method === 'POST' && path === '/api/requirement-delete') {
+        if (!await getReq(body.requirementId)) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+        await env.DB.batch([
+            env.DB.prepare('UPDATE Submissions SET Requirement_ID = NULL WHERE Course_ID = ? AND Requirement_ID = ?').bind(courseId, body.requirementId),
+            env.DB.prepare('DELETE FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(body.requirementId, courseId)
+        ]);
+        return json({ success: true }, 200, corsHeaders);
+    }
+
+    if (request.method === 'POST' && path === '/api/link-submission') {
+        const sub = await env.DB.prepare('SELECT Submission_ID, Student_ID, Title, File_URL, Course_ID FROM Submissions WHERE Submission_ID = ?').bind(String(body.submissionId || '')).first();
+        if (!sub || sub.Course_ID !== courseId) return json({ error: 'Submission not found' }, 404, corsHeaders);
+        const reqId = body.requirementId || null;
+        if (reqId) {
+            const r = await getReq(reqId);
+            if (!r) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+            // A second, different upload for the same group or student is a duplicate: say so before linking, unless told to go on.
+            if (!body.force) {
+                const st = await load(env, r);
+                let party = null;
+                if (r.Set_ID === INDIVIDUAL) party = st.parties.find(x => x.key === sub.Student_ID) || null;
+                else {
+                    const g = (await setRows(env, courseId, r.Set_ID)).find(m => m.Student_ID === sub.Student_ID);
+                    party = g ? st.parties.find(x => x.key === g.Group_Name) || null : null;
+                }
+                const mine = party ? party.uploads.filter(u => (u.fileUrl || u.submissionId) !== (sub.File_URL || sub.Submission_ID)) : [];
+                if (mine.length) return json({ error: 'This already has an upload.', duplicate: true, existing: mine.map(u => ({ title: u.title, time: u.time })) }, 409, corsHeaders);
+            }
+        }
+        // every member's row of a group upload moves together (same class, file and title)
+        if (sub.File_URL) await env.DB.prepare('UPDATE Submissions SET Requirement_ID = ? WHERE Course_ID = ? AND File_URL = ? AND Title = ?').bind(reqId, courseId, sub.File_URL, sub.Title).run();
+        else await env.DB.prepare('UPDATE Submissions SET Requirement_ID = ? WHERE Submission_ID = ?').bind(reqId, sub.Submission_ID).run();
+        return json({ success: true }, 200, corsHeaders);
+    }
+    return null;
+}
