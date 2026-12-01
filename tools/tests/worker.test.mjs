@@ -1215,14 +1215,14 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('link: a submission of another class is refused', (await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'C1', submissionId: 'RQ1', requirementId: rid } })).s === 404);
   ok('link: another lecturer cannot link', (await call('POST', '/api/link-submission', { token: l2.j.token, body: { courseId: 'TL1', submissionId: 'RQ1', requirementId: rid } })).s === 403);
   // individual requirement: every enrolled student, the group upload counts for the uploader's own row
-  const ind = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Narrative 1', term: 'MidTerm', category: 'Narrative', deadline: '', setId: 'individual' } });
+  const ind = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Narrative 1', term: 'MidTerm', category: 'Narrative', deadline: '', setId: 'individual', notify: true } });
   const ist = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${ind.j.requirementId}`, { token: L1 })).j;
   ok('individual requirement lists every enrolled student', ist.parties.length >= 3 && ist.parties.every(p => p.status === 'missing'), JSON.stringify(ist.counts));
   const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('class submissions carry the requirement link', cls.find(x => x.Submission_ID === 'RQ1').Requirement_ID === rid && cls.find(x => x.Submission_ID === 'RQ2').Requirement_ID === null);
   // bell rows: a requirement due soon shows in the lecturer's bell and the group members' bell, each with its class
   const soon = new Date(Date.now() + 2 * 86400000).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }).slice(0, 16).replace(' ', 'T');
-  const bq = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Poster', term: 'MidTerm', category: 'Report', deadline: soon, setId: 'reporting' } });
+  const bq = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Poster', term: 'MidTerm', category: 'Report', deadline: soon, setId: 'reporting', notify: true } });
   const lb = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
   const ln = (lb.notSubmitted || []).find(n => n.requirementId === bq.j.requirementId);
   ok('lecturer bell: requirement not submitted, with the class', !!ln && ln.code === 'TL1' && ln.courseTitle === 'Bell Class' && ln.missing === 2 && ln.total === 2 && ln.who === 'group' && ln.overdue === false, JSON.stringify(lb.notSubmitted));
@@ -1237,6 +1237,32 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const sb2 = (await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') })).j;
   const lb2 = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
   ok('bells update once a group submits', !(sb2.alerts.requirements || []).some(r => r.requirementId === bq.j.requirementId) && (lb2.notSubmitted || []).find(n => n.requirementId === bq.j.requirementId).missing === 1);
+  // the lecturer chooses which requirement reminds students; students can still tag an upload to any that applies to them
+  const quiet = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Quiet', term: 'MidTerm', category: 'Report', deadline: soon, setId: 'reporting' } });
+  const s1t = await signToken(env, 'S1');
+  const sbq = (await call('GET', '/api/student-today?studentId=S1', { token: s1t })).j;
+  ok('bell: a requirement without Notify does not remind students', !(sbq.alerts.requirements || []).some(r => r.requirementId === quiet.j.requirementId));
+  ok('requirement list carries the Notify flag', (await call('GET', '/api/requirements?courseId=TL1', { token: L1 })).j.requirements.find(r => r.Requirement_ID === bq.j.requirementId).Notify === 1);
+  const ch = await call('GET', '/api/student-requirements?courseId=TL1&studentId=S1', { token: s1t });
+  const chIds = (ch.j.requirements || []).map(r => r.requirementId);
+  ok('student choices: group requirements of own group, the quiet one too', ch.s === 200 && chIds.includes(bq.j.requirementId) && chIds.includes(quiet.j.requirementId) && chIds.includes(ind.j.requirementId) && ch.j.requirements.find(r => r.requirementId === bq.j.requirementId).group === 'Alpha', JSON.stringify(ch.j));
+  const ch3 = (await call('GET', '/api/student-requirements?courseId=TL1&studentId=S3R', { token: await signToken(env, 'S3R') })).j.requirements.map(r => r.requirementId);
+  ok('student choices: no group, no group requirements', ch3.includes(ind.j.requirementId) && !ch3.includes(bq.j.requirementId));
+  ok('student choices: cannot read another student\'s', (await call('GET', '/api/student-requirements?courseId=TL1&studentId=S2', { token: s1t })).s === 403);
+  {
+    const realFetch = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ success: true, fileUrl: 'https://drive.test/rq' }), { status: 200 }); env.GAS_WEBHOOK_URL = 'https://gas.test/exec';
+    sql.exec("update Users set account_status='Active' where User_ID in ('S1','S2','S3R')");
+    const meta = (o) => ({ courseId: 'TL1', studentId: 'S1', term: 'MidTerm', title: 'Poster', description: 'My poster', type: 'file', filename: 'poster.pdf', mimeType: 'application/pdf', pathParts: ['General', 'Submitted'], base64: 'QUJD', ...o });
+    const up = (tok, o) => call('POST', '/api/upload-submission', { token: tok, body: meta(o) });
+    const good = await up(s1t, { requirementId: quiet.j.requirementId });
+    ok('upload tagged to a requirement by the student', good.s === 201 && sql.prepare("select count(*) n from Submissions where Student_ID='S1' and Title='Poster' and Requirement_ID = ?").get(quiet.j.requirementId).n === 1, JSON.stringify(good.j));
+    const sq = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${quiet.j.requirementId}`, { token: L1 })).j;
+    ok('tagged upload shows in the requirement status', sq.parties.find(p => p.name === 'Alpha').uploads.length === 1);
+    ok('requirement of another class is refused', (await up(s1t, { requirementId: 'nope' })).s === 400);
+    ok('no group, no group requirement', (await up(await signToken(env, 'S3R'), { studentId: 'S3R', requirementId: quiet.j.requirementId })).s === 400);
+    ok('upload without a requirement still works', (await up(s1t, { title: 'Plain' })).s === 201);
+    globalThis.fetch = realFetch;
+  }
   const del = await call('POST', '/api/requirement-delete', { token: L1, body: { courseId: 'TL1', requirementId: rid } });
   const cls2 = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('deleting a requirement unlinks its uploads', del.s === 200 && cls2.find(x => x.Submission_ID === 'RQ1').Requirement_ID === null);

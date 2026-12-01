@@ -512,6 +512,10 @@ const DashboardUI = {
                     <div id="submitDocSuccess" class="hidden bg-green-100 text-green-700 p-3 rounded text-sm font-medium"></div>
                     <div id="submitDocForStudent" class="hidden bg-blue-50 border border-blue-200 text-blue-800 p-2 rounded text-xs font-bold"></div>
 
+                    <div id="submitRequirementBox" class="hidden">
+                        <label for="submitRequirement" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">For requirement (optional)</label>
+                        <select id="submitRequirement" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 outline-none bg-gray-50 text-sm"><option value="">Not for a requirement</option></select>
+                    </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Term</label>
                         <select id="submitTerm" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 outline-none bg-gray-50 text-sm">

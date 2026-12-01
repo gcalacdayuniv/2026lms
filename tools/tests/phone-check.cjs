@@ -41,6 +41,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { key: 'Gamma', name: 'Gamma', members: ['Cruz, Ana', 'Reyes, Ben'], status: 'submitted', late: false, duplicate: true, uploads: [{ submissionId: 'D1', fileUrl: 'https://example.com/g1', title: 'Gamma report', time: '2026-10-30 02:00:00', late: false }, { submissionId: 'D2', fileUrl: 'https://example.com/g2', title: 'Gamma report v2', time: '2026-10-31 02:00:00', late: false }] },
         { key: 'Beta', name: 'Beta', members: ['Lim, Cy'], status: 'late', late: true, duplicate: false, uploads: [{ submissionId: 'U1', fileUrl: 'https://example.com/f1', title: 'Network Report', time: '2026-11-30 02:00:00', late: true }] },
         { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
+    if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: '2026-12-05T17:00', overdue: false, setId: 'individual', group: '', submitted: false }] };
     if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
     if (p === '/api/link-submission') { const b = JSON.parse(req.postData() || '{}'); if (b.submissionId === 'U3' && b.requirementId && !b.force) return { __status: 409, error: 'This already has an upload.', duplicate: true }; return { success: true }; }
     if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
@@ -135,10 +136,10 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     let rqSaved = null; page.on('request', rq2 => { if (rq2.url().includes('/api/requirement-save')) rqSaved = rq2.postData(); });
     await page.click('[data-rq-back]'); await page.waitForTimeout(400);
     await page.click('[data-rq-new]'); await page.waitForTimeout(500); await look('requirement form');
-    await page.fill('#rqTitle', 'Narrative 2'); await page.selectOption('#rqCategory', 'Narrative'); await page.fill('#rqDeadline', '2026-12-20T17:00'); await page.selectOption('#rqSet', 'individual');
+    await page.fill('#rqTitle', 'Narrative 2'); await page.selectOption('#rqCategory', 'Narrative'); await page.fill('#rqDeadline', '2026-12-20T17:00'); await page.selectOption('#rqSet', 'individual'); await page.check('#rqNotify');
     await page.click('#rqSave'); await page.waitForTimeout(700);
     const rqBody = rqSaved ? JSON.parse(rqSaved) : {};
-    if (rqBody.title !== 'Narrative 2' || rqBody.category !== 'Narrative' || rqBody.deadline !== '2026-12-20T17:00' || rqBody.setId !== 'individual' || rqBody.term !== 'MidTerm' || await page.evaluate(() => !!document.getElementById('requirementFormModal'))) errors.push('requirement save wrong: ' + rqSaved);
+    if (rqBody.title !== 'Narrative 2' || rqBody.category !== 'Narrative' || rqBody.deadline !== '2026-12-20T17:00' || rqBody.setId !== 'individual' || rqBody.notify !== true || rqBody.term !== 'MidTerm' || await page.evaluate(() => !!document.getElementById('requirementFormModal'))) errors.push('requirement save wrong: ' + rqSaved);
     await page.click('#ugTabUploads'); await page.waitForTimeout(300);
     // link an upload: the row shows Late (its file is in the requirement's late list); a second upload for the same group asks first
     let linkBody = null; page.on('request', rq3 => { if (rq3.url().includes('/api/link-submission')) linkBody = rq3.postData(); });
@@ -177,11 +178,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('manageUploadDocBtn')?.click()); await page.waitForTimeout(500); await look('lecturer upload form');
     const banner = await page.evaluate(() => { const m = document.getElementById('submitDocModal'); const b = document.getElementById('submitDocForStudent'); return m && !m.classList.contains('hidden') && b ? b.textContent : ''; });
     if (!banner.includes('Student Number 0')) errors.push('lecturer upload form did not open for the student (banner: "' + banner + '")');
+    const rqSel = await page.evaluate(() => { const b = document.getElementById('submitRequirementBox'), s = document.getElementById('submitRequirement'); return { shown: !!b && !b.classList.contains('hidden'), text: s ? s.textContent : '', noHtml: !!s && !s.querySelector('b') }; });
+    if (!rqSel.shown || !rqSel.text.includes('Poster <b>x</b>') || !rqSel.noHtml) errors.push('requirement picker missing or unescaped: ' + JSON.stringify(rqSel));
+    await page.selectOption('#submitRequirement', 'RQ1'); await page.waitForTimeout(300);
+    if (await page.evaluate(() => document.getElementById('submitTerm').value) !== 'FinalTerm') errors.push('choosing a requirement did not set the term');
     await page.selectOption('#submitTerm', 'MidTerm'); await page.fill('#submitTitle', 'Report'); await page.fill('#submitDesc', 'Group report');
     await page.selectOption('#submissionType', 'url'); await page.fill('#submitUrlInput', 'https://example.com/report');
     await page.click('#submitDocBtn'); await page.waitForTimeout(1200);
     let sent = null; try { sent = JSON.parse(decodeURIComponent(sentMeta || '')); } catch (e) { /* not sent */ }
-    if (!sent || sent.studentId !== 'S0' || sent.courseId !== 'C1') errors.push('lecturer upload was not sent for the selected student: ' + JSON.stringify(sent));
+    if (!sent || sent.studentId !== 'S0' || sent.courseId !== 'C1' || sent.requirementId !== 'RQ1') errors.push('lecturer upload was not sent for the selected student: ' + JSON.stringify(sent));
     // Record Scores: a score above the max is allowed and flagged as extra credit.
     await page.evaluate(() => document.getElementById('openScoresModalBtn')?.click()); await page.waitForTimeout(900);
     await page.fill('#scMax', '20'); await page.fill('.score-input', '25'); await page.waitForTimeout(200); await look('record scores extra credit');

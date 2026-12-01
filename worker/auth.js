@@ -147,6 +147,7 @@ export const RULES = {
     'GET /api/student-sheet-review': { who: 'any', self: ['studentId'] },
     'POST /api/upload-submission': { who: 'any' },
     'GET /api/default-upload-term': { who: 'any', enrolled: true },
+    'GET /api/student-requirements': { who: 'any', self: ['studentId'], enrolled: true },
     'POST /api/upload-chunk': { who: 'any' },
     'POST /api/finish-chunked-upload': { who: 'any' },
 

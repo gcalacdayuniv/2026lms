@@ -5,6 +5,7 @@
 import { callGas } from './gas.js';
 import { groupNameIn, REPORTING } from './groups.js';
 import { ensureRequirements } from './schema.js';
+import { requirementProblem } from './requirements.js';
 
 // A 25 MB file is about 33.4 MB of base64 text. Leave a little room for the wrapper.
 const MAX_SINGLE_BODY_BYTES = 36 * 1024 * 1024;
@@ -126,6 +127,10 @@ async function verifyUploader(env, meta, user = null) {
             throw new UploadError('Group members must be in the same group as the student.', 403);
         }
     }
+
+    // A student may tag the upload to a requirement of this class that applies to them.
+    const problem = await requirementProblem(env, meta);
+    if (problem) throw new UploadError(problem, 400);
 }
 
 // Validates the chunk details sent in the X-Chunk-Meta header.
@@ -204,6 +209,8 @@ export function defaultUploadTerm(course, now = new Date()) {
 
 // Saves the Submissions row(s) after the file reached Drive.
 async function recordSubmission(env, body, fileUrl) {
+    await ensureRequirements(env);   // adds Submissions.Requirement_ID
+    const reqId = body.requirementId ? String(body.requirementId) : null;
     const isGroup = body.isGroup;
     const includedMembers = body.includedMembers || [];
 
@@ -225,8 +232,8 @@ async function recordSubmission(env, body, fileUrl) {
 
     const subId = crypto.randomUUID();
     await env.DB.prepare(
-        `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
-    ).bind(subId, body.courseId, body.studentId, body.term, body.title, finalDescription, body.type, fileUrl).run();
+        `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Requirement_ID, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+    ).bind(subId, body.courseId, body.studentId, body.term, body.title, finalDescription, body.type, fileUrl, reqId).run();
 
     if (isGroup && includedMembers.length > 0) {
         const statements = [];
@@ -234,8 +241,8 @@ async function recordSubmission(env, body, fileUrl) {
             const mSubId = crypto.randomUUID();
             statements.push(
                 env.DB.prepare(
-                    `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
-                ).bind(mSubId, body.courseId, memberId, body.term, body.title, finalDescription, body.type, fileUrl)
+                    `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Requirement_ID, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+                ).bind(mSubId, body.courseId, memberId, body.term, body.title, finalDescription, body.type, fileUrl, reqId)
             );
         }
         await env.DB.batch(statements);

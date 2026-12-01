@@ -306,6 +306,8 @@ export const ensureRequirements = once(async (env) => {
         env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_requirements_course ON Submission_Requirements (Course_ID)")
     ]);
     try { await env.DB.prepare("ALTER TABLE Submissions ADD COLUMN Requirement_ID TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    // Notify = 1: students in the requirement's groups get a bell reminder until they submit (the lecturer chooses per requirement).
+    try { await env.DB.prepare("ALTER TABLE Submission_Requirements ADD COLUMN Notify INTEGER DEFAULT 0").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
 });
 
 // Group sets: several named sets of groups per class (for different activities). The "Reporting" set is not stored here;

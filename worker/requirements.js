@@ -4,7 +4,8 @@
 // who has not submitted, and who has more than one upload for the same thing (a duplicate).
 //   GET  /api/requirements?courseId                    -> { requirements: [{ ..., counts, lateFiles, dupFiles }] }
 //   GET  /api/requirement-status?courseId&requirementId -> { requirement, parties: [{ key, name, members, status, late, duplicate, uploads }], unplaced }
-//   POST /api/requirement-save    { courseId, requirementId?, title, term, category, deadline, setId }
+//   POST /api/requirement-save    { courseId, requirementId?, title, term, category, deadline, setId, notify }  (notify: remind students in their bell until they submit)
+//   GET  /api/student-requirements?courseId&studentId   what a student can tag an upload to (student self, enrolled; see auth.js)
 //   POST /api/requirement-delete  { courseId, requirementId }   (its uploads become "not linked")
 //   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
 // Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
@@ -86,11 +87,11 @@ const LECTURER_PAST_DAYS = 30; // a lecturer keeps seeing "not submitted" this l
 const LECTURER_AHEAD_DAYS = 7; // ...and starts seeing it this long before
 const BELL_MAX = 10;
 
-async function requirementsOf(env, courseIds) {
+async function requirementsOf(env, courseIds, onlyNotify = false) {
     if (!courseIds.length) return [];
     await ensureGroupTables(env); await ensureRequirements(env);
     const marks = courseIds.map(() => '?').join(',');
-    return ((await env.DB.prepare(`SELECT * FROM Submission_Requirements WHERE Course_ID IN (${marks}) ORDER BY Created_At LIMIT 100`).bind(...courseIds).all()).results) || [];
+    return ((await env.DB.prepare(`SELECT * FROM Submission_Requirements WHERE Course_ID IN (${marks})${onlyNotify ? ' AND COALESCE(Notify, 0) = 1' : ''} ORDER BY Created_At LIMIT 100`).bind(...courseIds).all()).results) || [];
 }
 const byDeadline = (a, b) => (deadlineMs(a.deadline) ?? Infinity) - (deadlineMs(b.deadline) ?? Infinity);
 
@@ -107,28 +108,58 @@ export async function lecturerNotSubmitted(env, courseIds, now = Date.now()) {
   return out.sort(byDeadline).slice(0, BELL_MAX);
 }
 
-// The student's bell: requirements for their own classes that their group (or they) have not submitted yet.
+// The student's bell: requirements (the lecturer turned Notify on) for their own classes that their group (or they) have not submitted yet.
 export async function studentOpenRequirements(env, studentId, courseIds, now = Date.now()) {
   const out = [];
-  for (const r of await requirementsOf(env, courseIds)) {
+  for (const r of await requirementsOf(env, courseIds, true)) {
     const dl = deadlineMs(r.Deadline);
     if (dl != null && dl < now - NAG_PAST_DAYS * DAY) continue;
-    let members = [studentId], group = '';
-    if (r.Set_ID !== INDIVIDUAL) {
-      const rows = await setRows(env, r.Course_ID, r.Set_ID);
-      const mine = rows.find(m => m.Student_ID === studentId);
-      if (!mine) continue;                       // not in a group of this set: nothing is expected from them
-      group = mine.Group_Name;
-      members = rows.filter(m => m.Group_Name === group).map(m => m.Student_ID);
-    }
-    const marks = members.map(() => '?').join(',');
-    const done = await env.DB.prepare(`SELECT 1 AS ok FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${marks}) LIMIT 1`).bind(r.Course_ID, r.Requirement_ID, ...members).first();
-    if (!done) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, category: r.Category, deadline: r.Deadline || '', overdue: dl != null && dl < now, group });
+    const party = await partyOf(env, r, studentId);
+    if (!party) continue;
+    const done = await hasUpload(env, r, party.members);
+    if (!done) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, category: r.Category, deadline: r.Deadline || '', overdue: dl != null && dl < now, group: party.group });
   }
   return out.sort(byDeadline).slice(0, BELL_MAX);
 }
 
+// The student's own party for a requirement: who counts as "us" (the student, or every member of their group in that set).
+async function partyOf(env, r, studentId) {
+    if (r.Set_ID === INDIVIDUAL) return { members: [studentId], group: '' };
+    const rows = await setRows(env, r.Course_ID, r.Set_ID);
+    const mine = rows.find(m => m.Student_ID === studentId);
+    if (!mine) return null;                      // not in a group of this set: nothing is expected from them
+    return { members: rows.filter(m => m.Group_Name === mine.Group_Name).map(m => m.Student_ID), group: mine.Group_Name };
+}
+const hasUpload = async (env, r, members) => !!(await env.DB.prepare(`SELECT 1 AS ok FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${members.map(() => '?').join(',')}) LIMIT 1`).bind(r.Course_ID, r.Requirement_ID, ...members).first());
+
+// What a student can tag an upload to: every requirement of the class that applies to them (shown whether or not the bell reminds them).
+export async function studentRequirementChoices(env, courseId, studentId, now = Date.now()) {
+  const out = [];
+  for (const r of await requirementsOf(env, [courseId])) {
+    const party = await partyOf(env, r, studentId);
+    if (!party) continue;
+    const dl = deadlineMs(r.Deadline);
+    out.push({ requirementId: r.Requirement_ID, title: r.Title, term: r.Term, category: r.Category, deadline: r.Deadline || '', overdue: dl != null && dl < now, setId: r.Set_ID, group: party.group, submitted: await hasUpload(env, r, party.members) });
+  }
+  return out;
+}
+
+// Used by the upload routes: null when the requirement may be used for this upload, otherwise the message to show.
+export async function requirementProblem(env, meta) {
+  if (!meta || !meta.requirementId) return null;
+  await ensureGroupTables(env); await ensureRequirements(env);
+  const r = await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(String(meta.requirementId), String(meta.courseId)).first();
+  if (!r) return 'That requirement is not part of this class.';
+  if (!await partyOf(env, r, meta.studentId)) return 'This requirement is for students who are in a group of that set.';
+  return null;
+}
+
 export async function handleRequirements(request, env, path, url, corsHeaders, user = null) {
+    if (request.method === 'GET' && path === '/api/student-requirements') {
+        const courseId = String(url.searchParams.get('courseId') || ''), studentId = String(url.searchParams.get('studentId') || '');
+        if (!courseId || !studentId) return json({ error: 'Missing courseId or studentId' }, 400, corsHeaders);
+        return json({ success: true, requirements: await studentRequirementChoices(env, courseId, studentId) }, 200, corsHeaders);
+    }
     const mine = ['/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
     if (!mine.includes(path)) return null;
     await ensureGroupTables(env);
@@ -164,6 +195,7 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         const title = String(body.title == null ? '' : body.title).trim();
         const deadline = String(body.deadline || '').trim();
         const setId = String(body.setId || '').trim();
+        const notify = body.notify ? 1 : 0;
         if (!title || title.length > 150) return json({ error: 'Title is required (150 characters maximum).' }, 400, corsHeaders);
         if (!TERMS.includes(body.term)) return json({ error: 'Invalid term.' }, 400, corsHeaders);
         if (!CATEGORIES.includes(body.category)) return json({ error: 'Invalid category.' }, 400, corsHeaders);
@@ -171,15 +203,15 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         if (setId !== INDIVIDUAL && !await setBelongs(env, courseId, setId)) return json({ error: 'Group set not found.' }, 400, corsHeaders);
         if (body.requirementId) {
             if (!await getReq(body.requirementId)) return json({ error: 'Requirement not found' }, 404, corsHeaders);
-            await env.DB.prepare('UPDATE Submission_Requirements SET Title = ?, Term = ?, Category = ?, Deadline = ?, Set_ID = ? WHERE Requirement_ID = ? AND Course_ID = ?')
-                .bind(title, body.term, body.category, deadline || null, setId, body.requirementId, courseId).run();
+            await env.DB.prepare('UPDATE Submission_Requirements SET Title = ?, Term = ?, Category = ?, Deadline = ?, Set_ID = ?, Notify = ? WHERE Requirement_ID = ? AND Course_ID = ?')
+                .bind(title, body.term, body.category, deadline || null, setId, notify, body.requirementId, courseId).run();
             return json({ success: true, requirementId: body.requirementId }, 200, corsHeaders);
         }
         const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM Submission_Requirements WHERE Course_ID = ?').bind(courseId).first();
         if ((n && n.n) >= MAX_REQUIREMENTS) return json({ error: 'Too many requirements for one class.' }, 400, corsHeaders);
         const id = crypto.randomUUID();
-        await env.DB.prepare('INSERT INTO Submission_Requirements (Requirement_ID, Course_ID, Title, Term, Category, Deadline, Set_ID) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .bind(id, courseId, title, body.term, body.category, deadline || null, setId).run();
+        await env.DB.prepare('INSERT INTO Submission_Requirements (Requirement_ID, Course_ID, Title, Term, Category, Deadline, Set_ID, Notify) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind(id, courseId, title, body.term, body.category, deadline || null, setId, notify).run();
         return json({ success: true, requirementId: id }, 200, corsHeaders);
     }
 

@@ -64,7 +64,7 @@ export const Requirements = {
                 <span class="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">${esc(TERM_LABEL[r.Term] || r.Term)}</span>
                 <span class="text-[10px] font-black uppercase tracking-wider bg-gray-100 text-gray-800 px-1.5 py-0.5 rounded">${esc(r.Category)}</span>
             </span>
-            <span class="block text-xs text-gray-700 mt-1"><i class="fa-solid fa-users mr-1" aria-hidden="true"></i>${esc(r.SetName || '')} · <span class="${warn ? 'text-red-700 font-bold' : ''}">${esc(deadlineText(r.Deadline))}${warn ? ' (passed)' : ''}</span></span>
+            <span class="block text-xs text-gray-700 mt-1"><i class="fa-solid fa-users mr-1" aria-hidden="true"></i>${esc(r.SetName || '')} · <span class="${warn ? 'text-red-700 font-bold' : ''}">${esc(deadlineText(r.Deadline))}${warn ? ' (passed)' : ''}</span>${r.Notify ? ' · <i class="fa-regular fa-bell" aria-hidden="true"></i> Students reminded' : ''}</span>
             <span class="flex flex-wrap gap-1.5 mt-2">
                 ${chip('bg-green-100 text-green-800', 'fa-circle-check', `${c.submitted} of ${c.total} submitted`)}
                 ${c.missing ? chip('bg-red-100 text-red-800', 'fa-circle-xmark', `${c.missing} not submitted`) : ''}
@@ -139,11 +139,12 @@ export const Requirements = {
                             <option value="individual"${sel('individual', r.Set_ID)}>Each student</option>
                             ${st.sets.map(s => `<option value="${esc(s.Set_ID)}"${sel(s.Set_ID, r.Set_ID)}>Each group in: ${esc(s.Name)}</option>`).join('')}
                         </select></div>
+                    <label class="flex items-start gap-3 min-h-[44px] py-1 cursor-pointer"><input id="rqNotify" type="checkbox" class="mt-1 w-5 h-5 shrink-0"${existing && existing.Notify ? ' checked' : ''}><span class="text-sm text-gray-800"><span class="font-bold">Remind students in their bell</span> until their group (or they) submit this.</span></label>
                 </div>
                 <button type="button" id="rqSave" class="mt-4 w-full min-h-[44px] rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">Save requirement</button>`
         });
         $('rqSave').addEventListener('click', async () => {
-            const body = { courseId: st.courseId, requirementId: existing ? existing.Requirement_ID : undefined, title: $('rqTitle').value.trim(), term: $('rqTerm').value, category: $('rqCategory').value, deadline: $('rqDeadline').value, setId: $('rqSet').value };
+            const body = { courseId: st.courseId, requirementId: existing ? existing.Requirement_ID : undefined, title: $('rqTitle').value.trim(), term: $('rqTerm').value, category: $('rqCategory').value, deadline: $('rqDeadline').value, setId: $('rqSet').value, notify: $('rqNotify').checked };
             const er = $('rqError');
             if (!body.title) { er.textContent = 'Enter what must be submitted.'; er.classList.remove('hidden'); return; }
             const btn = $('rqSave'); btn.disabled = true;

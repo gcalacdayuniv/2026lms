@@ -444,6 +444,7 @@ const compareTerms = (a, b) => {
 
 document.addEventListener('change', (e) => {
     if (e.target && e.target.id === 'groupUploadSet') CourseDashboard.loadUploadSetMembers().catch(() => {});
+    if (e.target && e.target.id === 'submitRequirement') CourseDashboard.pickRequirement().catch(() => {});
     if (!e.target || e.target.id !== 'courseTermFilter') return;
     CourseDashboard.view = e.target.value === 'archived' ? 'archived' : 'active';   // My classes / Archived classes
     if (CourseDashboard.repaintLecturer) CourseDashboard.repaintLecturer();
@@ -516,6 +517,8 @@ export const CourseDashboard = {
             apiFetch(`/api/default-upload-term?courseId=${courseId}`).then(r => { if (r && r.term) termSel.value = r.term; }).catch(() => {});
         }
 
+        CourseDashboard.loadRequirementChoices(courseId, studentId);
+
         if (!section || !list) return;
         section.classList.add('hidden');
         list.classList.add('hidden');
@@ -533,6 +536,34 @@ export const CourseDashboard = {
         } catch (err) {
             console.error("Failed to load groups", err);
         }
+    },
+
+    // "For requirement": the requirements of this class that apply to the student (the lecturer's list, whether or not the bell reminds them).
+    requirementChoices: [],
+    loadRequirementChoices: async (courseId, studentId) => {
+        const box = document.getElementById('submitRequirementBox'), sel = document.getElementById('submitRequirement');
+        if (!box || !sel) return;
+        CourseDashboard.requirementChoices = [];
+        sel.innerHTML = '<option value="">Not for a requirement</option>'; box.classList.add('hidden');
+        try {
+            const d = await apiFetch(`/api/student-requirements?courseId=${encodeURIComponent(courseId)}&studentId=${encodeURIComponent(studentId)}`);
+            const list = (d && d.requirements) || [];
+            if (!list.length) return;
+            CourseDashboard.requirementChoices = list;
+            const due = (r) => { const ms = r.deadline ? Date.parse(`${r.deadline}:00+08:00`) : NaN; return Number.isFinite(ms) ? ' · ' + (r.overdue ? 'was due ' : 'due ') + new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : ''; };
+            sel.innerHTML = '<option value="">Not for a requirement</option>' + list.map(r => `<option value="${escapeHtml(r.requirementId)}">${escapeHtml(r.title)}${escapeHtml(due(r))}${r.submitted ? ' · already submitted' : ''}</option>`).join('');
+            box.classList.remove('hidden');
+        } catch (err) { /* the choice is optional: the form works without it */ }
+    },
+
+    // Choosing a requirement fills the term and, for a group requirement, the "Upload as" set and its members.
+    pickRequirement: async () => {
+        const r = CourseDashboard.requirementChoices.find(x => x.requirementId === document.getElementById('submitRequirement').value);
+        if (!r) return;
+        const termSel = document.getElementById('submitTerm'); if (termSel) termSel.value = r.term;
+        const picker = document.getElementById('groupUploadSet');
+        if (r.setId !== 'individual' && picker && [...picker.options].some(o => o.value === r.setId)) { picker.value = r.setId; await CourseDashboard.loadUploadSetMembers(); }
+        else if (r.setId === 'individual' && picker) { picker.value = ''; await CourseDashboard.loadUploadSetMembers(); }
     },
 
     // Members of the student's group in the chosen set (nothing when "Individual" is chosen).
@@ -655,7 +686,8 @@ export const CourseDashboard = {
                 pathParts: [courseYearSection, "Submitted"],
                 isGroup: isGroup,
                 groupSetId: isGroup ? uploadAs.value : undefined,
-                includedMembers: includedMembers
+                includedMembers: includedMembers,
+                requirementId: (document.getElementById('submitRequirement') || {}).value || undefined
             };
 
             progressText.textContent = 'Starting upload...';
