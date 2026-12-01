@@ -68,6 +68,14 @@ export const Skeleton = {
 
     rosterRows: (count = 8) => times(count, rosterRow),
 
+    // Generic list of two-line rows (small panels, modals, lists). Label is read by screen readers.
+    list: (label = 'Loading…', count = 4) => live(label, `<div class="space-y-3 py-2">${times(count, () =>
+        `<div class="flex items-center gap-3">${b('w-10 h-10 rounded-full flex-shrink-0')}<div class="space-y-2 flex-1">${b('h-3.5 w-3/4')}${b('h-2.5 w-1/2')}</div></div>`)}</div>`),
+
+    // A few text lines (notes, short panels).
+    lines: (label = 'Loading…', count = 3) => live(label, `<div class="space-y-2 py-2">${times(count, (i) =>
+        b(`h-3 ${i === count - 1 ? 'w-2/3' : 'w-full'}`))}</div>`),
+
     // Full class screen: header, title, toolbar and roster rows.
     classScreen: () => live('Loading class…', `
         <header class="bg-blue-700 shadow-md fixed top-0 w-full z-40">

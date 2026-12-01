@@ -377,7 +377,7 @@ export const CourseClass = {
         const filterYear = document.getElementById('filterYear')?.value || '';
         const filterSection = document.getElementById('filterSection')?.value || '';
 
-        listContainer.innerHTML = '<div class="text-center py-10 text-gray-500 text-sm"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2 text-blue-600"></i><br>Loading students...</div>';
+        listContainer.innerHTML = Skeleton.list('Loading students…', 6);
 
         try {
             let url = `/api/unenrolled-students?courseId=${courseId}`;

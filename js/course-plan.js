@@ -9,6 +9,7 @@ const post = apiPost;
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
+import { Skeleton } from './skeletons.js';
 
 const $ = (id) => document.getElementById(id);
 const courseIdNow = () => window.location.hash.replace('#class-', '');
@@ -64,7 +65,7 @@ export const CoursePlan = {
     open: async () => {
         CoursePlan.ensurePage();
         $('coursePlanModal').classList.remove('hidden');
-        $('coursePlanBody').innerHTML = '<p class="text-sm text-gray-400 italic py-4">Loading...</p>';
+        $('coursePlanBody').innerHTML = Skeleton.list('Loading plan…', 4);
         try { await CoursePlan.load(courseIdNow()); CoursePlan.paint(); }
         catch (err) { $('coursePlanBody').innerHTML = `<p class="text-sm text-red-600 font-bold py-4">${esc(err.message || 'Could not load the plan.')}</p>`; }
     },

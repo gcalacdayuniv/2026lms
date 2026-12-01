@@ -4,6 +4,7 @@
 import { apiFetch, apiPost } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml } from './html-utils.js';
+import { Skeleton } from './skeletons.js';
 
 const $ = (id) => document.getElementById(id);
 const fmtDate = (v) => {
@@ -56,7 +57,7 @@ export const LecturerNotes = {
         LecturerNotes.notes = [];
         LecturerNotes.editingId = null;
         const mine = ++LecturerNotes.token;
-        LecturerNotes.paint('<div class="text-xs text-gray-400 italic py-2">Loading notes...</div>');
+        LecturerNotes.paint(Skeleton.lines('Loading notes…', 3));
         try {
             const res = await apiFetch(`/api/lecturer-notes?courseId=${encodeURIComponent(courseId)}&studentId=${encodeURIComponent(studentId)}&_t=${Date.now()}`);
             if (mine !== LecturerNotes.token) return;

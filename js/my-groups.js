@@ -3,6 +3,7 @@
 import { apiFetch, AppState } from './globals.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
+import { Skeleton } from './skeletons.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -16,7 +17,7 @@ export const MyGroups = {
             if (!modal) return;
             modal.classList.remove('hidden');
             const list = byId('myGroupsList');
-            list.innerHTML = '<div class="text-center text-sm text-gray-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading...</div>';
+            list.innerHTML = Skeleton.list('Loading groups…', 3);
             // the student summary stores the class id on its buttons (the hash is not always #class-<id> on this screen)
             const courseId = byId('openMyGroupsBtn').dataset.courseId || byId('openSubmitDocModalBtn')?.dataset.courseId || window.location.hash.replace('#class-', '');
             try {

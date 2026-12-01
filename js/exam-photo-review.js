@@ -9,6 +9,7 @@
 import { apiFetch, apiPost, AppState } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { Skeleton } from './skeletons.js';
 
 const $ = (id) => document.getElementById(id);
 const PARALLEL = 3;
@@ -61,7 +62,7 @@ export const ExamPhotoReview = {
                 <div class="min-w-0 flex-1"><h3 class="text-base font-black text-gray-800 truncate"><i class="fa-solid fa-camera text-blue-600 mr-2" aria-hidden="true"></i>Exam photos</h3>
                     <p id="epSub" class="text-xs text-gray-500 truncate">${byStudent ? esc(opts.name || '') + ' &middot; all exams in this class' : 'By student &middot; taken at the start and every 30 seconds'}</p></div>
             </div>
-            <div id="epBody" class="flex-1 min-h-0 overflow-y-auto py-3" style="padding-left:${PAD};padding-right:${PAD}"><p class="text-sm text-gray-500">Loading...</p></div>
+            <div id="epBody" class="flex-1 min-h-0 overflow-y-auto py-3" style="padding-left:${PAD};padding-right:${PAD}">${Skeleton.list('Loading…', 4)}</div>
             <div id="epSelBar" class="hidden shrink-0 border-t border-gray-200 bg-white py-2 flex items-center gap-2" style="padding-left:${PAD};padding-right:${PAD};padding-bottom:max(0.5rem, env(safe-area-inset-bottom))">
                 <span id="epSelCount" class="flex-1 text-sm font-bold text-gray-800" role="status">0 selected</span>
                 <button type="button" data-ep-select-all class="min-h-[44px] px-3 rounded-md border border-gray-300 text-sm font-bold text-gray-700">Select shown</button>
@@ -445,7 +446,7 @@ const adminDlg = {
     refresh: () => { const v = adminDlg.view; if (!$('adminPhotosDlg') || !v) return; if (v.courseId) adminDlg.exams(v.courseId, v.title); else adminDlg.classes(); },
     classes: async () => {
         adminDlg.view = {};
-        adminDlg.show('<p class="text-sm text-gray-500">Loading...</p>', 'All classes · Admin only', false);
+        adminDlg.show(Skeleton.list('Loading…', 4), 'All classes · Admin only', false);
         try {
             const res = await apiFetch('/api/admin-exam-photos');
             const list = res.classes || [];
@@ -458,7 +459,7 @@ const adminDlg = {
     },
     exams: async (courseId, title) => {
         adminDlg.view = { courseId, title };
-        adminDlg.show('<p class="text-sm text-gray-500">Loading...</p>', title, true);
+        adminDlg.show(Skeleton.list('Loading…', 4), title, true);
         try {
             const res = await apiFetch(`/api/admin-exam-photos?courseId=${encodeURIComponent(courseId)}`);
             const list = res.exams || [];

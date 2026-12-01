@@ -9,6 +9,7 @@ import { escapeHtml as esc } from './html-utils.js';
 import { CourseScanReview, keyOfSheet } from './course-scan-review.js';
 import { gradeScanSet } from './scan-grade.js';
 import { itemLabel } from './scan-items.js';
+import { Skeleton } from './skeletons.js';
 
 const LETTERS = 'ABCDE';
 const BLANK = -1;
@@ -88,7 +89,7 @@ export const CourseScanRecords = {
     load: async () => {
         CourseScanRecords.courseId = window.location.hash.startsWith('#class-') ? window.location.hash.replace('#class-', '') : '';
         CourseScanRecords.detail = null;
-        CourseScanRecords.paint('<div class="text-sm text-gray-500 italic text-center py-10">Loading saved scans...</div>');
+        CourseScanRecords.paint(Skeleton.list('Loading saved scans…', 5));
         try {
             const res = await apiFetch(`/api/scan-sessions?courseId=${CourseScanRecords.courseId}&_t=${new Date().getTime()}`);
             CourseScanRecords.sessions = res.sessions || [];

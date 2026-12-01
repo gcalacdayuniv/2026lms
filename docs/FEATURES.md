@@ -987,3 +987,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - On phones the attendance marks (Present / Late / Excused / Absent), the points box and its +/- buttons, **Mark All Present** (now `text-xs`, 44px tall) and the Record Scores boxes are all at least 44px tall. Rows are a little taller, so about one fewer student fits on the screen.
 - Already in place and unchanged: Mark All Present (and "Mark Shown Present" while a filter is on) shows an **Undo** toast that restores every row, and a swipe on a row marks Present / Absent.
 - Tests: phone-check.cjs fails if any attendance control is under 44px. Deploy: site files only (sw `portal-shell-v187`).
+
+## Loading placeholders (skeletons everywhere)
+- What: plain "Loading..." text and spinners replaced by grey skeleton blocks (`Skeleton.list(label, n)`, `Skeleton.lines(label, n)` in `js/skeletons.js`; one screen-reader label, blocks hidden) on: My Groups, unenrolled students list, no-class days, attendance dates, Course Plan, saved scans, lecturer notes, Share exam, exam photo review (and its admin lists).
+- Rules: placeholders are static markup (no user data). Select placeholders and button "Loading..." labels are unchanged.
+- Tests: phone-check "skeleton helpers" check; run-tests and axe (light + dark) clean.
+- Deploy: site files only (sw `portal-shell-v188`). No Worker, Apps Script or secrets.

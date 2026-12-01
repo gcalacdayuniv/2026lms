@@ -3,6 +3,7 @@
 import { apiFetch, AppState, apiPost } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { Skeleton } from './skeletons.js';
 
 export const ExamShare = {
     open: async (examId, title, onDone) => {
@@ -13,7 +14,7 @@ export const ExamShare = {
                     </div>
                     <button type="button" id="examShareClose" data-overlay-close aria-label="Close" class="w-10 h-10 rounded text-gray-500 hover:bg-gray-100"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
-                <div id="examShareBody" class="p-4 overflow-y-auto text-sm text-gray-600">Loading...</div>
+                <div id="examShareBody" class="p-4 overflow-y-auto text-sm text-gray-600">${Skeleton.list('Loading…', 4)}</div>
                 <div class="p-3 border-t border-gray-200 flex gap-2 justify-end">
                     <button type="button" id="examShareCancel" data-overlay-close class="px-4 py-2 rounded-md border border-gray-300 text-sm font-bold text-gray-700">Cancel</button>
                     <button type="button" id="examShareSave" class="px-4 py-2 rounded-md bg-indigo-600 text-white text-sm font-bold disabled:opacity-50" disabled>Save</button>

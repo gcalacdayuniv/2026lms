@@ -5,6 +5,7 @@ import { UI } from './ui-feedback.js';
 import { CourseAttendance } from './course-attendance.js';
 import { getWeekdayName, matchesScheduleDay } from './date-utils.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { Skeleton } from './skeletons.js';
 
 const getCourseId = () => window.location.hash.replace('#class-', '');
 const getScheduleDay = () => document.getElementById('attendanceDate')?.dataset.scheduleDay || '';
@@ -119,7 +120,7 @@ export const CourseAttendanceDates = {
         CourseAttendanceDates.selected = [];
         CourseAttendanceDates.resetPanels();
         CourseAttendanceDates.updateMergeButton();
-        list.innerHTML = '<div class="text-center py-6 text-gray-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading...</div>';
+        list.innerHTML = Skeleton.list('Loading dates…', 4);
 
         try {
             const ts = new Date().getTime();

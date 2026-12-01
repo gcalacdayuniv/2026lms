@@ -427,6 +427,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     });
     if (!sv.shown || !/saved copy/i.test(sv.text) || !sv.gone) errors.push('saved copy note: ' + JSON.stringify(sv));
 
+    // Loading placeholders: skeleton blocks with one screen-reader label, no plain "Loading..." text or spinner.
+    const sk = await page.evaluate(async () => {
+        const { Skeleton } = await import('/js/skeletons.js');
+        const host = document.createElement('div'); host.innerHTML = Skeleton.list('Loading groups…', 3) + Skeleton.lines('Loading notes…', 3);
+        const r = { blocks: host.querySelectorAll('.skeleton').length, status: host.querySelectorAll('[role="status"]').length, hidden: host.querySelectorAll('[aria-hidden="true"]').length, spinner: host.querySelectorAll('.fa-spin').length };
+        return r;
+    });
+    if (sk.blocks < 8 || sk.status !== 2 || sk.hidden !== 2 || sk.spinner) errors.push('skeleton helpers: ' + JSON.stringify(sk));
+
     await page.evaluate(() => document.querySelector('#studentTodayCard button[data-course-id="C1"]')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);

@@ -8,6 +8,7 @@ import { UI } from './ui-feedback.js';
 import { termPoints } from './participation.js';
 import { parseLocalDate, getWeekdayName, matchesScheduleDay } from './date-utils.js';
 import { AttendanceOutbox } from './attendance-outbox.js';
+import { Skeleton } from './skeletons.js';
 
 // ---- one place that paints a status on a student row (Present / Late / Absent / Excused, or null = nothing selected)
 const STATUS_CLASSES = {
@@ -452,7 +453,7 @@ export const CourseAttendance = {
         const list = document.getElementById('noClassList');
         if (!list) return;
 
-        list.innerHTML = '<div class="text-center py-4 text-gray-500 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Loading...</div>';
+        list.innerHTML = Skeleton.lines('Loading…', 2);
 
         try {
             const ts = new Date().getTime();
