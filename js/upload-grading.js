@@ -77,14 +77,29 @@ export const UploadGrading = {
                     <div class="col-span-2"><label for="ugReq" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Requirement</label>
                         <select id="ugReq" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All uploads</option><option value="__none">Not linked to a requirement</option></select></div>
                 </div>
-                <p id="ugCount" class="text-sm font-bold text-gray-700 mb-2" aria-live="polite"></p>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <p id="ugCount" class="text-sm font-bold text-gray-700" aria-live="polite"></p>
+                    <button type="button" id="ugPickBtn" aria-pressed="false" class="shrink-0 min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-xs font-bold text-blue-700 hover:bg-blue-50"><i class="fa-regular fa-square-check mr-1" aria-hidden="true"></i>Select several</button>
+                </div>
                 <div id="ugError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
                 <div id="ugList">${Skeleton.list('Loading uploads…', 5)}</div>
+                <div id="ugBulkBar" class="hidden sticky bottom-0 -mx-1 mt-3 p-3 bg-white border-t-2 border-blue-200 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] rounded-t-xl">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <p id="ugBulkCount" class="text-sm font-black text-gray-900" aria-live="polite"></p>
+                        <div class="flex gap-2">
+                            <button type="button" id="ugPickAll" class="min-h-[44px] px-3 rounded-md border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100">All shown</button>
+                            <button type="button" id="ugPickNone" class="min-h-[44px] px-3 rounded-md border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100">Clear</button>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-700 mb-1">Same grade for every selected upload. Leave a box empty to keep each upload's own grade.</p>
+                    <div class="grid grid-cols-3 gap-2">${UploadGrading.boxes('bulk', {})}</div>
+                    <button type="button" id="ugBulkApply" class="mt-2 w-full min-h-[44px] rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-50">Apply to selected</button>
+                </div>
                 </div>
                 <div id="ugReqPane" class="hidden"></div>
             </div>`
         });
-        UploadGrading.s = { courseId, items: [], saved: new Set(), split: new Set(), tab: 'uploads' };
+        UploadGrading.s = { courseId, items: [], saved: new Set(), split: new Set(), tab: 'uploads', pick: false, picked: new Set() };
         Requirements.attach(courseId, () => UploadGrading.refreshLinks());
         UploadGrading.load();
         Requirements.refresh();
@@ -156,9 +171,10 @@ export const UploadGrading = {
             : `<div class="grid grid-cols-3 gap-2 mt-2">${UploadGrading.boxes(g.key, g.grades, g.typed || {})}</div>`;
         const done = gradedG(g), some = g.members.some(m => GRADE_FIELDS.some(([k]) => m.grades[k] != null));
         const state = done ? '<i class="fa-solid fa-circle-check mr-1" aria-hidden="true"></i>Graded' : some ? 'Some members graded' : 'Not graded yet';
-        return `<li data-ug-row="${esc(g.key)}" class="p-3 bg-white border border-gray-200 rounded-lg shadow-sm">
+        const pick = s.pick ? `<label class="shrink-0 -ml-1 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"><span class="sr-only">Select ${esc(g.title || 'upload')}</span><input type="checkbox" data-ug-pick="${esc(g.key)}" class="w-5 h-5"${s.picked.has(g.key) ? ' checked' : ''}></label>` : '';
+        return `<li data-ug-row="${esc(g.key)}" class="p-3 bg-white border ${s.pick && s.picked.has(g.key) ? 'border-blue-500 ring-1 ring-blue-300' : 'border-gray-200'} rounded-lg shadow-sm">
             <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
+                ${pick}<div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-gray-900 break-words">${esc(g.title || 'Untitled')} <span class="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded ml-1">${esc(g.term)}</span></p>
                     <p class="text-xs text-gray-700 mt-0.5">${group ? '<i class="fa-solid fa-users mr-1" aria-hidden="true"></i>' : ''}${who}</p>
                     <p class="text-[11px] text-gray-600 mt-0.5">${esc(when(g.time))}</p>
@@ -271,6 +287,62 @@ export const UploadGrading = {
         } finally { btn.disabled = false; btn.textContent = old; }
     },
 
+    // Select several: tick uploads, type the grade once, apply it to all of them.
+    setPick: (on) => {
+        const s = UploadGrading.s; if (!s) return;
+        s.pick = on; if (!on) s.picked.clear();
+        const b = $('ugPickBtn'); if (b) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = on ? '<i class="fa-solid fa-xmark mr-1" aria-hidden="true"></i>Done selecting' : '<i class="fa-regular fa-square-check mr-1" aria-hidden="true"></i>Select several'; }
+        $('ugBulkBar')?.classList.toggle('hidden', !on);
+        UploadGrading.paint(); UploadGrading.pickCount();
+    },
+    pickCount: () => {
+        const s = UploadGrading.s; if (!s) return;
+        const n = s.picked.size; const el = $('ugBulkCount'); if (el) el.textContent = n ? `${n} selected` : 'Tick the uploads to grade together';
+        const ap = $('ugBulkApply'); if (ap) ap.disabled = !n;
+    },
+    pickSet: (key, on) => {
+        const s = UploadGrading.s; if (!s) return;
+        on ? s.picked.add(key) : s.picked.delete(key);
+        const row = document.querySelector(`[data-ug-row="${CSS.escape(key)}"]`);
+        if (row) { row.classList.toggle('border-blue-500', on); row.classList.toggle('ring-1', on); row.classList.toggle('ring-blue-300', on); row.classList.toggle('border-gray-200', !on); }
+        UploadGrading.pickCount();
+    },
+    pickAll: (on) => {
+        const s = UploadGrading.s; if (!s) return;
+        UploadGrading.visible().forEach(g => on ? s.picked.add(g.key) : s.picked.delete(g.key));
+        UploadGrading.paint(); UploadGrading.pickCount();
+    },
+    applyBulk: async () => {
+        const s = UploadGrading.s; if (!s || !s.picked.size) return;
+        const bar = $('ugBulkBar');
+        const typed = Object.fromEntries(GRADE_FIELDS.map(([k]) => { const v = bar.querySelector(`[data-ug="${k}"]`).value.trim(); return [k, v === '' ? undefined : parseFloat(v)]; }));
+        const set = Object.entries(typed).filter(([, v]) => v !== undefined);
+        if (!set.length) { UI.error('Type at least one grade to apply.'); return; }
+        if (set.some(([, v]) => !Number.isFinite(v))) { UI.error('Enter numbers only.'); return; }
+        const picked = s.items.filter(g => s.picked.has(g.key));
+        const what = set.map(([k, v]) => `${k.replace('Grade_', '')} ${v}`).join(', ');
+        if (!await UI.confirm({ title: 'Apply grades', message: `Give ${what} to ${picked.length} upload${picked.length === 1 ? '' : 's'}? Existing grades in those boxes are replaced.`, confirmText: 'Apply' })) return;
+        const post = (submissionId, fileUrl, gr) => apiFetch('/api/grade-submission', { method: 'POST', body: JSON.stringify({ submissionId, fileUrl, gradeNarrative: gr.Grade_Narrative ?? null, gradeIndividual: gr.Grade_Individual ?? null, gradeReport: gr.Grade_Report ?? null }) });
+        const ap = $('ugBulkApply'); ap.disabled = true; const old = ap.textContent; ap.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+        let done = 0;
+        try {
+            for (const g of picked) {
+                // typed boxes replace; boxes left empty keep what the upload (or each member) already has
+                if (g.mixed) { for (const m of g.members) { const gr = { ...m.grades, ...Object.fromEntries(set) }; await post(m.id, null, gr); m.grades = gr; } }
+                else { const gr = { ...g.grades, ...Object.fromEntries(set) }; await post(g.id, g.fileUrl || null, gr); g.members.forEach(m => { m.grades = { ...gr }; }); g.grades = { ...gr }; }
+                g.mixed = g.members.some(m => !same(m.grades, g.members[0].grades)); if (!g.mixed) g.grades = { ...g.members[0].grades };
+                s.saved.add(g.key); done++;
+            }
+            LecturerToday.refresh();
+            UI.success(`Grades applied to ${done} upload${done === 1 ? '' : 's'}.`);
+            s.picked.clear(); bar.querySelectorAll('[data-ug]').forEach(i => { i.value = ''; });
+            UploadGrading.paint(); UploadGrading.pickCount();
+        } catch (e) {
+            UI.error(done ? `Applied to ${done} of ${picked.length}, then it stopped: ${e.message || 'could not save'}. Apply again for the rest.` : (e.message || 'Could not save.'));
+            UploadGrading.paint();
+        } finally { ap.textContent = old; UploadGrading.pickCount(); }
+    },
+
     // Term, title and note of an upload (a group upload changes for every member). The list reloads after saving, keeping the filters.
     edit: (key) => {
         const g = UploadGrading.s && UploadGrading.s.items.find(x => x.key === key); if (!g) return;
@@ -283,9 +355,14 @@ export const UploadGrading = {
             const tb = e.target.closest('[data-ug-tab]'); if (tb) { UploadGrading.showTab(tb.dataset.ugTab); return; }
             const sv = e.target.closest('[data-ug-save]'); if (sv) { UploadGrading.save(sv.dataset.ugSave, sv); return; }
             const sp = e.target.closest('[data-ug-split]'); if (sp) { UploadGrading.toggleSplit(sp.dataset.ugSplit); return; }
-            const ed = e.target.closest('[data-ug-edit]'); if (ed) UploadGrading.edit(ed.dataset.ugEdit);
+            const ed = e.target.closest('[data-ug-edit]'); if (ed) { UploadGrading.edit(ed.dataset.ugEdit); return; }
+            if (e.target.closest('#ugPickBtn')) { UploadGrading.setPick(!(UploadGrading.s && UploadGrading.s.pick)); return; }
+            if (e.target.closest('#ugPickAll')) { UploadGrading.pickAll(true); return; }
+            if (e.target.closest('#ugPickNone')) { UploadGrading.pickAll(false); return; }
+            if (e.target.closest('#ugBulkApply')) UploadGrading.applyBulk();
         });
         document.addEventListener('change', (e) => {
+            if (e.target.matches && e.target.matches('[data-ug-pick]')) { UploadGrading.pickSet(e.target.dataset.ugPick, e.target.checked); return; }
             if (e.target.matches && e.target.matches('[data-ug-link]')) { UploadGrading.linkTo(e.target.dataset.ugLink, e.target.value, e.target); return; }
             if (e.target.id === 'ugStatus' || e.target.id === 'ugTerm' || e.target.id === 'ugReq') { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); }
         });

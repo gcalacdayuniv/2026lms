@@ -100,7 +100,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     }
     // Uploads to grade: group upload shown once, filters, save from the list.
     await page.evaluate(() => document.getElementById('openUploadGradingBtn').click()); await page.waitForTimeout(900);
-    const ug = await page.evaluate(() => ({ rows: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length, count: document.getElementById('ugCount').textContent, group: document.querySelector('#uploadGradingModal').textContent.includes('Cruz, Ana; Reyes, Ben'), h: Math.min(...[...document.querySelectorAll('#uploadGradingModal [data-ug], #uploadGradingModal [data-ug-save]')].map(e => Math.round(e.getBoundingClientRect().height))) }));
+    const ug = await page.evaluate(() => ({ rows: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length, count: document.getElementById('ugCount').textContent, group: document.querySelector('#uploadGradingModal').textContent.includes('Cruz, Ana; Reyes, Ben'), h: Math.min(...[...document.querySelectorAll('#ugList [data-ug], #ugList [data-ug-save]')].map(e => Math.round(e.getBoundingClientRect().height))) }));
     if (ug.rows !== 1 || !ug.group || !/^1 to grade . 2 uploads in total$/.test(ug.count) || ug.h < 44) errors.push('uploads to grade list wrong: ' + JSON.stringify(ug));
     await page.selectOption('#ugStatus', 'all'); await page.waitForTimeout(200);
     if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 2) errors.push('All uploads should list 2 files');
@@ -127,6 +127,23 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     // Saving "everyone" with nothing typed while members differ must not wipe them.
     memberBodies.length = 0; await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(500);
     if (memberBodies.length) errors.push('empty save over different member grades should send nothing');
+    // Select several: tick uploads, one grade for all; a mixed group keeps each member's other grades.
+    await page.selectOption('#ugStatus', 'all'); await page.waitForTimeout(200);
+    const bulkBodies = []; page.on('request', rq => { if (rq.url().includes('/api/grade-submission')) bulkBodies.push(rq.postData()); });
+    await page.click('#ugPickBtn'); await page.waitForTimeout(250);
+    const pk = await page.evaluate(() => { const c = [...document.querySelectorAll('#uploadGradingModal [data-ug-pick]')]; const bar = document.getElementById('ugBulkBar'); return { n: c.length, h: Math.min(...c.map(x => x.closest('label').getBoundingClientRect().height)), bar: !bar.classList.contains('hidden'), apply: document.getElementById('ugBulkApply').disabled }; });
+    if (!pk.n || pk.h < 44 || !pk.bar || !pk.apply) errors.push('select several mode wrong: ' + JSON.stringify(pk));
+    await page.click('#ugPickAll'); await page.waitForTimeout(200);
+    await look('uploads select several');
+    await page.fill('#ugBulkBar [data-ug="Grade_Narrative"]', '9'); bulkBodies.length = 0;
+    await page.click('#ugBulkApply'); await page.waitForTimeout(400);
+    await page.evaluate(() => [...document.querySelectorAll('[role=alertdialog] button')].find(b => b.textContent.trim() === 'Apply')?.click()); await page.waitForTimeout(900);
+    const bb = bulkBodies.map(b => JSON.parse(b));
+    const m1 = bb.find(b => b.submissionId === 'U1'), m2 = bb.find(b => b.submissionId === 'U2');
+    if (!bb.length || bb.some(b => b.gradeNarrative !== 9) || !m1 || !m2 || m1.fileUrl !== null || m1.gradeReport !== 7 || m2.gradeReport !== 9.5) errors.push('bulk apply bodies wrong: ' + JSON.stringify(bb));
+    if ((await page.evaluate(() => document.getElementById('ugBulkCount').textContent)).includes('selected')) errors.push('selection should clear after applying');
+    await page.click('#ugPickBtn'); await page.waitForTimeout(200);
+    if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-pick]').length)) errors.push('Done selecting should remove the tick boxes');
     // Requirements tab: who has not submitted, deadline, late and duplicates; create one; link an upload from the list.
     await page.click('#ugTabReq'); await page.waitForTimeout(500);
     const rq = await page.evaluate(() => { const t = document.getElementById('ugReqPane').textContent; return { card: t.includes('Group Report 1') && t.includes('2 of 3 submitted') && t.includes('1 not submitted') && t.includes('1 late') && t.includes('1 duplicate'), passed: t.includes('(passed)'), selected: document.getElementById('ugTabReq').getAttribute('aria-selected'), upHidden: document.getElementById('ugUploadsPane').classList.contains('hidden') }; });
