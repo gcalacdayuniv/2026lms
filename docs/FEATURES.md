@@ -1076,3 +1076,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **Where:** student bell: today's classes (chip beside the title), no-class/online lines (`IT101 (BSIT 3-A)`), closing exams, "N exams waiting" lines, absences, requirements, recent grades. Lecturer bell: classes today (chip), waiting for a grade, not submitted. APIs: `/api/student-today` (classes, alerts), `/api/lecturer-today` (classes, waiting, notSubmitted), `/api/student-accessible-exams` (`section` on each exam).
 - **Tests:** worker.test.mjs (`section` on lecturer and student bell rows; test Courses table now has the Target_* columns); phone-check (section appears in both bells, light/dark/axe).
 - **Deploy:** Worker, site files (sw v200). No Apps Script, no secrets.
+
+## Rename: "Uploads to Grade" is now "Submissions"
+- The class screen tile, the screen title and its dialog label read **Submissions** (it grades uploads, edits them, links them to requirements and tracks who has not submitted). Tabs stay Uploads and Requirements; bell sections stay "Waiting for a grade" and "Not submitted". Element IDs unchanged (`openUploadGradingBtn`, `uploadGradingModal`).
+- **Deploy:** site files only (sw v201).

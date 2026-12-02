@@ -1,5 +1,5 @@
 // js/upload-grading.js
-// "Uploads to grade": every upload of a class in one list, so the lecturer grades without opening each student's summary.
+// "Submissions": every upload of a class in one list, so the lecturer grades without opening each student's summary.
 // Filter by status (Not graded / Graded / All), term and name or title. Rows of a group upload share one file and are shown once:
 // by default one grade goes to every member; "Grade each member" gives every member their own grade.
 // A second tab, Requirements (js/upload-requirements.js), lists what each group or student must submit with a deadline and who has not.
@@ -53,13 +53,13 @@ export const UploadGrading = {
     open: (courseId) => {
         if (!courseId) return;
         UI.overlay({
-            id: 'uploadGradingModal', label: 'Uploads to grade', z: 195, padClass: 'p-0',
+            id: 'uploadGradingModal', label: 'Submissions', z: 195, padClass: 'p-0',
             panelClass: 'sheet-panel page-full bg-white h-full overflow-y-auto p-4 sm:rounded-none',
             onClose: () => { UploadGrading.s = null; },
             html: `
             <div class="max-w-3xl mx-auto">
                 <div class="flex items-center justify-between gap-3 mb-3">
-                    <h3 class="text-lg font-black text-gray-900"><i class="fa-solid fa-file-circle-check text-blue-600 mr-2" aria-hidden="true"></i>Uploads to grade</h3>
+                    <h3 class="text-lg font-black text-gray-900"><i class="fa-solid fa-file-circle-check text-blue-600 mr-2" aria-hidden="true"></i>Submissions</h3>
                     <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                 </div>
                 <div role="tablist" aria-label="Uploads or requirements" class="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-lg mb-3">

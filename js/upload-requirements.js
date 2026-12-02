@@ -1,5 +1,5 @@
 // js/upload-requirements.js
-// Submission requirements for a class (shown in the Requirements tab of Uploads to Grade): what must be handed in, by when, and by whom
+// Submission requirements for a class (shown in the Requirements tab of Submissions): what must be handed in, by when, and by whom
 // (every group of a group set, or every student). Shows who has not submitted, who is late and who has uploaded twice (duplicate).
 // Data: /api/requirements, /api/requirement-status, /api/requirement-save, /api/requirement-delete, /api/link-submission (lecturer only).
 import { apiFetch } from './globals.js';

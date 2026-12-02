@@ -42,7 +42,7 @@ const openFor = (sub, then) => {
 };
 
 export const SubmissionEdit = {
-    // Also used by Uploads to Grade (js/upload-grading.js): sub = { Submission_ID, Term, Title, Description }, then = refresh after saving.
+    // Also used by Submissions (js/upload-grading.js): sub = { Submission_ID, Term, Title, Description }, then = refresh after saving.
     openFor,
     init: () => document.addEventListener('click', SubmissionEdit.handleClicks),
 
