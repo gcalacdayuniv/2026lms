@@ -24,7 +24,7 @@ const DB = {
 };
 sql.exec(`
 create table Users(User_ID primary key, Username, Password, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, eye_condition, role, registration_timestamp, Program_Course, Program_Year, Program_Section, Middle_Name, Barangay);
-create table Courses(Course_ID primary key, CourseCode, CourseTitle, ScheduleDay, TimePeriod, Lecturer_ID, Midterm_Start, Midterm_End, Final_Start, Final_End);
+create table Courses(Course_ID primary key, CourseCode, CourseTitle, ScheduleDay, TimePeriod, Lecturer_ID, Midterm_Start, Midterm_End, Final_Start, Final_End, Target_Course, Target_Year, Target_Section);
 create table Course_Sessions(Session_ID, Course_ID, Date, Is_No_Class);
 create table Enrollments(Course_ID, Student_ID, Seat_Number, Group_Name, Assigned_Topic);
 create table Attendance(Attendance_ID primary key, Course_ID, Student_ID, Date, Status, Performance_Points);
@@ -1223,13 +1223,14 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   // bell rows: a requirement due soon shows in the lecturer's bell and the group members' bell, each with its class
   const soon = new Date(Date.now() + 2 * 86400000).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }).slice(0, 16).replace(' ', 'T');
   const bq = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Poster', term: 'MidTerm', category: 'Report', deadline: soon, setId: 'reporting', notify: true } });
+  sql.exec("update Courses set Target_Course='BSIT', Target_Year='3', Target_Section='A' where Course_ID='TL1'");
   const lb = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
   const ln = (lb.notSubmitted || []).find(n => n.requirementId === bq.j.requirementId);
-  ok('lecturer bell: requirement not submitted, with the class', !!ln && ln.code === 'TL1' && ln.courseTitle === 'Bell Class' && ln.missing === 2 && ln.total === 2 && ln.who === 'group' && ln.overdue === false, JSON.stringify(lb.notSubmitted));
+  ok('lecturer bell: requirement not submitted, with the class', !!ln && ln.code === 'TL1' && ln.courseTitle === 'Bell Class' && ln.section === 'BSIT 3-A' && ln.missing === 2 && ln.total === 2 && ln.who === 'group' && ln.overdue === false, JSON.stringify(lb.notSubmitted));
   ok('lecturer bell: a requirement past the 30 day window is left out', !(lb.notSubmitted || []).some(n => n.requirementId === rid));
   const sb = (await call('GET', '/api/student-today?studentId=S1', { token: await signToken(env, 'S1') })).j;
   const sr = (sb.alerts.requirements || []).find(r => r.requirementId === bq.j.requirementId);
-  ok('student bell: group requirement not submitted, with class and group', !!sr && sr.code === 'TL1' && sr.courseTitle === 'Bell Class' && sr.group === 'Alpha', JSON.stringify(sb.alerts.requirements));
+  ok('student bell: group requirement not submitted, with class and group', !!sr && sr.code === 'TL1' && sr.courseTitle === 'Bell Class' && sr.section === 'BSIT 3-A' && sr.group === 'Alpha', JSON.stringify(sb.alerts.requirements));
   ok('student bell: no reminder for a requirement past the 14 day window', !(sb.alerts.requirements || []).some(r => r.requirementId === rid));
   const s3 = (await call('GET', '/api/student-today?studentId=S3R', { token: await signToken(env, 'S3R') })).j;
   ok('student bell: a student with no group gets no group requirement, but the individual one', !(s3.alerts.requirements || []).some(r => r.requirementId === bq.j.requirementId) && (s3.alerts.requirements || []).some(r => r.requirementId === ind.j.requirementId), JSON.stringify(s3.alerts.requirements));

@@ -22,7 +22,7 @@ const rowHtml = (c) => {
     if (c.attendance) { const [cls, icon] = ATT[c.attendance] || ['bg-gray-100 text-gray-800', 'fa-user-check']; chips.push(chip(cls, icon, c.attendance)); }
     // The whole row is a button: it opens the class summary (same hook as the class cards below).
     return `<li class="first:pt-0 last:pb-0"><button type="button" data-course-id="${esc(c.courseId)}" data-course-title="${esc(c.code)} | ${esc(c.title)}" aria-label="Open ${esc(c.code)} ${esc(c.title)}" class="student-active-course w-full min-h-[44px] text-left py-2.5 rounded-lg hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-        <div class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span></div>
+        <div class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span>${c.section ? `<span class="text-xs font-bold text-indigo-900 bg-indigo-100 rounded px-1.5 py-0.5">${esc(c.section)}</span>` : ''}</div>
         ${c.time || c.room ? `<div class="text-xs text-gray-600 mt-0.5">${esc([c.time, c.room ? 'Room ' + c.room : ''].filter(Boolean).join(' · '))}</div>` : ''}
         ${chips.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${chips.join('')}</div>` : ''}
         ${c.topic ? `<div class="text-sm text-gray-800 mt-1.5"><i class="fa-solid fa-book-open text-gray-500 mr-1.5" aria-hidden="true"></i><span class="font-bold">Topic:</span> ${esc(c.topic)}</div>` : ''}
@@ -56,7 +56,7 @@ export const closingExams = (exams, now = Date.now()) => (exams || [])
     .map(e => ({ e, left: (closeMs(e.toDate) ?? Infinity) - now }))
     .filter(x => x.left > 0 && x.left <= CLOSING_HOURS * 3600000)
     .sort((a, b) => a.left - b.left)
-    .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', courseTitle: x.e.courseTitle || '', left: x.left }));
+    .map(x => ({ title: x.e.examTitle || 'Exam', code: x.e.courseCode || '', courseTitle: x.e.courseTitle || '', section: x.e.section || '', left: x.left }));
 
 // Scores the student has not looked at yet: remembered on this device per student ("id:score", so a changed score counts as new).
 const isLecturer = () => String((AppState.user && AppState.user.role) || '').toLowerCase() === 'lecturer';
@@ -118,7 +118,7 @@ export const openBellDropdown = ({ day, bodyHtml }) => {
 
 // Under the "N exams waiting" line: which class each one is for.
 const examLines = (list) => {
-    const shown = list.slice(0, 5).map(e => `<span class="block text-xs font-medium text-blue-900 mt-0.5">${esc([e.courseCode, e.examTitle || 'Exam'].filter(Boolean).join(': '))}</span>`);
+    const shown = list.slice(0, 5).map(e => `<span class="block text-xs font-medium text-blue-900 mt-0.5">${esc([e.courseCode, e.examTitle || 'Exam'].filter(Boolean).join(': ') + (e.section ? ' · ' + e.section : ''))}</span>`);
     return shown.join('') + (list.length > 5 ? `<span class="block text-xs font-medium text-blue-900 mt-0.5">+${list.length - 5} more</span>` : '');
 };
 
@@ -129,21 +129,21 @@ export const todayPanelHtml = (today, exams = []) => {
 
     // 1. No class / online today comes first: it changes what the student does this morning.
     const flash = [];
-    if (m.noClass.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-gray-100 px-3 py-2">${icon('gray', 'fa-ban')}${text('No class today', m.noClass.map(c => c.code).join(', '))}</div>`);
-    if (m.online.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-indigo-50 px-3 py-2">${icon('indigo', 'fa-video')}${text('Online class today', m.online.map(c => c.code).join(', '))}</div>`);
+    if (m.noClass.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-gray-100 px-3 py-2">${icon('gray', 'fa-ban')}${text('No class today', m.noClass.map(c => c.code + (c.section ? ' (' + c.section + ')' : '')).join(', '))}</div>`);
+    if (m.online.length) flash.push(`<div class="flex items-start gap-3 rounded-lg bg-indigo-50 px-3 py-2">${icon('indigo', 'fa-video')}${text('Online class today', m.online.map(c => c.code + (c.section ? ' (' + c.section + ')' : '')).join(', '))}</div>`);
     if (flash.length) out.push(`<div class="space-y-1.5">${flash.join('')}</div>`);
 
     // 2. Heads up: exams closing soon and absence warnings.
     const heads = [];
-    m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.code ? x.code + ': ' : ''}${x.title} closes in ${leftText(x.left)}`, x.courseTitle)}</button></li>`));
-    m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, 'Talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
+    m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.code ? x.code + ': ' : ''}${x.title} closes in ${leftText(x.left)}`, [x.courseTitle, x.section].filter(Boolean).join(' · '))}</button></li>`));
+    m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, [a.courseTitle, a.section].filter(Boolean).join(' · ') + ' — talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
     // Requirements the student's group (or the student) has not submitted: the class code leads the line.
-    m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null)}</li>`));
+    m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null)}</li>`));
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
 
     // 3. New grades (a blue dot marks the ones not seen yet).
     if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => `<li>${classButton(g.courseId, g.code, g.courseTitle,
-        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`)}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, null,
+        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, [g.courseTitle, g.section, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`].filter(Boolean).join(' · '))}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, null,
         ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`).join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.

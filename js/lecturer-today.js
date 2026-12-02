@@ -40,8 +40,8 @@ const classRow = (c) => {
     }
     const sub = [c.time, c.room ? 'Room ' + c.room : '', c.students ? `${c.students} student${c.students === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
     // The link opens the class and then its attendance page (same shortcut as the dashboard cards).
-    return `<li><a href="#class-${esc(c.courseId)}" ${c.noClass ? '' : 'data-intent="openAttendanceDatesBtn" '}class="${GAP}" aria-label="Open ${esc(c.code)} ${esc(c.title)}">
-        <span class="min-w-0 flex-1"><span class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span></span>
+    return `<li><a href="#class-${esc(c.courseId)}" ${c.noClass ? '' : 'data-intent="openAttendanceDatesBtn" '}class="${GAP}" aria-label="Open ${esc(c.code)} ${esc(c.title)} ${esc(c.section || '')}">
+        <span class="min-w-0 flex-1"><span class="flex flex-wrap items-baseline gap-x-2"><span class="font-black text-gray-900">${esc(c.code)}</span><span class="text-sm font-bold text-gray-700">${esc(c.title)}</span>${c.section ? `<span class="text-xs font-bold text-blue-900 bg-blue-100 rounded px-1.5 py-0.5">${esc(c.section)}</span>` : ''}</span>
         ${sub ? `<span class="block text-xs text-gray-600 mt-0.5">${esc(sub)}</span>` : ''}
         <span class="flex flex-wrap gap-1.5 mt-1.5">${chips.join('')}</span></span></a></li>`;
 };
@@ -55,8 +55,8 @@ export const lecturerPanelHtml = () => {
     if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
     // Requirements with groups / students that have not submitted: the link opens the class on its Requirements tab.
-    if (m.notSubmitted.length) out.push(label('Not submitted') + `<ul>${m.notSubmitted.map(n => `<li><a href="#class-${esc(n.courseId)}" data-intent="openUploadGradingBtn" data-ug-tab-after="req" class="${GAP}" aria-label="Open ${esc(n.code)} ${esc(n.courseTitle)} requirements">${icon(n.overdue ? 'red' : 'amber', 'fa-file-circle-exclamation')}${text(`${n.code}: ${n.missing} of ${n.total} ${n.who}${n.total === 1 ? '' : 's'} not submitted`, [n.title, n.courseTitle, n.deadline ? (n.overdue ? 'Was due ' : 'Due ') + dueText(n.deadline) : ''].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
-    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, w.title)}</a></li>`).join('')}</ul>`);
+    if (m.notSubmitted.length) out.push(label('Not submitted') + `<ul>${m.notSubmitted.map(n => `<li><a href="#class-${esc(n.courseId)}" data-intent="openUploadGradingBtn" data-ug-tab-after="req" class="${GAP}" aria-label="Open ${esc(n.code)} ${esc(n.courseTitle)} requirements">${icon(n.overdue ? 'red' : 'amber', 'fa-file-circle-exclamation')}${text(`${n.code}: ${n.missing} of ${n.total} ${n.who}${n.total === 1 ? '' : 's'} not submitted`, [n.title, n.courseTitle, n.section, n.deadline ? (n.overdue ? 'Was due ' : 'Due ') + dueText(n.deadline) : ''].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
+    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, [w.title, w.section].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
     if (m.classes.length) out.push(label('Classes today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
     return out.join('');
 };

@@ -2,7 +2,7 @@
 // Exam routes: the exam bank, assigning exams to classes, student access and attempts, results, essay grading and release.
 // worker.js calls handleExams() after the permission check; it returns a Response for its own paths and null otherwise.
 
-import { safeJson, getRequestDate, findUserByCredentials, loginKeys, loginLockedFor, loginFailed, loginCleared, tooManyTries, runInChunks } from './shared.js';
+import { sectionLabel, safeJson, getRequestDate, findUserByCredentials, loginKeys, loginLockedFor, loginFailed, loginCleared, tooManyTries, runInChunks } from './shared.js';
 import { ensureAccessibleExamTables, ensureManualMarksColumn, ensureExamShares } from './schema.js';
 import { ASSESSMENT_TERMS, ASSESSMENT_CATEGORIES } from './constants.js';
 import { DATE_RE } from './attendance.js';
@@ -56,7 +56,7 @@ async function getStudentAccessibleExamsList(env, studentId, request) {
         `SELECT ea.Assignment_ID, ea.Class_Exam_ID, ea.Is_Enabled, ea.Status, ea.Final_Score, ea.Max_Score as Recorded_Max, ea.Manual_Marks,
                 ce.Course_ID, ce.Exam_ID, ce.Assessment_ID, ce.Term, ce.Category, ce.Is_Active, ce.From_Date, ce.To_Date, ce.Time_Limit, ea.Started_At, ce.Adjustments, ce.Release,
                 e.Title as Exam_Title, e.ExamData,
-                c.CourseCode, c.CourseTitle
+                c.CourseCode, c.CourseTitle, c.Target_Course, c.Target_Year, c.Target_Section
          FROM Exam_Assignments ea
          JOIN Class_Exams ce ON ea.Class_Exam_ID = ce.Class_Exam_ID
          JOIN Exams e ON ce.Exam_ID = e.Exam_ID
@@ -91,6 +91,7 @@ async function getStudentAccessibleExamsList(env, studentId, request) {
             courseId: r.Course_ID,
             courseCode: r.CourseCode,
             courseTitle: r.CourseTitle,
+            section: sectionLabel(r),
             examTitle: r.Exam_Title,
             term: r.Term,
             category: r.Category,

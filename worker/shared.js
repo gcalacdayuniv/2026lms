@@ -166,3 +166,6 @@ export async function getCurrentTerm(env, now = new Date()) {
     const cal = calendarTerm(now);
     return { ...cal, source: "calendar", endDate: (await getTermEnds(env))[termKey(cal.ay, cal.sem)] || null };
 }
+
+// "BSIT 3-A": the class's program, year level and section (what a lecturer calls the class).
+export const sectionLabel = (c) => [c && c.Target_Course, [c && c.Target_Year, c && c.Target_Section].filter(Boolean).join('-')].filter(Boolean).join(' ');

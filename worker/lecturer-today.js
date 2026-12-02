@@ -1,11 +1,11 @@
 // worker/lecturer-today.js
 // The lecturer's bell: what is on today across the lecturer's own classes, and what is waiting for them.
 //   GET /api/lecturer-today?lecturerId -> { date, weekday, classes: [{ courseId, code, title, time, room, noClass, online, attendanceTaken, students }],
-//                                          waiting: [{ courseId, code, title, ungraded }],
-//                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, title, deadline, overdue, missing, total, who }] }
+//                                          waiting: [{ courseId, code, title, section, ungraded }],
+//                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, section, title, deadline, overdue, missing, total, who }] }
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
-import { getRequestDate } from './shared.js';
+import { getRequestDate, sectionLabel } from './shared.js';
 import { ensureClassModes } from './schema.js';
 import { lecturerNotSubmitted } from './requirements.js';
 
@@ -23,7 +23,7 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
     const wd = weekday.slice(0, 3).toLowerCase();
 
     const courses = ((await env.DB.prepare(
-        `SELECT Course_ID, CourseCode, CourseTitle, ScheduleDay, TimePeriod, Room FROM Courses
+        `SELECT Course_ID, CourseCode, CourseTitle, Target_Course, Target_Year, Target_Section, ScheduleDay, TimePeriod, Room FROM Courses
          WHERE Lecturer_ID = ? AND COALESCE(Archived, 0) = 0 ORDER BY CourseCode LIMIT ${MAX_COURSES}`
     ).bind(lecturerId).all()).results) || [];
     const ids = courses.map(c => c.Course_ID);
@@ -56,16 +56,16 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
         const id = c.Course_ID;
         const meets = String(c.ScheduleDay || '').toLowerCase().includes(wd);
         const entry = {
-            courseId: id, code: c.CourseCode || '', title: c.CourseTitle || '', time: c.TimePeriod || '', room: c.Room || '',
+            courseId: id, code: c.CourseCode || '', title: c.CourseTitle || '', section: sectionLabel(c), time: c.TimePeriod || '', room: c.Room || '',
             noClass: noClass.has(id), online: online.has(id) && !noClass.has(id), attendanceTaken: (taken.get(id) || 0) > 0, students: students.get(id) || 0
         };
         if (meets || entry.noClass || entry.online) classes.push(entry);
     }
     const waiting = courses.filter(c => (ungraded.get(c.Course_ID) || 0) > 0)
-        .map(c => ({ courseId: c.Course_ID, code: c.CourseCode || '', title: c.CourseTitle || '', ungraded: ungraded.get(c.Course_ID) }));
+        .map(c => ({ courseId: c.Course_ID, code: c.CourseCode || '', title: c.CourseTitle || '', section: sectionLabel(c), ungraded: ungraded.get(c.Course_ID) }));
     // Requirements with groups / students that have not submitted yet, each with the class it is for.
     const info = new Map(courses.map(c => [c.Course_ID, c]));
     let notSubmitted = [];
-    try { notSubmitted = (await lecturerNotSubmitted(env, ids)).map(n => ({ ...n, code: (info.get(n.courseId) || {}).CourseCode || '', courseTitle: (info.get(n.courseId) || {}).CourseTitle || '' })); } catch (e) { notSubmitted = []; }
+    try { notSubmitted = (await lecturerNotSubmitted(env, ids)).map(n => ({ ...n, code: (info.get(n.courseId) || {}).CourseCode || '', courseTitle: (info.get(n.courseId) || {}).CourseTitle || '', section: sectionLabel(info.get(n.courseId)) })); } catch (e) { notSubmitted = []; }
     return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted });
 }

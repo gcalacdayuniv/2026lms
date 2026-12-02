@@ -1070,3 +1070,9 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **Files:** worker/requirements.js (`studentRequirementChoices`, `requirementProblem`, `partyOf`), worker/uploads.js, worker/schema.js, worker/auth.js, js/course-dashboard.js (`loadRequirementChoices`, `pickRequirement`), js/components-dashboard.js, js/upload-requirements.js.
 - **Tests:** worker.test.mjs (Submission requirements block: Notify gating, choices per student, tagged upload, refusals); phone-check (picker escaped, term filled, meta sends `requirementId`, notify in save).
 - **Deploy:** Worker, site files (sw v199). No Apps Script, no secrets.
+
+## Bell: program, year and section on every row
+- **What:** every bell row that belongs to a class now shows its program, year and section (e.g. `BSIT 3-A`) next to the class title. Built by `sectionLabel(course)` in worker/shared.js from `Target_Course`, `Target_Year`, `Target_Section` and sent as `section` with each item.
+- **Where:** student bell: today's classes (chip beside the title), no-class/online lines (`IT101 (BSIT 3-A)`), closing exams, "N exams waiting" lines, absences, requirements, recent grades. Lecturer bell: classes today (chip), waiting for a grade, not submitted. APIs: `/api/student-today` (classes, alerts), `/api/lecturer-today` (classes, waiting, notSubmitted), `/api/student-accessible-exams` (`section` on each exam).
+- **Tests:** worker.test.mjs (`section` on lecturer and student bell rows; test Courses table now has the Target_* columns); phone-check (section appears in both bells, light/dark/axe).
+- **Deploy:** Worker, site files (sw v200). No Apps Script, no secrets.
