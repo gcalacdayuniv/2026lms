@@ -1080,3 +1080,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 ## Rename: "Uploads to Grade" is now "Submissions"
 - The class screen tile, the screen title and its dialog label read **Submissions** (it grades uploads, edits them, links them to requirements and tracks who has not submitted). Tabs stay Uploads and Requirements; bell sections stay "Waiting for a grade" and "Not submitted". Element IDs unchanged (`openUploadGradingBtn`, `uploadGradingModal`).
 - **Deploy:** site files only (sw v201).
+
+## Join a class card: search-style field
+- The student dashboard's "Join a class with a code" card is now one rounded field: `Enter class code` is the placeholder of a text input (`#joinInlineCode`, upper-cased as typed) with the **Join** button (`#openJoinBtn`, submit) at its end. Join (or Enter on the keyboard) looks the code up and opens the same "Is this your class?" confirm dialog; an empty field just focuses. The bottom-bar Join tab still opens the dialog directly.
+- **Files:** js/class-invite.js. **Tests:** phone-check (placeholder, button on the same row, >= 44px, Join shows the confirm step). **Deploy:** site files only (sw v202).

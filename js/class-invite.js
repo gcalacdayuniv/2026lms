@@ -103,7 +103,11 @@ export const joinFormHtml = () => `
     <section id="joinClassSection" aria-label="Join a class with a code" class="scroll-mt-20 bg-white border border-gray-200 rounded-xl shadow-sm p-4 sm:p-5">
         <h2 class="text-base font-black text-gray-800 mb-1"><i class="fa-solid fa-key text-amber-600 mr-2" aria-hidden="true"></i>Join a class with a code</h2>
         <p class="text-xs text-gray-500 mb-3">Your lecturer gives you the class code.</p>
-        <button type="button" id="openJoinBtn" class="${BTN} w-full sm:w-auto text-white bg-blue-600 hover:bg-blue-700">Enter class code</button>
+        <form id="joinInlineForm" autocomplete="off" class="flex items-stretch rounded-lg border border-gray-300 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-blue-500">
+            <label for="joinInlineCode" class="sr-only">Class code</label>
+            <input id="joinInlineCode" type="text" maxlength="10" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Enter class code" class="min-w-0 flex-1 px-3 min-h-[44px] bg-transparent text-base font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-500 outline-none">
+            <button type="submit" id="openJoinBtn" class="shrink-0 px-5 min-h-[44px] text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white">Join</button>
+        </form>
     </section>`;
 
 const closeJoin = () => UI.closeOverlay('joinModal');
@@ -185,12 +189,21 @@ document.addEventListener('click', (e) => {
     if (e.target.closest('#invCopyMsgBtn')) { copyText(($('invMessage') || {}).value || '', 'Message copied'); return; }
     if (e.target.closest('#invShareBtn')) { share(); return; }
     if (e.target.closest('#invRenewBtn')) { renew(); return; }
-    if (e.target.closest('#openJoinBtn')) { openJoin(); return; }
     if (e.target.closest('.joinCancel')) { closeJoin(); return; }
     if (e.target.closest('#joinBackBtn')) { openJoin(); return; }
     if (e.target.closest('#joinConfirmBtn')) confirmJoin();
 });
 // The student's bottom tab asks for this dialog.
 document.addEventListener('open-join-dialog', () => openJoin());
-document.addEventListener('submit', (e) => { if (e.target.id === 'joinLookupForm') { e.preventDefault(); lookup(); } });
+document.addEventListener('submit', (e) => {
+    if (e.target.id === 'joinLookupForm') { e.preventDefault(); lookup(); }
+    // The card on the dashboard: type the code, tap Join; the class is shown to confirm in the dialog.
+    if (e.target.id === 'joinInlineForm') {
+        e.preventDefault();
+        const box = $('joinInlineCode'), code = (box.value || '').trim();
+        if (!code) { box.focus(); return; }
+        openJoin(code); lookup(); box.value = '';
+    }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'joinInlineCode') e.target.value = e.target.value.toUpperCase(); });
 

@@ -41,6 +41,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { key: 'Gamma', name: 'Gamma', members: ['Cruz, Ana', 'Reyes, Ben'], status: 'submitted', late: false, duplicate: true, uploads: [{ submissionId: 'D1', fileUrl: 'https://example.com/g1', title: 'Gamma report', time: '2026-10-30 02:00:00', late: false }, { submissionId: 'D2', fileUrl: 'https://example.com/g2', title: 'Gamma report v2', time: '2026-10-31 02:00:00', late: false }] },
         { key: 'Beta', name: 'Beta', members: ['Lim, Cy'], status: 'late', late: true, duplicate: false, uploads: [{ submissionId: 'U1', fileUrl: 'https://example.com/f1', title: 'Network Report', time: '2026-11-30 02:00:00', late: true }] },
         { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
+    if (p === '/api/join-class') return { success: true, course: { CourseCode: 'IT101', CourseTitle: 'IT Fundamentals 1', LecturerName: 'Lec, Test', ScheduleDay: 'Monday', TimePeriod: '8:00 AM', Room: 'Rm 2' } };
     if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: '2026-12-05T17:00', overdue: false, setId: 'individual', group: '', submitted: false }] };
     if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
     if (p === '/api/link-submission') { const b = JSON.parse(req.postData() || '{}'); if (b.submissionId === 'U3' && b.requirementId && !b.force) return { __status: 409, error: 'This already has an upload.', duplicate: true }; return { success: true }; }
@@ -518,6 +519,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return r;
     });
     if (sd.inline || !sd.bell || sd.badge !== '7' || !sd.section || sd.h < 44) errors.push('student bell missing/wrong (badge should count 2 classes + exam line + closing exam + absence + requirement + new grade): ' + JSON.stringify(sd));
+    // Join card: a search-style field with the Join button at its end; Join shows the class to confirm.
+    const jc = await page.evaluate(() => { const i = document.getElementById('joinInlineCode'), b = document.getElementById('openJoinBtn'); if (!i || !b) return null; const ri = i.getBoundingClientRect(), rb = b.getBoundingClientRect(); return { ph: i.placeholder, sameRow: Math.abs(ri.top - rb.top) < 4 && rb.left >= ri.right - 1, h: Math.min(ri.height, rb.height) }; });
+    if (!jc || jc.ph !== 'Enter class code' || !jc.sameRow || jc.h < 44) errors.push('join card not search style: ' + JSON.stringify(jc));
+    await look('student join card');
+    await page.evaluate(() => { const i = document.getElementById('joinInlineCode'); i.value = 'abc234'; i.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('joinInlineForm').requestSubmit(document.getElementById('openJoinBtn')); }); await page.waitForTimeout(500);
+    if (!(await page.evaluate(() => (document.getElementById('joinBody') || { textContent: '' }).textContent.includes('Is this your class?') && document.getElementById('joinInlineCode').value === ''))) errors.push('Join did not show the class to confirm');
+    await page.evaluate(() => document.getElementById('joinModal')?.remove()); await page.waitForTimeout(200);
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(500); await look('student today dropdown');
     const tsh = await page.evaluate(() => ({ dlg: !!document.getElementById('todayDlg'), row: !!document.querySelector('#todayDlg button[data-course-id="C1"]'), exam: !!document.querySelector('#todayDlg #todayExamsBtn') }));
     const pos = await page.evaluate(() => { const b = document.getElementById('todayBellBtn').getBoundingClientRect(), p = document.querySelector('#todayDlg > div:last-child, #todayDlg [class*="shadow-2xl"]').getBoundingClientRect(); return { below: p.top >= b.bottom - 2, right: Math.abs(p.right - window.innerWidth) < 24 }; });
