@@ -95,15 +95,15 @@ async function requirementsOf(env, courseIds, onlyNotify = false) {
 }
 const byDeadline = (a, b) => (deadlineMs(a.deadline) ?? Infinity) - (deadlineMs(b.deadline) ?? Infinity);
 
-// The lecturer's bell: requirements (their own classes) that still have groups or students who have not submitted.
+// The lecturer's bell: requirements (their own classes) that still have groups or students who have not submitted, or that have late uploads.
 export async function lecturerNotSubmitted(env, courseIds, now = Date.now()) {
   const out = [];
   for (const r of await requirementsOf(env, courseIds)) {
     const dl = deadlineMs(r.Deadline);
     if (dl != null && (dl < now - LECTURER_PAST_DAYS * DAY || dl > now + LECTURER_AHEAD_DAYS * DAY)) continue;
     const st = await load(env, r);
-    const missing = st.parties.filter(p => !p.uploads.length).length;
-    if (missing) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, deadline: r.Deadline || '', overdue: dl != null && dl < now, missing, total: st.parties.length, who: r.Set_ID === INDIVIDUAL ? 'student' : 'group' });
+    const missing = st.parties.filter(p => !p.uploads.length).length, late = st.parties.filter(p => p.late).length;
+    if (missing || late) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, deadline: r.Deadline || '', overdue: dl != null && dl < now, missing, late, total: st.parties.length, who: r.Set_ID === INDIVIDUAL ? 'student' : 'group' });
   }
   return out.sort(byDeadline).slice(0, BELL_MAX);
 }

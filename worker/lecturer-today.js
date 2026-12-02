@@ -2,7 +2,7 @@
 // The lecturer's bell: what is on today across the lecturer's own classes, and what is waiting for them.
 //   GET /api/lecturer-today?lecturerId -> { date, weekday, classes: [{ courseId, code, title, time, room, noClass, online, attendanceTaken, students }],
 //                                          waiting: [{ courseId, code, title, section, ungraded }],
-//                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, section, title, deadline, overdue, missing, total, who }] }
+//                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, section, title, deadline, overdue, missing, late, total, who }] }
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
 import { getRequestDate, sectionLabel } from './shared.js';

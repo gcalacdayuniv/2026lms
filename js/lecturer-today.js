@@ -31,6 +31,16 @@ const dueText = (d) => {
     return Number.isFinite(ms) ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : '';
 };
 
+// "Due in 2 days · Dec 5, 5:00 PM" / "Overdue 3 days · ..." (Manila time, whole days on the Manila calendar).
+const dueIn = (d, overdue) => {
+    const abs = dueText(d);
+    if (!abs) return '';
+    const day = (ms) => Math.floor((ms + 8 * 3600000) / 86400000);
+    const diff = day(Date.parse(`${d}:00+08:00`)) - day(Date.now());
+    const phrase = diff === 0 ? (overdue ? 'Overdue today' : 'Due today') : diff === 1 ? 'Due tomorrow' : diff > 1 ? `${diff} days left` : `Overdue ${-diff} day${diff === -1 ? '' : 's'}`;
+    return `${phrase} (${abs})`;
+};
+
 const classRow = (c) => {
     const chips = [];
     if (c.noClass) chips.push(chip('bg-gray-200 text-gray-800', 'fa-ban', 'No class today'));
@@ -55,7 +65,11 @@ export const lecturerPanelHtml = () => {
     if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
     // Requirements with groups / students that have not submitted: the link opens the class on its Requirements tab.
-    if (m.notSubmitted.length) out.push(label('Not submitted') + `<ul>${m.notSubmitted.map(n => `<li><a href="#class-${esc(n.courseId)}" data-intent="openUploadGradingBtn" data-ug-tab-after="req" class="${GAP}" aria-label="Open ${esc(n.code)} ${esc(n.courseTitle)} requirements">${icon(n.overdue ? 'red' : 'amber', 'fa-file-circle-exclamation')}${text(`${n.code}: ${n.missing} of ${n.total} ${n.who}${n.total === 1 ? '' : 's'} not submitted`, [n.title, n.courseTitle, n.section, n.deadline ? (n.overdue ? 'Was due ' : 'Due ') + dueText(n.deadline) : ''].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
+    if (m.notSubmitted.length) out.push(label('Submissions due') + `<ul>${m.notSubmitted.map(n => {
+        const head = n.missing ? `${n.code}: ${n.missing === n.total && n.total > 1 ? 'nobody has' : n.missing + ' of ' + n.total + ' ' + n.who + (n.total === 1 ? '' : 's') + ' not'} submitted`.replace('nobody has submitted', 'nobody has submitted yet') : `${n.code}: all submitted`;
+        const sub = [n.title, n.courseTitle, n.section, dueIn(n.deadline, n.overdue), n.late ? `${n.late} late` : ''].filter(Boolean).join(' · ');
+        return `<li><a href="#class-${esc(n.courseId)}" data-intent="openUploadGradingBtn" data-ug-tab-after="req" class="${GAP}" aria-label="Open ${esc(n.code)} ${esc(n.courseTitle)} requirements">${icon(n.overdue ? 'red' : 'amber', n.missing ? 'fa-file-circle-exclamation' : 'fa-clock')}${text(head, sub)}</a></li>`;
+    }).join('')}</ul>`);
     if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, [w.title, w.section].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
     if (m.classes.length) out.push(label('Classes today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
     return out.join('');

@@ -1271,6 +1271,17 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
     ok('seen earlier: a submitted requirement is listed with its class', es.some(r => r.requirementId === quiet.j.requirementId && r.code === 'TL1' && r.group === 'Alpha') && !es.some(r => r.requirementId === bq.j.requirementId), JSON.stringify(es));
     globalThis.fetch = realFetch;
   }
+  // a requirement whose deadline has passed: one group handed in late, the other not at all -> 1 missing, 1 late
+  const gone = new Date(Date.now() - 3 * 86400000).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }).slice(0, 16).replace(' ', 'T');
+  const lr = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Late one', term: 'MidTerm', category: 'Report', deadline: gone, setId: 'reporting' } });
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp,Requirement_ID) values('RQL','TL1','S1','MidTerm','Late poster','file','https://f/late',datetime('now'),'${lr.j.requirementId}');`);
+  const lb3 = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+  const ln3 = (lb3.notSubmitted || []).find(n => n.requirementId === lr.j.requirementId);
+  ok('lecturer bell: overdue requirement shows missing and late counts', !!ln3 && ln3.missing === 1 && ln3.late === 1 && ln3.overdue === true && ln3.total === 2, JSON.stringify(ln3));
+  ok('lecturer bell rows carry a late count', (lb3.notSubmitted || []).every(n => typeof n.late === 'number'));
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp,Requirement_ID) values('RQL2','TL1','S2','MidTerm','Late beta','file','https://f/late2',datetime('now'),'${lr.j.requirementId}');`);
+  const ln4 = ((await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j.notSubmitted || []).find(n => n.requirementId === lr.j.requirementId);
+  ok('lecturer bell: all submitted but late still shows (missing 0, late 2)', !!ln4 && ln4.missing === 0 && ln4.late === 2, JSON.stringify(ln4));
   const del = await call('POST', '/api/requirement-delete', { token: L1, body: { courseId: 'TL1', requirementId: rid } });
   const cls2 = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('deleting a requirement unlinks its uploads', del.s === 200 && cls2.find(x => x.Submission_ID === 'RQ1').Requirement_ID === null);
