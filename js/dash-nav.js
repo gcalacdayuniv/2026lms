@@ -99,6 +99,8 @@ const applyFilter = () => {
         card.classList.toggle('hidden', !show);
         if (show) shown++;
     });
+    // Day groups (student dashboard) disappear when none of their classes match.
+    document.querySelectorAll('#courseContainer [data-day-group]').forEach(g => g.classList.toggle('hidden', !g.querySelector('[data-course-card]:not(.hidden)')));
     $('courseNoMatch')?.classList.toggle('hidden', shown > 0);
 };
 

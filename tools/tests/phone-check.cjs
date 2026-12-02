@@ -14,7 +14,7 @@ const srv = http.createServer((q, s) => {
     s.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream', 'content-security-policy': CSP }); s.end(fs.readFileSync(f));
 }).listen(PORT);
 const students = Array.from({ length: 8 }, (_, i) => ({ User_ID: 'S' + i, Name: 'Student Number ' + i, Student_Number: '26-' + (1000 + i), Seat_Number: i + 1, account_status: 'Active', Program_Course: 'BSIT', Program_Year: '2', Program_Section: 'A', eye_condition: 'None', Email: 's' + i + '@x.com' }));
-const courses = [1, 2].map(i => ({ Course_ID: 'C' + i, CourseCode: 'IT10' + i, CourseTitle: 'IT Fundamentals ' + i, ScheduleDay: 'Monday', TimePeriod: '8:00 AM - 10:00 AM', Lecturer_ID: 'L1', LecturerName: 'Prof. Cruz', StudentCount: 8, Room: 'Rm 2' }));
+const courses = [1, 2].map(i => ({ Course_ID: 'C' + i, CourseCode: 'IT10' + i, CourseTitle: 'IT Fundamentals ' + i, ScheduleDay: i === 1 ? 'Monday' : 'Thursday', TimePeriod: '8:00 AM - 10:00 AM', Lecturer_ID: 'L1', LecturerName: 'Prof. Cruz', StudentCount: 8, Room: 'Rm 2' }));
 const tpls = [];
 const api = (url, req) => { const p = new URL(url).pathname; if (req.method() === 'OPTIONS') return {};
     if (p === '/api/practical-templates') return { success: true, templates: tpls };
@@ -512,6 +512,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         location.hash = '#dashboard';
         await CourseDashboard.loadDashboardData('fresh');
     }); await page.waitForTimeout(1500); await look('student dashboard');
+    const dg = await page.evaluate(() => { const g = [...document.querySelectorAll('#courseContainer [data-day-group]')]; return { n: g.length, titles: g.map(x => x.querySelector('h3').textContent.replace(/\s+/g, ' ').trim()), cards: g.map(x => x.querySelectorAll('[data-course-card]').length) }; });
+    if (dg.n < 2 || dg.cards.some(n => n < 1) || !/^(Today|Tomorrow|[A-Z][a-z]+day)/.test(dg.titles[0])) errors.push('student classes not grouped by day: ' + JSON.stringify(dg));
     // Today schedule lives behind the header bell: no card on the dashboard, badge on the bell, sheet with the rows.
     const sd = await page.evaluate(async () => {
         const r = { inline: !!document.getElementById('studentTodayCard'), bell: !!document.getElementById('todayBellBtn'), badge: (document.getElementById('todayBellBadge') || {}).textContent || '', section: !!document.getElementById('studentExamsSection') };

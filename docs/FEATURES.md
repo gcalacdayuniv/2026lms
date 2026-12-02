@@ -1088,3 +1088,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 ## Bell: "not submitted" row opens the upload form
 - Tapping a requirement row in the student bell opens the class summary as before, then the Submit Document form of that class with the requirement already chosen (term and group set filled by the existing picker logic). Flow: row carries `data-want-requirement`; the bell remembers it (`StudentToday.takePending` / `openScores`), sets `document.body.dataset.wantRequirement` and taps `#openSubmitDocModalBtn`; `CourseDashboard.loadRequirementChoices` reads and clears it and selects the requirement if it applies to the student.
 - **Files:** js/student-today.js, js/course-dashboard.js. **Tests:** phone-check (row tap -> form open, `submitRequirement` = RQ1, term filled). **Deploy:** site files only (sw v203).
+
+## Student dashboard: classes grouped by day
+- "My Active Courses" is now grouped by weekday: **Today** first, then **Tomorrow** and the following days, classes with no day under **Other**; earliest class first inside a day. Each group has a small heading (`[data-day-group]`); cards keep `data-course-card` and now carry `data-day`. The search box hides a group when none of its classes match (`js/dash-nav.js` `applyFilter`).
+- **Files:** js/course-dashboard.js (`studentDayGroupsHtml`), js/dash-nav.js. **Tests:** phone-check (at least two groups, every group has a card, first heading is Today/Tomorrow/a weekday). **Deploy:** site files only (sw v204).

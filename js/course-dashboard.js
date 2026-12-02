@@ -357,7 +357,7 @@ const studentChipsHtml = (c) => {
 };
 
 const enrolledCourseCardHtml = (c) => `
-                <div data-course-card data-search="${escapeHtml([c.CourseCode, c.CourseTitle, c.LecturerName].filter(Boolean).join(' ').toLowerCase())}" class="cursor-pointer student-active-course p-5 border-2 border-green-200 rounded-xl shadow-sm bg-green-50 relative overflow-hidden transition hover:shadow-md hover:border-green-400 transform hover:-translate-y-1" data-course-id="${c.Course_ID}" data-course-title="${escapeHtml(c.CourseCode)} | ${escapeHtml(c.CourseTitle)}">
+                <div data-course-card data-day="${escapeHtml(c.ScheduleDay || '')}" data-search="${escapeHtml([c.CourseCode, c.CourseTitle, c.LecturerName].filter(Boolean).join(' ').toLowerCase())}" class="cursor-pointer student-active-course p-5 border-2 border-green-200 rounded-xl shadow-sm bg-green-50 relative overflow-hidden transition hover:shadow-md hover:border-green-400 transform hover:-translate-y-1" data-course-id="${c.Course_ID}" data-course-title="${escapeHtml(c.CourseCode)} | ${escapeHtml(c.CourseTitle)}">
                     <div class="absolute top-0 right-0 bg-green-700 text-white text-[10px] px-3 py-1 rounded-bl-xl font-bold shadow-sm tracking-widest uppercase">Enrolled</div>
                     <div class="font-black text-xl text-green-800 pr-16">${escapeHtml(c.CourseCode)}</div>
                     <div class="text-gray-800 font-bold mb-2">${escapeHtml(c.CourseTitle)}</div>
@@ -368,6 +368,24 @@ const enrolledCourseCardHtml = (c) => `
                     ${studentChipsHtml(c)}
                 </div>
             `;
+
+// Student classes grouped by weekday: today first, then tomorrow and on through the week; classes with no day last. Earliest class first inside a day.
+const studentDayGroupsHtml = (courses) => {
+    const todayIdx = new Date().getDay();
+    const groups = [];
+    for (let i = 0; i < 7; i++) {
+        const name = DAY_NAMES[(todayIdx + i) % 7];
+        const list = courses.filter(c => c.ScheduleDay === name).sort((a, b) => parseTimeToMinutes(a.TimePeriod) - parseTimeToMinutes(b.TimePeriod));
+        if (list.length) groups.push({ label: i === 0 ? 'Today' : (i === 1 ? 'Tomorrow' : name), sub: i < 2 ? name : '', list, now: i === 0 });
+    }
+    const rest = courses.filter(c => !DAY_NAMES.includes(c.ScheduleDay));
+    if (rest.length) groups.push({ label: 'Other', sub: 'No fixed day', list: rest, now: false });
+    return `<div class="space-y-8">${groups.map(g => `
+        <div data-day-group>
+            <h3 class="flex items-center gap-2 mb-3 text-sm font-black uppercase tracking-wider ${g.now ? 'text-blue-800' : 'text-gray-600'}">${escapeHtml(g.label)}${g.sub ? `<span class="text-xs font-bold normal-case tracking-normal text-gray-600">${escapeHtml(g.sub)}</span>` : ''}<span class="flex-1 border-t border-gray-200" aria-hidden="true"></span></h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">${g.list.map(enrolledCourseCardHtml).join('')}</div>
+        </div>`).join('')}</div>`;
+};
 
 const buildAssignedExamsSection = (assignedExams, isBlind) => {
     if (!(assignedExams.length > 0 || isBlind)) return '';
@@ -889,7 +907,7 @@ export const CourseDashboard = {
 
             const enrolledIds = myCoursesRes.courses.map(c => c.Course_ID);
 
-            let enrolledHtml = myCoursesRes.courses.map(enrolledCourseCardHtml).join('');
+            let enrolledHtml = myCoursesRes.courses.length ? studentDayGroupsHtml(myCoursesRes.courses) : '';
 
             if (!enrolledHtml) {
                 enrolledHtml = '<div class="col-span-full p-8 text-center text-gray-500 border-2 border-dashed rounded-xl bg-gray-50 font-medium"><div class="mx-auto mb-3 w-14 h-14 rounded-full bg-green-100 text-green-600 flex items-center justify-center text-2xl"><i class="fa-solid fa-book-open" aria-hidden="true"></i></div><p class="font-bold text-gray-700">Not enrolled yet</p><p class="text-sm mt-1">Pick a course from Available Courses below.</p></div>';
@@ -902,9 +920,7 @@ export const CourseDashboard = {
                     ${myCoursesRes.courses.length >= 4 ? searchBarHtml() : ''}
                     <section id="studentCoursesSection" class="scroll-mt-20">
                         <h2 class="text-2xl font-black mb-6 text-gray-800 flex items-center"><div class="bg-green-100 p-2 rounded-lg mr-3"><i class="fa-solid fa-check-double text-green-600"></i></div>My Active Courses</h2>
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                            ${enrolledHtml}
-                        </div>
+                        ${myCoursesRes.courses.length ? enrolledHtml : `<div class="grid grid-cols-1 gap-5">${enrolledHtml}</div>`}
                     </section>
                 </div>
             `;
