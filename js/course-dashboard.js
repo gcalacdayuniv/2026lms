@@ -543,6 +543,7 @@ export const CourseDashboard = {
     loadRequirementChoices: async (courseId, studentId) => {
         const box = document.getElementById('submitRequirementBox'), sel = document.getElementById('submitRequirement');
         if (!box || !sel) return;
+        const want = document.body.dataset.wantRequirement; delete document.body.dataset.wantRequirement;   // set by a bell reminder
         CourseDashboard.requirementChoices = [];
         sel.innerHTML = '<option value="">Not for a requirement</option>'; box.classList.add('hidden');
         try {
@@ -553,6 +554,8 @@ export const CourseDashboard = {
             const due = (r) => { const ms = r.deadline ? Date.parse(`${r.deadline}:00+08:00`) : NaN; return Number.isFinite(ms) ? ' · ' + (r.overdue ? 'was due ' : 'due ') + new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : ''; };
             sel.innerHTML = '<option value="">Not for a requirement</option>' + list.map(r => `<option value="${escapeHtml(r.requirementId)}">${escapeHtml(r.title)}${escapeHtml(due(r))}${r.submitted ? ' · already submitted' : ''}</option>`).join('');
             box.classList.remove('hidden');
+            // Opened from a bell reminder: that requirement is already chosen.
+            if (want && list.some(r => r.requirementId === want)) { sel.value = want; await CourseDashboard.pickRequirement(); }
         } catch (err) { /* the choice is optional: the form works without it */ }
     },
 

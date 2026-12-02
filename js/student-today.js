@@ -138,7 +138,7 @@ export const todayPanelHtml = (today, exams = []) => {
     m.closing.forEach(x => heads.push(`<li><button type="button" data-today-exams class="${GAP}">${icon('amber', 'fa-hourglass-half')}${text(`${x.code ? x.code + ': ' : ''}${x.title} closes in ${leftText(x.left)}`, [x.courseTitle, x.section].filter(Boolean).join(' · '))}</button></li>`));
     m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, [a.courseTitle, a.section].filter(Boolean).join(' · ') + ' — talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
     // Requirements the student's group (or the student) has not submitted: the class code leads the line.
-    m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null)}</li>`));
+    m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null, ` data-want-requirement="${esc(r.requirementId)}"`)}</li>`));
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
 
     // 3. New grades (a blue dot marks the ones not seen yet).
@@ -179,6 +179,12 @@ export const StudentToday = {
     takePending: () => { const p = pendingScores; pendingScores = null; return p; },
     // After the summary has loaded: tap the matching tile (same path as tapping it by hand).
     openScores: (p) => {
+        // A "not submitted" row: open the upload form of this class with that requirement chosen (read by CourseDashboard.loadRequirementChoices).
+        if (p && p.requirementId) {
+            document.body.dataset.wantRequirement = p.requirementId;
+            const b = document.getElementById('openSubmitDocModalBtn'); if (b) b.click();
+            return;
+        }
         if (!p || !p.term || !p.category) return;
         const tile = [...document.querySelectorAll('#studentSummaryModal .view-scores-trigger')].find(t => t.dataset.term === p.term && t.dataset.category === p.category);
         if (tile) tile.click();
@@ -193,7 +199,8 @@ export const StudentToday = {
         // A row that opens something closes the dropdown; the document-level handlers still get the same click.
         o.panel.addEventListener('click', (ev) => {
             const g = ev.target.closest('[data-grade-term]');
-            pendingScores = g ? { term: g.dataset.gradeTerm, category: g.dataset.gradeCategory } : null;
+            const w = ev.target.closest('[data-want-requirement]');
+            pendingScores = g ? { term: g.dataset.gradeTerm, category: g.dataset.gradeCategory } : (w ? { requirementId: w.dataset.wantRequirement } : null);
             if (ev.target.closest('button[data-course-id], #todayExamsBtn, [data-today-exams]')) setTimeout(o.close, 0);
         });
     },

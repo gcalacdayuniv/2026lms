@@ -572,6 +572,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
     const sbt = await page.evaluate(() => { const t = (document.getElementById('todayDlg') || {}).textContent || ''; return { req: t.includes('IT101: Poster not submitted') && t.includes('Group Alpha'), sect: t.split('BSIT 3-A').length - 1 >= 5, closing: t.includes('IT101: Midterm Quiz closes in') && t.includes('IT Fundamentals 1'), waiting: t.includes('exam waiting for you') && (document.getElementById('todayExamsBtn') || { textContent: '' }).textContent.includes('IT101: Midterm Quiz') }; });
     if (!Object.values(sbt).every(Boolean)) errors.push('student bell class labels: ' + JSON.stringify(sbt));
+    // A "not submitted" row opens the class's upload form with that requirement chosen.
+    await page.evaluate(() => document.querySelector('#todayDlg button[data-want-requirement="RQ1"]')?.click()); await page.waitForTimeout(1500);
+    const wr = await page.evaluate(() => ({ open: !document.getElementById('submitDocModal').classList.contains('hidden'), req: (document.getElementById('submitRequirement') || {}).value, term: (document.getElementById('submitTerm') || {}).value }));
+    if (!wr.open || wr.req !== 'RQ1' || wr.term !== 'FinalTerm') errors.push('bell requirement row did not open the form with the requirement: ' + JSON.stringify(wr));
+    await look('student upload from bell requirement');
+    await page.evaluate(() => { document.getElementById('submitDocModal').classList.add('hidden'); document.getElementById('studentSummaryModal').classList.add('hidden'); }); await page.waitForTimeout(200);
+    await page.evaluate(() => document.getElementById('todayBellBtn').click()); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('#todayDlg button[data-course-id="C1"]:not([data-grade-term])')?.click()); await page.waitForTimeout(900); await look('student class summary from today');
     if (await page.evaluate(() => !!document.getElementById('todayDlg'))) errors.push('today dropdown stayed open after opening a class');
     // Lecturer bell: classes today (attendance state), uploads waiting, under the bell like the student's.

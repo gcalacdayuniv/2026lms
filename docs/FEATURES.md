@@ -1084,3 +1084,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 ## Join a class card: search-style field
 - The student dashboard's "Join a class with a code" card is now one rounded field: `Enter class code` is the placeholder of a text input (`#joinInlineCode`, upper-cased as typed) with the **Join** button (`#openJoinBtn`, submit) at its end. Join (or Enter on the keyboard) looks the code up and opens the same "Is this your class?" confirm dialog; an empty field just focuses. The bottom-bar Join tab still opens the dialog directly.
 - **Files:** js/class-invite.js. **Tests:** phone-check (placeholder, button on the same row, >= 44px, Join shows the confirm step). **Deploy:** site files only (sw v202).
+
+## Bell: "not submitted" row opens the upload form
+- Tapping a requirement row in the student bell opens the class summary as before, then the Submit Document form of that class with the requirement already chosen (term and group set filled by the existing picker logic). Flow: row carries `data-want-requirement`; the bell remembers it (`StudentToday.takePending` / `openScores`), sets `document.body.dataset.wantRequirement` and taps `#openSubmitDocModalBtn`; `CourseDashboard.loadRequirementChoices` reads and clears it and selects the requirement if it applies to the student.
+- **Files:** js/student-today.js, js/course-dashboard.js. **Tests:** phone-check (row tap -> form open, `submitRequirement` = RQ1, term filled). **Deploy:** site files only (sw v203).
