@@ -1,17 +1,20 @@
 // worker/student-today.js
 // The student's "Today" card: for each class the student is in, what is on today (GMT+8 / the visitor's zone).
 //   GET /api/student-today?studentId  -> { date, weekday, classes: [{ courseId, code, title, time, room, meetsToday, noClass, online, attendance, topic }],
+//   earlier: { grades: [as in alerts.grades], submitted: [{ requirementId, courseId, code, courseTitle, section, title, group, submittedAt }] }  (Seen earlier list; not in the badge)
 //                                         alerts: { absences: [{ courseId, code, courseTitle, section, absent }], grades: [{ id, courseId, code, courseTitle, section, term, category, title, score, max, date }], requirements: [{ requirementId, courseId, code, courseTitle, section, title, category, deadline, overdue, group }] } }
 // Only the student's own classes. The topic is the first line of today's linked plan topic (short); the rest of the plan stays lecturer-only.
 import { json } from './http.js';
 import { getRequestDate, sectionLabel } from './shared.js';
 import { ensureCoursePlan, ensureClassModes } from './schema.js';
-import { studentOpenRequirements } from './requirements.js';
+import { studentOpenRequirements, studentSubmittedRequirements } from './requirements.js';
 
 const TOPIC_MAX = 140;
 const ABSENCE_ALERT = 3;      // this many absences in one class puts a warning in the student's bell
 const GRADE_DAYS = 14;        // scores of activities dated in the last 14 days count as "new grades"
 const GRADE_MAX = 10;
+const EARLIER_DAYS = 60;       // "Seen earlier": older scores, up to this many days back
+const EARLIER_MAX = 15;
 const firstLine = (t) => String(t || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
 
 export async function handleStudentToday(request, env, path, url, corsHeaders) {
@@ -36,10 +39,11 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     const marks = ids.map(() => '?').join(',');
     const byCourse = (rows) => new Map((rows || []).map(r => [r.Course_ID, r]));
     let att = new Map(), nc = new Map(), mode = new Map(), topic = new Map();
-    let absRows = [], gradeRows = [];
+    let absRows = [], gradeRows = [], earlierRows = [];
     const since = new Date(new Date(`${date}T12:00:00Z`).getTime() - GRADE_DAYS * 86400000).toISOString().slice(0, 10);
     if (ids.length) {
-        const [a1, a2, a3, a4, a5, a6] = await Promise.all([
+        const before = new Date(new Date(`${date}T12:00:00Z`).getTime() - EARLIER_DAYS * 86400000).toISOString().slice(0, 10);
+        const [a1, a2, a3, a4, a5, a6, a7] = await Promise.all([
             env.DB.prepare(`SELECT Course_ID, Status FROM Attendance WHERE Student_ID = ? AND Date = ? AND Course_ID IN (${marks})`).bind(studentId, date, ...ids).all(),
             env.DB.prepare(`SELECT Course_ID FROM Course_Sessions WHERE Date = ? AND Is_No_Class = 1 AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
             env.DB.prepare(`SELECT Course_ID FROM Class_Modes WHERE Date = ? AND Mode = 'online' AND Course_ID IN (${marks})`).bind(date, ...ids).all(),
@@ -50,9 +54,13 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
             env.DB.prepare(`SELECT Course_ID, COUNT(*) AS n FROM Attendance WHERE Student_ID = ? AND Status = 'Absent' AND Course_ID IN (${marks}) GROUP BY Course_ID`).bind(studentId, ...ids).all(),
             env.DB.prepare(`SELECT a.Assessment_ID, a.Course_ID, a.Term, a.Category, a.Title, a.Max_Score, a.Date, CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE s.Score END AS Score
                             FROM Assessments a JOIN Assessment_Scores s ON s.Assessment_ID = a.Assessment_ID AND s.Student_ID = ?
-                            WHERE a.Course_ID IN (${marks}) AND a.Date >= ? AND s.Score IS NOT NULL ORDER BY a.Date DESC LIMIT ${GRADE_MAX}`).bind(studentId, ...ids, since).all()
+                            WHERE a.Course_ID IN (${marks}) AND a.Date >= ? AND s.Score IS NOT NULL ORDER BY a.Date DESC LIMIT ${GRADE_MAX}`).bind(studentId, ...ids, since).all(),
+            // Scores older than the "recent" window, for the Seen earlier list.
+            env.DB.prepare(`SELECT a.Assessment_ID, a.Course_ID, a.Term, a.Category, a.Title, a.Max_Score, a.Date, CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE s.Score END AS Score
+                            FROM Assessments a JOIN Assessment_Scores s ON s.Assessment_ID = a.Assessment_ID AND s.Student_ID = ?
+                            WHERE a.Course_ID IN (${marks}) AND a.Date >= ? AND a.Date < ? AND s.Score IS NOT NULL ORDER BY a.Date DESC LIMIT ${EARLIER_MAX}`).bind(studentId, ...ids, before, since).all()
         ]);
-        absRows = a5.results || []; gradeRows = a6.results || [];
+        absRows = a5.results || []; gradeRows = a6.results || []; earlierRows = a7.results || [];
         att = byCourse(a1.results); nc = byCourse(a2.results); mode = byCourse(a3.results);
         for (const r of (a4.results || [])) if (!topic.has(r.Course_ID)) topic.set(r.Course_ID, r);
     }
@@ -77,5 +85,9 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     };
     // Requirements the student's group (or the student) has not submitted yet, each with its class.
     try { alerts.requirements = (await studentOpenRequirements(env, studentId, ids)).map(r => ({ ...r, code: codeOf.get(r.courseId) || '', courseTitle: titleOf.get(r.courseId) || '', section: sectionOf.get(r.courseId) || '' })); } catch (e) { alerts.requirements = []; }
-    return json(corsHeaders, { success: true, date, weekday, classes, alerts });
+    // Seen earlier: older scores and requirements already submitted (never counted in the bell badge).
+    const gradeOf = (r) => ({ id: r.Assessment_ID, courseId: r.Course_ID, code: codeOf.get(r.Course_ID) || '', courseTitle: titleOf.get(r.Course_ID) || '', section: sectionOf.get(r.Course_ID) || '', term: r.Term || '', category: r.Category || '', title: r.Title || '', score: r.Score, max: r.Max_Score, date: r.Date });
+    const earlier = { grades: earlierRows.map(gradeOf), submitted: [] };
+    try { earlier.submitted = (await studentSubmittedRequirements(env, studentId, ids)).map(r => ({ ...r, code: codeOf.get(r.courseId) || '', courseTitle: titleOf.get(r.courseId) || '', section: sectionOf.get(r.courseId) || '' })); } catch (e) { earlier.submitted = []; }
+    return json(corsHeaders, { success: true, date, weekday, classes, alerts, earlier });
 }

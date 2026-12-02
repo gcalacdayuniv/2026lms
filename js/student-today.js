@@ -81,6 +81,7 @@ const summary = (today, exams) => {
     return {
         classes, open, openList, day, grades,
         requirements: alerts.requirements || [],
+        earlier: (today && today.earlier) || { grades: [], submitted: [] },
         newGrades: grades.filter(g => g.isNew).length,
         absences: alerts.absences || [],
         closing: closingExams(exams),
@@ -90,7 +91,7 @@ const summary = (today, exams) => {
 };
 
 const GAP = 'w-full min-h-[44px] flex items-start gap-3 text-left px-2 py-2 rounded-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500';
-const TONE = { red: 'bg-red-100 text-red-700', amber: 'bg-amber-100 text-amber-800', blue: 'bg-blue-100 text-blue-700', indigo: 'bg-indigo-100 text-indigo-700', gray: 'bg-gray-200 text-gray-700' };
+const TONE = { red: 'bg-red-100 text-red-700', amber: 'bg-amber-100 text-amber-800', blue: 'bg-blue-100 text-blue-700', indigo: 'bg-indigo-100 text-indigo-700', gray: 'bg-gray-200 text-gray-700', green: 'bg-green-100 text-green-800' };
 const icon = (tone, fa) => `<span class="mt-0.5 w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${TONE[tone]}"><i class="fa-solid ${fa}" aria-hidden="true"></i></span>`;
 const text = (title, sub) => `<span class="min-w-0 flex-1"><span class="block text-sm font-bold text-gray-900">${esc(title)}</span>${sub ? `<span class="block text-xs text-gray-600 mt-0.5">${esc(sub)}</span>` : ''}</span>`;
 const label = (t) => `<h3 class="text-[11px] font-black text-gray-600 uppercase tracking-wider mt-3 mb-1 px-1">${esc(t)}</h3>`;
@@ -122,9 +123,23 @@ const examLines = (list) => {
     return shown.join('') + (list.length > 5 ? `<span class="block text-xs font-medium text-blue-900 mt-0.5">+${list.length - 5} more</span>` : '');
 };
 
+// One score row (opens the class, then the score list of that term + category). dot = blue dot for a score not seen yet.
+const gradeRow = (g, dot) => `<li>${classButton(g.courseId, g.code, g.courseTitle,
+    `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, [g.courseTitle, g.section, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`].filter(Boolean).join(' · '))}${dot ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"></span>' : ''}`,
+    null, ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`;
+
+// "Seen earlier": older scores and requirements already submitted. Collapsed, not counted in the badge.
+const earlierHtml = (e) => {
+    const rows = (e.grades || []).map(g => gradeRow(g, false))
+        .concat((e.submitted || []).map(r => `<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon('green', 'fa-circle-check')}${text(`${r.code}: ${r.title} submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.submittedAt].filter(Boolean).join(' · '))}`, null)}</li>`));
+    if (!rows.length) return '';
+    return `<div class="mt-3 border-t border-gray-200 pt-1"><button type="button" id="bellEarlierBtn" aria-expanded="false" aria-controls="bellEarlierList" class="w-full min-h-[44px] flex items-center justify-between gap-2 px-2 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"><span>Seen earlier (${rows.length})</span><i class="fa-solid fa-chevron-down text-xs" aria-hidden="true"></i></button><ul id="bellEarlierList" class="hidden">${rows.join('')}</ul></div>`;
+};
+
 export const todayPanelHtml = (today, exams = []) => {
     const m = summary(today, exams);
-    if (!m.classes.length && !m.open && !m.absences.length && !m.grades.length && !m.requirements.length) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today, exam deadlines and new grades show up here.', compact: true });
+    const hasEarlier = !!((m.earlier.grades || []).length || (m.earlier.submitted || []).length);
+    if (!m.classes.length && !m.open && !m.absences.length && !m.grades.length && !m.requirements.length && !hasEarlier) return emptyState({ icon: 'fa-regular fa-calendar-check', title: 'Nothing scheduled today', hint: 'Classes meeting today, exam deadlines and new grades show up here.', compact: true });
     const out = [];
 
     // 1. No class / online today comes first: it changes what the student does this morning.
@@ -142,14 +157,14 @@ export const todayPanelHtml = (today, exams = []) => {
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
 
     // 3. New grades (a blue dot marks the ones not seen yet).
-    if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => `<li>${classButton(g.courseId, g.code, g.courseTitle,
-        `${icon('blue', 'fa-square-poll-vertical')}${text(`${g.code}: ${g.title}`, [g.courseTitle, g.section, `${g.score} / ${g.max}${g.date ? ' · ' + g.date : ''}`].filter(Boolean).join(' · '))}${g.isNew ? '<span class="mt-2 w-2.5 h-2.5 shrink-0 rounded-full bg-blue-600" title="New"><span class="sr-only">New</span></span>' : ''}`, null,
-        ` data-grade-term="${esc(String(g.term || '').toLowerCase())}" data-grade-category="${esc(g.category)}"`)}</li>`).join('')}</ul>`);
+    if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => gradeRow(g, g.isNew)).join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.
     const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you${examLines(m.openList)}</button>` : ''}
         ${m.classes.length ? `<ul class="divide-y divide-indigo-200">${m.classes.map(rowHtml).join('')}</ul>` : ''}`;
     if (m.classes.length || m.open) out.push(label('Today') + todayPart);
+    if (!out.length) out.push('<p class="px-2 py-3 text-sm font-bold text-gray-700">Nothing new right now.</p>');
+    out.push(earlierHtml(m.earlier));
     return out.join('');
 };
 
@@ -199,6 +214,12 @@ export const StudentToday = {
         // A row that opens something closes the dropdown; the document-level handlers still get the same click.
         o.panel.addEventListener('click', (ev) => {
             const g = ev.target.closest('[data-grade-term]');
+            const eb = ev.target.closest('#bellEarlierBtn');
+            if (eb) {   // Seen earlier: open / close the list
+                const list = document.getElementById('bellEarlierList'), open = list.classList.toggle('hidden') === false;
+                eb.setAttribute('aria-expanded', String(open)); eb.querySelector('i').className = `fa-solid ${open ? 'fa-chevron-up' : 'fa-chevron-down'} text-xs`;
+                return;
+            }
             const w = ev.target.closest('[data-want-requirement]');
             pendingScores = g ? { term: g.dataset.gradeTerm, category: g.dataset.gradeCategory } : (w ? { requirementId: w.dataset.wantRequirement } : null);
             if (ev.target.closest('button[data-course-id], #todayExamsBtn, [data-today-exams]')) setTimeout(o.close, 0);

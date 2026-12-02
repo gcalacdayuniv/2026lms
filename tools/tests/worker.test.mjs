@@ -1123,6 +1123,11 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const t1c = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
   const gr = t1c.j.alerts.grades.filter(g => g.courseId === 'TD1');   // S1 is also in C1, which has other test scores
   ok('new grades: recent and scored only, capped at the max', gr.length === 1 && gr[0].id === 'TDG1' && gr[0].score === 10 && gr[0].max === 10 && gr[0].code === 'TD1' && gr[0].term === 'MidTerm' && gr[0].category === 'Written', JSON.stringify(gr));
+  // Seen earlier: a score from 30 days ago is listed there (not as a new grade); one from 2020 is gone
+  const old30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('TDG4','TD1','MidTerm','Written','Month old quiz',10,'${old30}'); insert into Assessment_Scores values('TDS4','TDG4','S1',7);`);
+  const t1e = (await call('GET', '/api/student-today?studentId=S1', { token: s1 })).j;
+  ok('seen earlier: older score listed, not counted as new', t1e.earlier.grades.some(g => g.id === 'TDG4' && g.code === 'TD1' && g.score === 7) && !t1e.alerts.grades.some(g => g.id === 'TDG4') && !t1e.earlier.grades.some(g => g.id === 'TDG2'), JSON.stringify(t1e.earlier));
   ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
   const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
   ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));
@@ -1262,6 +1267,8 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
     ok('requirement of another class is refused', (await up(s1t, { requirementId: 'nope' })).s === 400);
     ok('no group, no group requirement', (await up(await signToken(env, 'S3R'), { studentId: 'S3R', requirementId: quiet.j.requirementId })).s === 400);
     ok('upload without a requirement still works', (await up(s1t, { title: 'Plain' })).s === 201);
+    const es = (await call('GET', '/api/student-today?studentId=S1', { token: s1t })).j.earlier.submitted;
+    ok('seen earlier: a submitted requirement is listed with its class', es.some(r => r.requirementId === quiet.j.requirementId && r.code === 'TL1' && r.group === 'Alpha') && !es.some(r => r.requirementId === bq.j.requirementId), JSON.stringify(es));
     globalThis.fetch = realFetch;
   }
   const del = await call('POST', '/api/requirement-delete', { token: L1, body: { courseId: 'TL1', requirementId: rid } });

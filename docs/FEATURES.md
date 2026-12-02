@@ -1092,3 +1092,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 ## Student dashboard: classes grouped by day
 - "My Active Courses" is now grouped by weekday: **Today** first, then **Tomorrow** and the following days, classes with no day under **Other**; earliest class first inside a day. Each group has a small heading (`[data-day-group]`); cards keep `data-course-card` and now carry `data-day`. The search box hides a group when none of its classes match (`js/dash-nav.js` `applyFilter`).
 - **Files:** js/course-dashboard.js (`studentDayGroupsHtml`), js/dash-nav.js. **Tests:** phone-check (at least two groups, every group has a card, first heading is Today/Tomorrow/a weekday). **Deploy:** site files only (sw v204).
+
+## Student bell: "Seen earlier"
+- At the bottom of the student bell a collapsed **Seen earlier (N)** button (`#bellEarlierBtn`, `aria-expanded`) opens a list of: scores older than the 14 day "recent" window, up to 60 days back, max 15 (tap opens the score list as a grade row does), and requirements the student's group (or the student) already submitted in the last 30 days (`IT101: Essay submitted`, with class, section, group, date). When nothing is new the bell says "Nothing new right now." above the button. Nothing here counts in the badge or the blue dots.
+- **API:** `GET /api/student-today` adds `earlier: { grades, submitted }` (worker/student-today.js, `studentSubmittedRequirements` in worker/requirements.js).
+- **Tests:** worker.test.mjs (older score listed and not "new", 2020 score gone, submitted requirement listed with class, unsubmitted one not); phone-check (collapsed by default, toggles, contents). **Deploy:** Worker, site files (sw v205).

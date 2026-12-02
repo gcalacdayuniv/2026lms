@@ -132,6 +132,20 @@ async function partyOf(env, r, studentId) {
 }
 const hasUpload = async (env, r, members) => !!(await env.DB.prepare(`SELECT 1 AS ok FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${members.map(() => '?').join(',')}) LIMIT 1`).bind(r.Course_ID, r.Requirement_ID, ...members).first());
 
+// "Seen earlier" in the student bell: requirements the student's group (or the student) already submitted in the last SUBMITTED_DAYS days.
+const SUBMITTED_DAYS = 30;
+export async function studentSubmittedRequirements(env, studentId, courseIds, now = Date.now()) {
+  const out = [];
+  const cutoff = new Date(now - SUBMITTED_DAYS * DAY).toISOString().slice(0, 19).replace('T', ' ');
+  for (const r of await requirementsOf(env, courseIds)) {
+    const party = await partyOf(env, r, studentId);
+    if (!party) continue;
+    const row = await env.DB.prepare(`SELECT MAX(Timestamp) AS at FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${party.members.map(() => '?').join(',')})`).bind(r.Course_ID, r.Requirement_ID, ...party.members).first();
+    if (row && row.at && row.at >= cutoff) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, group: party.group, submittedAt: String(row.at).slice(0, 10) });
+  }
+  return out.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, BELL_MAX);
+}
+
 // What a student can tag an upload to: every requirement of the class that applies to them (shown whether or not the bell reminds them).
 export async function studentRequirementChoices(env, courseId, studentId, now = Date.now()) {
   const out = [];
