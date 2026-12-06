@@ -7,6 +7,7 @@
 import { json } from './http.js';
 import { getRequestDate, sectionLabel } from './shared.js';
 import { ensureCoursePlan, ensureClassModes } from './schema.js';
+import { effectiveForStudent } from './scores.js';
 import { studentOpenRequirements, studentSubmittedRequirements } from './requirements.js';
 
 const TOPIC_MAX = 140;
@@ -63,6 +64,12 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
         absRows = a5.results || []; gradeRows = a6.results || []; earlierRows = a7.results || [];
         att = byCourse(a1.results); nc = byCourse(a2.results); mode = byCourse(a3.results);
         for (const r of (a4.results || [])) if (!topic.has(r.Course_ID)) topic.set(r.Course_ID, r);
+    }
+
+    // Same score as the summaries: bonus points and extra points carried over from another assessment.
+    if (gradeRows.length || earlierRows.length) {
+        const eff = await effectiveForStudent(env, ids, studentId);
+        for (const r of [...gradeRows, ...earlierRows]) { const k = `${r.Assessment_ID}|${studentId}`; if (eff.has(k)) r.Score = eff.get(k); }
     }
 
     const classes = [];

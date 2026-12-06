@@ -1195,6 +1195,10 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('TDG4','TD1','MidTerm','Written','Month old quiz',10,'${old30}'); insert into Assessment_Scores values('TDS4','TDG4','S1',7);`);
   const t1e = (await call('GET', '/api/student-today?studentId=S1', { token: s1 })).j;
   ok('seen earlier: older score listed, not counted as new', t1e.earlier.grades.some(g => g.id === 'TDG4' && g.code === 'TD1' && g.score === 7) && !t1e.alerts.grades.some(g => g.id === 'TDG4') && !t1e.earlier.grades.some(g => g.id === 'TDG2'), JSON.stringify(t1e.earlier));
+  await call('GET', '/api/assessment-bonus?assessmentId=TDG4', { token: L1 });
+  sql.exec(`insert into Assessment_Bonus(Assessment_ID,Slot,Label,Points,Students) values('TDG4',1,'',2,'["S1"]')`);
+  const t1bonus = (await call('GET', '/api/student-today?studentId=S1', { token: s1 })).j;
+  ok('the bell shows the score with bonus points, like the summaries', t1bonus.earlier.grades.some(g => g.id === 'TDG4' && g.score === 9), JSON.stringify(t1bonus.earlier.grades));
   ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
   const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
   ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));

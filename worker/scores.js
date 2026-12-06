@@ -52,6 +52,22 @@ async function bonusRowsOf(env, courseId, studentId = null) {
     return out;
 }
 
+// The same effective scores for one student across several classes (the student bell): Map "assessmentId|studentId" -> score.
+// A failure returns an empty map, so the caller keeps its plain capped scores.
+export async function effectiveForStudent(env, courseIds, studentId) {
+    if (!courseIds.length) return new Map();
+    try {
+        await ensureAssessmentCarry(env); await ensureAssessmentBonus(env);
+        const marks = courseIds.map(() => '?').join(',');
+        const a = await env.DB.prepare(`SELECT Assessment_ID, Max_Score, Carry_To FROM Assessments WHERE Course_ID IN (${marks})`).bind(...courseIds).all();
+        const sc = await env.DB.prepare(`SELECT s.Assessment_ID, s.Student_ID, s.Score FROM Assessment_Scores s JOIN Assessments x ON x.Assessment_ID = s.Assessment_ID WHERE x.Course_ID IN (${marks}) AND s.Student_ID = ? AND s.Score IS NOT NULL`).bind(...courseIds, studentId).all();
+        const bz = await env.DB.prepare(`SELECT b.Assessment_ID, b.Points, b.Students FROM Assessment_Bonus b JOIN Assessments x ON x.Assessment_ID = b.Assessment_ID WHERE x.Course_ID IN (${marks})`).bind(...courseIds).all();
+        const bonus = [];
+        for (const b of (bz.results || [])) { let ids = []; try { ids = JSON.parse(b.Students) || []; } catch (e) { ids = []; } if (ids.includes(studentId)) bonus.push({ Assessment_ID: b.Assessment_ID, Student_ID: studentId, Points: b.Points }); }
+        return effectiveScores(a.results, sc.results, bonus);
+    } catch (e) { return new Map(); }
+}
+
 export async function handleScores(request, env, path, url, corsHeaders) {
     if (path === "/api/assessments" || path === "/api/assessment-carry" || path === "/api/assessment-bonus" || path === "/api/student-summary" || path === "/api/class-summary") await ensureAssessmentCarry(env);
 

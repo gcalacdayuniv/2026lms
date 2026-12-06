@@ -7,7 +7,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Give full replacement files, brief direct explanations. Plan briefly, work in batches.
 - Test first: `sh tools/tests/run-tests.sh` (syntax, eslint, Worker tests on node:sqlite, tailwind check). Add `node tools/tests/phone-check.cjs` for UI changes (Playwright, phone width).
 - If a new class was used in JS or HTML: `sh tools/build-css.sh`, commit `tailwind.css`.
-- Bump the cache name in `sw.js` (`portal-shell-vNN`) on every front-end change.
+- Bump the cache name in `sw.js` (`portal-shell-vNN`) AND `APP_VERSION` in `js/version.js` (same value) on every front-end change; run-tests fails if they differ. The running app compares the two and reloads itself on a new version (`js/version-check.js`).
 - Update docs in the same commit: add a section for the feature at the END of `docs/FEATURES.md` (what, rules, tests, deploy: Worker / site files / Apps Script / secrets); README only for setup, deploy, env, architecture or standing rules. New standing rule agreed => add it to README Working Agreement.
 - Commit and push to `main` after tests pass (`git pull --rebase origin main` first). If push is refused: zip of only changed files, named for the change, with README updated. Commit messages end with the attribution lines the harness gives.
 - Reply: what changed, what was tested, what to deploy, one next step.
@@ -55,7 +55,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Groups/uploads: upload-grading.js (Submissions: all uploads of a class in one list, grade inline, link to a requirement), upload-requirements.js (Requirements tab: deadlines, who has not submitted, duplicates), course-groups.js (lecturer Groups screen), my-groups.js (student screen), submission-edit.js (lecturer edits an upload).
 - Exams: exam-builder*.js (+ exam-ai-prompt.js: copy-able AI instruction for the CSV import layout), course-exam.js, components-exam.js, exam-secure.js, exam-sets.js, exam-share.js, exam-print.js, exam-review.js, exam-photo-review.js.
 - Scanner/OMR: course-scanner*.js, course-scan-*.js, omr-*.js, scan-*.js, sheet-print.js, student-sheet-viewer.js, components-scanner.js.
-- Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js, empty-state.js (`emptyState()`: one look for empty lists), date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).
+- Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js, empty-state.js (`emptyState()`: one look for empty lists), date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js, version.js + version-check.js (new-version check: reload on deploy), (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).
 
 ## Where to look for a feature (section of `docs/FEATURES.md` to read, then the files)
 - Group sets, Upload form/term default/edit uploads, Lecturer uploads, Password reset by email, Grade base 100, Extra credit, Scanned sheets in results, Student review of scan: the last sections of `docs/FEATURES.md`.

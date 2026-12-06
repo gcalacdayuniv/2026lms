@@ -40,6 +40,7 @@ import { AppState } from './globals.js';
 import { refreshSessionRole } from './session-role.js';
 import { SiteIcon } from './site-icon.js';
 import { A11y } from './a11y.js';
+import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     AppState.init();
@@ -52,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ActivityCaller.init();
     StudentToday.init();
     LecturerToday.init();
+    VersionCheck.init();
     PracticalReview.init();
     UploadGrading.init();
     Requirements.init();

@@ -666,6 +666,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     console.log(overflow.length ? 'Sideways scrolling: ' + overflow.join(', ') : 'Sideways scrolling: none');
     console.log(errors.length ? 'Script errors:\n  ' + [...new Set(errors)].join('\n  ') : 'Script errors: none');
     if (process.env.AXE_PATH) console.log(axeFound.length ? 'Accessibility (serious/critical):\n  ' + [...new Set(axeFound)].join('\n  ') : 'Accessibility (serious/critical): none');
+    // Version check: a newer sw.js on the server shows the banner; with work in progress it waits, otherwise the app reloads itself.
+    await page.route('**/sw.js*', r => r.fulfill({ contentType: 'text/javascript', body: "const CACHE = 'portal-shell-v9999';" }));
+    await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); ExamSecure.active = true; const { VersionCheck } = await import('/js/version-check.js'); await VersionCheck.check(true); });
+    await page.waitForTimeout(500);
+    const vb = await page.evaluate(() => { const b = document.getElementById('updateBanner'), n = document.getElementById('updateNowBtn'); return { shown: !!b, btn: n && !n.classList.contains('hidden'), h: n ? n.getBoundingClientRect().height : 0, marker: window.__csp !== undefined }; });
+    if (!vb.shown || !vb.btn || vb.h < 44) errors.push('update banner wrong while an exam is running: ' + JSON.stringify(vb));
+    await look('update banner');
+    const reloaded = page.waitForEvent('load', { timeout: 25000 }).then(() => true, () => false);
+    await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); ExamSecure.active = false; });
+    if (!(await reloaded)) errors.push('the app did not reload after a new version was found');
     await browser.close(); srv.close();
     process.exit(violations.length || missingTw.length || overflow.length || errors.length ? 1 : 0);
 })();
