@@ -38,7 +38,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | lecturer-today.js | `GET /api/lecturer-today`: the lecturer's bell (own classes that meet today with attendance taken or not, no-class/online, uploads waiting for a grade, requirements not submitted) |
 | class-modes.js | online/onsite class days + proof picture (Drive), `Class_Modes` |
 | course-plan.js | syllabus file (Drive) + learning plan topics + date→topic links (`Course_Syllabus`, `Plan_Topics`, `Plan_Day_Links`) |
-| scores.js | assessments, scores (capped at max; extra points can carry to a second assessment: `Carry_To`, `effectiveScores`), `/api/student-summary`, `/api/class-summary` |
+| scores.js | assessments, scores (capped at max; extra points can carry to a second assessment: `Carry_To`; two bonus sets per assessment: `Assessment_Bonus`, `/api/assessment-bonus`; `effectiveScores`), `/api/student-summary`, `/api/class-summary` |
 | practicals.js | practical / major-term activity grades with criteria, notes + timer (`Practical_Grades`), optional copy to an assessment; lecturer-only |
 | uploads.js | submissions: upload (single + chunked), grade, `update-submission`, `default-upload-term`, `class-submissions` (all uploads of a class), uploader checks |
 | exams.js, exam-session.js, exam-photos.js, exam-scan-results.js, exam-sets.js (Worker copy of js/exam-sets.js; keep in sync) | exams, class exams, attempts, secure mode, photos, scan results merged into exam results |

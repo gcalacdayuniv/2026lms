@@ -25,6 +25,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/course-details') return { success: true, course: courses[0], students, enrolledCount: 8 };
     if (p === '/api/assessments') return { success: true, assessments: [{ Assessment_ID: 'A0', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 1', Max_Score: 20, Date: '2026-10-01', Carry_To: null }, { Assessment_ID: 'A1', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 2', Max_Score: 30, Date: '2026-10-08', Carry_To: null }] };
     if (p === '/api/assessment-carry') return { success: true };
+    if (p === '/api/assessment-bonus') return { success: true, bonuses: [] };
     if (p === '/api/exams') return { success: true, exams: [{ Exam_ID: 'E1', Title: 'Exam 1', Course: 'C1', questionCount: 10 }] };
     if (p === '/api/practical-grades') return { success: true, grades: [0, 1].map(i => ({ Activity: 'Practical 1', Student_ID: 'S' + i, Name: 'Student Number ' + i, Score: 20, Max_Score: 25, Notes: 'Content 8/10', Criteria: [{ name: 'Content', max: 10, score: 8 }, { name: 'Teamwork', max: 5, score: 5 }], Group_Name: 'Group 1', Timer_Seconds: 600, Elapsed_Seconds: 540, Updated_At: '2026-11-28 10:00:00' })) };
     if (p === '/api/exam-photos') {
@@ -225,6 +226,17 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const cn = await page.evaluate(() => ({ info: document.getElementById('scCarryInfo').textContent, note: document.getElementById('scExtraNote').textContent }));
     if (!cbody || cbody.assessmentId !== 'A0' || cbody.carryTo !== 'A1' || cbody.courseId !== 'C1' || !cn.info.includes('Quiz 2') || !cn.note.includes('Quiz 2') || !cn.note.includes('5 points')) errors.push('carry choice wrong: ' + JSON.stringify({ cbody, cn }));
     await look('record scores extra points go to');
+    // Bonus points: two sets, shown for a saved assessment, 44px targets, save sends the chosen students.
+    let bonusBody = null; page.on('request', rq => { if (rq.url().includes('/api/assessment-bonus') && rq.method() === 'POST') bonusBody = rq.postData(); });
+    const bnx = await page.evaluate(() => { const box = document.getElementById('scBonusBox'); return { shown: !!box && !box.classList.contains('hidden'), sets: document.querySelectorAll('#scBonusList details').length }; });
+    await page.evaluate(() => document.querySelector('#scBonusList details summary').click()); await page.waitForTimeout(200);
+    await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
+    const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
+    await look('record scores bonus points');
+    await page.evaluate(() => document.querySelector('[data-bonus-save="1"]').click()); await page.waitForTimeout(500);
+    let bnb = null; try { bnb = JSON.parse(bonusBody); } catch (e) { /* none */ }
+    const chip = await page.evaluate(() => document.querySelectorAll('.sc-bonus-chip').length);
+    if (!bnx.shown || bnx.sets !== 2 || bnh.pts < 44 || bnh.row < 44 || bnh.save < 44 || !bnb || bnb.assessmentId !== 'A0' || bnb.slot !== 1 || bnb.points !== 3 || bnb.label !== 'Quiz bee' || bnb.students.length !== 1 || chip !== 1) errors.push('bonus points wrong: ' + JSON.stringify({ bnx, bnh, bnb, chip }));
     await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     await page.evaluate(async () => { const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600); await look('exam builder');
     // Import / Export / Template buttons; AI prompt is admin only; Record Scores opens as a window.

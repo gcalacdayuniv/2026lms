@@ -816,6 +816,38 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('deleting the second assessment clears the setting', (await call('DELETE', '/api/assessments', { token: L1, body: { assessmentId: B } })).s === 200 && (await call('GET', '/api/assessments?courseId=C1', { token: L1 })).j.assessments.find(a => a.Assessment_ID === A).Carry_To === null);
 }
 
+// ---- Bonus points: two sets per assessment, a chosen list of qualified students, added before the cap and carry-over
+{
+  const mk = async (title, max) => (await call('POST', '/api/assessments', { token: L1, body: { courseId: 'C1', term: 'MidTerm', category: 'Written', title, maxScore: max, date: '2026-05-02' } })).j.assessmentId;
+  const A = await mk('Bonus A', 20), B = await mk('Bonus B', 20), Z = await mk('Bonus Z', 20);
+  const put = (id, scores) => call('POST', '/api/assessment-scores', { token: L1, body: { assessmentId: id, scores } });
+  await put(A, [{ studentId: 'S1', score: 10 }]);
+  await put(B, [{ studentId: 'S1', score: 18 }, { studentId: 'S2', score: 12 }]);
+  const bonus = (id, slot, points, students, label = '', token = L1) => call('POST', '/api/assessment-bonus', { token, body: { assessmentId: id, slot, label, points, students } });
+  const eff = async (title) => { const j = (await call('GET', '/api/class-summary?courseId=C1', { token: L1 })).j; return Object.fromEntries(['S1', 'S2'].map(id => [id, j.students[id].assessments.find(a => a.Title === title).Score])); };
+  ok('bonus 1 is saved', (await bonus(A, 1, 3, ['S1'], 'Quiz bee')).s === 200);
+  ok('bonus 1 adds to the stored score', (await eff('Bonus A')).S1 === 13);
+  ok('bonus 2 is saved and both sets add up', (await bonus(A, 2, 5, ['S1', 'S2'])).s === 200 && (await eff('Bonus A')).S1 === 18);
+  ok('no stored score, no bonus', (await eff('Bonus A')).S2 === null);
+  const g = (await call('GET', `/api/assessment-bonus?assessmentId=${A}`, { token: L1 })).j.bonuses;
+  ok('both sets are listed', g.length === 2 && g[0].slot === 1 && g[0].label === 'Quiz bee' && g[0].points === 3 && g[0].students[0] === 'S1');
+  ok('student summary shows the bonus', (await call('GET', '/api/student-summary?courseId=C1&studentId=S1', { token: L1 })).j.assessments.find(a => a.Title === 'Bonus A').Bonus === 8);
+  await bonus(B, 1, 5, ['S1', 'S2']);
+  const b = await eff('Bonus B');
+  ok('the total is capped at the assessment max', b.S1 === 20 && b.S2 === 17, JSON.stringify(b));
+  await call('POST', '/api/assessment-carry', { token: L1, body: { courseId: 'C1', assessmentId: B, carryTo: Z } });
+  await put(Z, [{ studentId: 'S1', score: 5 }]);
+  const z = await eff('Bonus Z');
+  ok('bonus above the max carries over to the second assessment', z.S1 === 8, JSON.stringify(z));
+  ok('students outside the class are ignored', (await bonus(A, 1, 3, ['S1', 'NOPE'])).s === 200 && (await call('GET', `/api/assessment-bonus?assessmentId=${A}`, { token: L1 })).j.bonuses[0].students.join() === 'S1');
+  ok('slot 3 is refused', (await bonus(A, 3, 2, ['S1'])).s === 400);
+  ok('too many points are refused', (await bonus(A, 1, 5000, ['S1'])).s === 400);
+  ok('another lecturer cannot set bonus', (await bonus(A, 1, 2, ['S1'], '', l2.j.token)).s >= 400);
+  ok('unknown assessment is 404', (await bonus('nope', 1, 2, ['S1'])).s >= 400);
+  ok('points 0 removes the set', (await bonus(A, 2, 0, [])).j.removed === true && (await eff('Bonus A')).S1 === 13);
+  ok('deleting the assessment clears its bonus', (await call('DELETE', '/api/assessments', { token: L1, body: { assessmentId: A } })).s === 200 && sql.prepare('SELECT COUNT(*) n FROM Assessment_Bonus WHERE Assessment_ID = ?').get(A).n === 0);
+}
+
 // ---- Class grade: every assessment counts out of 100, so a long quiz does not dilute a perfect exam
 {
   const pct = (list) => { const s = list.reduce((t, [sc, mx]) => t + onBase(sc, mx), 0); return s / (list.length * GRADE_BASE) * 100; };

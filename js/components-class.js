@@ -419,6 +419,10 @@ const ClassUI = {
                     </div>
                     <p id="scCarryInfo" class="text-[11px] text-gray-600 mt-1"></p>
                 </div>
+                <div id="scBonusBox" class="hidden mb-2">
+                    <div class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Bonus points (up to 2 sets)</div>
+                    <div id="scBonusList" class="space-y-1.5"></div>
+                </div>
                 <p id="scExtraNote" class="hidden text-[11px] font-bold text-amber-700 mb-2"></p>
                 <div class="overflow-auto flex-1 border border-gray-200 rounded-lg bg-white min-h-[200px]">
                     <table class="w-full text-xs text-left">

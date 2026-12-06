@@ -300,6 +300,19 @@ export const ensureCourseRoom = once(async (env) => {
 
 // Submission requirements: "what must be handed in" for a class (title, term, category, deadline, and who: every group of a set or every student).
 // A lecturer links uploads to a requirement (Submissions.Requirement_ID); the Submissions screen shows who has not submitted.
+// Bonus points of an assessment: up to two sets (Slot 1 and 2), each with a number of points and the students who qualify (JSON array of Student_IDs).
+export const ensureAssessmentBonus = once(async (env) => {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS Assessment_Bonus (
+        Assessment_ID TEXT NOT NULL,
+        Slot INTEGER NOT NULL,
+        Label TEXT,
+        Points REAL NOT NULL,
+        Students TEXT NOT NULL,
+        Updated_At DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (Assessment_ID, Slot)
+    )`).run();
+});
+
 // Assessments.Carry_To: where the extra points of this assessment go (the Assessment_ID of a second assessment of the class). See worker/scores.js.
 export const ensureAssessmentCarry = once(async (env) => {
     try { await env.DB.prepare("ALTER TABLE Assessments ADD COLUMN Carry_To TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }

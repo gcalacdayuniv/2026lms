@@ -35,6 +35,7 @@ export const CourseScores = {
     students: [],
     assessments: [],
     currentId: '',
+    bonus: {},   // slot (1|2) -> { label, points, students[] } for the open assessment
 
     init: () => {
         document.addEventListener('click', CourseScores.handleClicks);
@@ -58,6 +59,15 @@ export const CourseScores = {
 
         if (e.target.closest('#closeScoresModalBtn') || e.target.id === 'closeScoresModalBg') {
             document.getElementById('scoresModal').classList.add('hidden');
+        }
+
+        const bs = e.target.closest('[data-bonus-save]'), bc = e.target.closest('[data-bonus-clear]'), ba = e.target.closest('[data-bonus-all]');
+        if (bs) await CourseScores.saveBonus(Number(bs.dataset.bonusSave));
+        if (bc) await CourseScores.saveBonus(Number(bc.dataset.bonusClear), true);
+        if (ba) {
+            const boxes = document.querySelectorAll(`.sc-bonus-who[data-slot="${ba.dataset.bonusAll}"]`);
+            const all = Array.from(boxes).every(b => b.checked);
+            boxes.forEach(b => { b.checked = !all; });
         }
 
         if (e.target.closest('#scSaveBtn')) {
@@ -132,8 +142,10 @@ export const CourseScores = {
         const max = parseFloat(document.getElementById('scMax')?.value);
         let over = 0, surplus = 0;
         document.querySelectorAll('.score-input').forEach(input => {
-            const extra = max > 0 && parseFloat(input.value) > max;
-            if (extra) surplus += parseFloat(input.value) - max;
+            const typed = parseFloat(input.value);
+            const total = typed + CourseScores.bonusOf(input.dataset.studentId);
+            const extra = max > 0 && typed >= 0 && total > max;
+            if (extra) surplus += total - max;
             input.classList.toggle('border-amber-500', extra);
             input.classList.toggle('bg-amber-50', extra);
             input.classList.toggle('border-gray-300', !extra);
@@ -143,7 +155,7 @@ export const CourseScores = {
         if (note) {
             const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
             const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
-            note.textContent = !over ? '' : `${over} score${over === 1 ? ' is' : 's are'} above the max (extra credit). Here the grade counts at most ${fmt(max)}.${to ? ` The extra ${fmt(Math.round(surplus * 100) / 100)} point${surplus === 1 ? '' : 's'} in total go to "${to.Title}", never above its max.` : ' Choose "Extra points go to" to use them in another assessment.'}`;
+            note.textContent = !over ? '' : `${over} score${over === 1 ? ' is' : 's are'} above the max (extra credit, bonus included). Here the grade counts at most ${fmt(max)}.${to ? ` The extra ${fmt(Math.round(surplus * 100) / 100)} point${surplus === 1 ? '' : 's'} in total go to "${to.Title}", never above its max.` : ' Choose "Extra points go to" to use them in another assessment.'}`;
             note.classList.toggle('hidden', !over);
         }
     },
@@ -198,7 +210,7 @@ export const CourseScores = {
             tbody.innerHTML = '<tr><td colspan="3" class="px-3 py-4 text-center text-gray-500 italic">No scores recorded for this period.</td></tr>';
         } else {
             tbody.innerHTML = items.map(a => {
-                const scoreText = (a.Score === null || a.Score === undefined) ? '—' : `${fmt(a.Score)}/${fmt(a.Max_Score)}`;
+                const scoreText = (a.Score === null || a.Score === undefined) ? '—' : `${fmt(a.Score)}/${fmt(a.Max_Score)}${a.Bonus ? ` (+${fmt(a.Bonus)} bonus)` : ''}`;
                 return `
                     <tr class="hover:bg-gray-50 transition">
                         <td class="px-3 py-2 whitespace-nowrap font-medium text-gray-700">${esc(a.Date || '')}</td>
@@ -303,10 +315,55 @@ export const CourseScores = {
         CourseScores.paintCarry(); CourseScores.markExtraCredit();
     },
 
+    // Bonus points: up to two sets per saved assessment (optional label, points, the students who qualify).
+    bonusOf: (studentId) => [1, 2].reduce((t, k) => { const b = CourseScores.bonus[k]; return t + (b && b.students.includes(studentId) ? Number(b.points) || 0 : 0); }, 0),
+    paintBonus: () => {
+        const box = document.getElementById('scBonusBox'), list = document.getElementById('scBonusList');
+        if (!box || !list) return;
+        if (!CourseScores.currentId) { box.classList.add('hidden'); list.innerHTML = ''; return; }
+        box.classList.remove('hidden');
+        list.innerHTML = [1, 2].map(k => {
+            const b = CourseScores.bonus[k] || { label: '', points: '', students: [] };
+            const sum = b.points ? `: +${fmt(b.points)} for ${b.students.length}` : '';
+            return `<details class="border border-gray-200 rounded-md bg-white" data-bonus-slot="${k}"${b.points ? ' open' : ''}>
+                <summary class="min-h-[44px] px-3 flex items-center text-xs font-bold text-gray-800 cursor-pointer">Bonus ${k}${esc(b.label ? ' (' + b.label + ')' : '')}${sum}</summary>
+                <div class="px-3 pb-3 space-y-2">
+                    <div class="flex flex-wrap gap-2">
+                        <input type="text" maxlength="60" id="scBonusLabel${k}" aria-label="Bonus ${k} label" placeholder="Label (optional)" value="${esc(b.label || '')}" class="flex-1 min-w-[8rem] min-h-[44px] px-2 border border-gray-300 rounded-md text-sm bg-gray-50">
+                        <input type="number" step="any" min="0" max="1000" id="scBonusPoints${k}" aria-label="Bonus ${k} points" placeholder="Points" value="${b.points || ''}" class="w-24 min-h-[44px] px-2 border border-gray-300 rounded-md text-sm text-center font-mono bg-gray-50">
+                    </div>
+                    <div class="flex items-center justify-between"><span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Qualified students</span><button type="button" data-bonus-all="${k}" class="min-h-[44px] px-3 text-xs font-bold text-blue-700">Select all / none</button></div>
+                    <div class="max-h-48 overflow-auto border border-gray-100 rounded">${CourseScores.students.map(s => `<label class="flex items-center gap-2 min-h-[44px] px-2 text-sm"><input type="checkbox" class="sc-bonus-who w-5 h-5" data-slot="${k}" value="${esc(s.User_ID)}"${b.students.includes(s.User_ID) ? ' checked' : ''}><span>${esc(s.Name)}</span></label>`).join('')}</div>
+                    <div class="flex gap-2">
+                        <button type="button" data-bonus-save="${k}" class="flex-1 min-h-[44px] bg-teal-700 text-white rounded-md text-sm font-bold">Save bonus ${k}</button>
+                        <button type="button" data-bonus-clear="${k}" class="min-h-[44px] px-4 bg-gray-100 text-gray-800 border border-gray-300 rounded-md text-sm font-bold">Clear</button>
+                    </div>
+                </div></details>`;
+        }).join('');
+    },
+    saveBonus: async (slot, clear = false) => {
+        if (!CourseScores.currentId) return;
+        const points = clear ? 0 : parseFloat(document.getElementById(`scBonusPoints${slot}`).value);
+        const students = clear ? [] : Array.from(document.querySelectorAll(`.sc-bonus-who[data-slot="${slot}"]:checked`)).map(b => b.value);
+        if (!clear && !(points > 0 && points <= 1000)) return UI.error('Enter bonus points between 0 and 1000.');
+        if (!clear && !students.length) return UI.error('Select at least one qualified student.');
+        try {
+            await apiFetch('/api/assessment-bonus', { method: 'POST', body: JSON.stringify({ assessmentId: CourseScores.currentId, slot, label: clear ? '' : document.getElementById(`scBonusLabel${slot}`).value.trim(), points, students }) });
+            if (clear) delete CourseScores.bonus[slot];
+            else CourseScores.bonus[slot] = { label: document.getElementById(`scBonusLabel${slot}`).value.trim(), points, students };
+            UI.success(clear ? `Bonus ${slot} removed.` : `Bonus ${slot} saved.`);
+        } catch (err) { UI.error(err.message || 'Could not save the bonus.'); return; }
+        // Keep typed scores: repaint the bonus blocks and chips only.
+        const typed = {}; document.querySelectorAll('.score-input').forEach(i => { typed[i.dataset.studentId] = i.value === '' ? undefined : i.value; });
+        CourseScores.paintBonus(); CourseScores.renderGrid(typed);
+    },
+
     selectAssessment: async (id) => {
         CourseScores.currentId = id;
         CourseScores.setAlert('');
         CourseScores.paintCarry();
+        CourseScores.bonus = {};
+        CourseScores.paintBonus();
         const deleteBtn = document.getElementById('scDeleteBtn');
         const today = getLocalDateString();
 
@@ -335,6 +392,11 @@ export const CourseScores = {
             const map = {};
             (data.scores || []).forEach(s => { map[s.Student_ID] = s.Score; });
             CourseScores.baseline = { ...map };   // what the database held when this grid was opened
+            try {
+                const b = await apiFetch(`/api/assessment-bonus?assessmentId=${encodeURIComponent(id)}&_t=${ts}`);
+                (b.bonuses || []).forEach(x => { CourseScores.bonus[x.slot] = { label: x.label || '', points: x.points, students: x.students || [] }; });
+            } catch (err) { CourseScores.bonus = {}; }
+            CourseScores.paintBonus();
             CourseScores.renderGrid(map);
         } catch (err) {
             CourseScores.baseline = null;
@@ -360,7 +422,7 @@ export const CourseScores = {
                     <td class="px-3 py-2 text-center text-gray-400 font-bold">${i + 1}</td>
                     <td class="px-3 py-2 text-center font-bold">${esc(s.Seat_Number || '')}</td>
                     <td class="px-3 py-2">
-                        <div class="font-bold text-gray-800">${esc(s.Name)}</div>
+                        <div class="font-bold text-gray-800">${esc(s.Name)}${CourseScores.bonusOf(s.User_ID) ? ` <span class="sc-bonus-chip text-[10px] font-black text-teal-800 bg-teal-100 rounded px-1.5 py-0.5">+${fmt(CourseScores.bonusOf(s.User_ID))} bonus</span>` : ''}</div>
                         <div class="text-[10px] text-gray-500">${esc(s.Student_Number || 'N/A')} <span class="sc-group-tag font-bold text-violet-600" data-student-id="${esc(s.User_ID)}">${esc(CourseScores.groupOf[s.User_ID] || '')}</span></div>
                     </td>
                     <td class="px-3 py-2 text-center">

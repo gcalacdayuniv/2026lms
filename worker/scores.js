@@ -3,7 +3,9 @@
 // whole-class summaries that the Class Summary screen and the Class Grade export read.
 // worker.js calls handleScores() after the permission check; it returns a Response for its own paths and null otherwise.
 
-import { ensureScanTables, ensureAccessibleExamTables, ensureAssessmentCarry } from './schema.js';
+import { ensureScanTables, ensureAccessibleExamTables, ensureAssessmentCarry, ensureAssessmentBonus } from './schema.js';
+
+const MAX_BONUS = 1000;
 import { ASSESSMENT_TERMS, ASSESSMENT_CATEGORIES } from './constants.js';
 
 // Record Scores may hold more than the max (extra credit); every grade view reads the score capped at the max.
@@ -13,26 +15,80 @@ const CAPPED_SCORE_SQL = "CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE 
 // What a score counts as in every grade view. Own score counts at most the max; when the lecturer chose a second assessment for the
 // extra points (Assessments.Carry_To), the surplus (score minus max) is added to the student's score there, 1 to 1, never above that
 // assessment's own max. A target never carries on (no chains). Returns Map "assessmentId|studentId" -> score.
-export function effectiveScores(assessments, scoreRows) {
+// Bonus points (bonusRows: [{ Assessment_ID, Student_ID, Points }], from bonusRowsOf) are added to a stored score first; the total then
+// follows the same cap and carry-over. A bonus never creates a score: a student with no stored score on that assessment gets none.
+export function effectiveScores(assessments, scoreRows, bonusRows = []) {
     const info = new Map((assessments || []).map(a => [a.Assessment_ID, { max: Number(a.Max_Score), carry: a.Carry_To || null }]));
+    const bonusOf = new Map();
+    for (const b of bonusRows) { const k = `${b.Assessment_ID}|${b.Student_ID}`; bonusOf.set(k, (bonusOf.get(k) || 0) + Number(b.Points)); }
+    const total = (s) => s.Score + (bonusOf.get(`${s.Assessment_ID}|${s.Student_ID}`) || 0);
     const eff = new Map();
     for (const s of (scoreRows || [])) {
         const a = info.get(s.Assessment_ID); if (!a) continue;
-        eff.set(`${s.Assessment_ID}|${s.Student_ID}`, a.max > 0 && s.Score > a.max ? a.max : s.Score);
+        const t = total(s);
+        eff.set(`${s.Assessment_ID}|${s.Student_ID}`, a.max > 0 && t > a.max ? a.max : t);
     }
     for (const s of (scoreRows || [])) {
         const a = info.get(s.Assessment_ID);
-        if (!a || !a.carry || !(a.max > 0) || !(s.Score > a.max)) continue;
+        const t0 = total(s);
+        if (!a || !a.carry || !(a.max > 0) || !(t0 > a.max)) continue;
         const t = info.get(a.carry); if (!t || t.carry) continue;
         const key = `${a.carry}|${s.Student_ID}`;
-        const sum = (eff.has(key) ? eff.get(key) : 0) + (s.Score - a.max);
+        const sum = (eff.has(key) ? eff.get(key) : 0) + (t0 - a.max);
         eff.set(key, t.max > 0 && sum > t.max ? t.max : sum);
     }
     return eff;
 }
 
+// Flattened bonus rows for a class (or one student): [{ Assessment_ID, Student_ID, Points }].
+async function bonusRowsOf(env, courseId, studentId = null) {
+    await ensureAssessmentBonus(env);
+    const r = await env.DB.prepare("SELECT b.Assessment_ID, b.Points, b.Students FROM Assessment_Bonus b JOIN Assessments a ON a.Assessment_ID = b.Assessment_ID WHERE a.Course_ID = ?").bind(courseId).all();
+    const out = [];
+    for (const b of (r.results || [])) {
+        let ids = []; try { ids = JSON.parse(b.Students) || []; } catch (e) { ids = []; }
+        for (const id of ids) if (!studentId || id === studentId) out.push({ Assessment_ID: b.Assessment_ID, Student_ID: id, Points: b.Points });
+    }
+    return out;
+}
+
 export async function handleScores(request, env, path, url, corsHeaders) {
-    if (path === "/api/assessments" || path === "/api/assessment-carry" || path === "/api/student-summary" || path === "/api/class-summary") await ensureAssessmentCarry(env);
+    if (path === "/api/assessments" || path === "/api/assessment-carry" || path === "/api/assessment-bonus" || path === "/api/student-summary" || path === "/api/class-summary") await ensureAssessmentCarry(env);
+
+    // Bonus points of an assessment: two sets at most. GET ?assessmentId -> { bonuses: [{ slot, label, points, students }] };
+    // POST { assessmentId, slot: 1|2, label, points, students: [ids] } saves one set; points 0 or no students removes it.
+    if (path === "/api/assessment-bonus") {
+        await ensureAssessmentBonus(env);
+        const err = (m, st = 400) => new Response(JSON.stringify({ error: m }), { status: st, headers: corsHeaders });
+        if (request.method === "GET") {
+            const assessmentId = url.searchParams.get("assessmentId");
+            if (!assessmentId) return err("Missing assessmentId");
+            const r = await env.DB.prepare("SELECT Slot, Label, Points, Students FROM Assessment_Bonus WHERE Assessment_ID = ? ORDER BY Slot").bind(assessmentId).all();
+            const bonuses = (r.results || []).map(b => { let students = []; try { students = JSON.parse(b.Students) || []; } catch (e) { students = []; } return { slot: b.Slot, label: b.Label || "", points: b.Points, students }; });
+            return new Response(JSON.stringify({ success: true, bonuses }), { status: 200, headers: corsHeaders });
+        }
+        if (request.method === "POST") {
+            const body = await request.json();
+            const slot = Number(body.slot), points = Number(body.points);
+            if (!body.assessmentId) return err("Missing assessmentId");
+            if (slot !== 1 && slot !== 2) return err("Bonus set must be 1 or 2.");
+            const a = await env.DB.prepare("SELECT Assessment_ID, Course_ID FROM Assessments WHERE Assessment_ID = ?").bind(body.assessmentId).first();
+            if (!a) return err("Assessment not found.", 404);
+            // only students enrolled in this class can qualify
+            const enrolled = new Set(((await env.DB.prepare("SELECT Student_ID FROM Enrollments WHERE Course_ID = ?").bind(a.Course_ID).all()).results || []).map(e => e.Student_ID));
+            const students = [...new Set((Array.isArray(body.students) ? body.students : []).map(String))].filter(id => enrolled.has(id));
+            if (!Number.isFinite(points) || points < 0 || points > MAX_BONUS) return err(`Bonus points must be a number from 0 to ${MAX_BONUS}.`);
+            if (points === 0 || !students.length) {
+                await env.DB.prepare("DELETE FROM Assessment_Bonus WHERE Assessment_ID = ? AND Slot = ?").bind(body.assessmentId, slot).run();
+                return new Response(JSON.stringify({ success: true, removed: true }), { status: 200, headers: corsHeaders });
+            }
+            const label = String(body.label || "").trim().slice(0, 80);
+            await env.DB.prepare(`INSERT INTO Assessment_Bonus (Assessment_ID, Slot, Label, Points, Students) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(Assessment_ID, Slot) DO UPDATE SET Label = excluded.Label, Points = excluded.Points, Students = excluded.Students, Updated_At = CURRENT_TIMESTAMP`)
+                .bind(body.assessmentId, slot, label || null, points, JSON.stringify(students)).run();
+            return new Response(JSON.stringify({ success: true, slot, label, points, students }), { status: 200, headers: corsHeaders });
+        }
+    }
 
     // Where the extra points of an assessment go: { courseId, assessmentId, carryTo } (carryTo '' or null = nowhere).
     if (request.method === "POST" && path === "/api/assessment-carry") {
@@ -119,8 +175,9 @@ export async function handleScores(request, env, path, url, corsHeaders) {
             return new Response(JSON.stringify({ error: "Missing assessmentId" }), { status: 400, headers: corsHeaders });
         }
 
-        await ensureScanTables(env); await ensureAssessmentCarry(env);
+        await ensureScanTables(env); await ensureAssessmentCarry(env); await ensureAssessmentBonus(env);
         await env.DB.batch([
+            env.DB.prepare("DELETE FROM Assessment_Bonus WHERE Assessment_ID = ?").bind(assessmentId),
             env.DB.prepare("UPDATE Assessments SET Carry_To = NULL WHERE Carry_To = ?").bind(assessmentId),
             env.DB.prepare("DELETE FROM Scan_Sheets WHERE Session_ID IN (SELECT Session_ID FROM Scan_Sessions WHERE Assessment_ID = ?)").bind(assessmentId),
             env.DB.prepare("DELETE FROM Scan_Sessions WHERE Assessment_ID = ?").bind(assessmentId),
@@ -250,13 +307,15 @@ export async function handleScores(request, env, path, url, corsHeaders) {
             }
         }
 
-        // Extra points carried over from another assessment (see effectiveScores).
+        // Bonus points and extra points carried over from another assessment (see effectiveScores).
         try {
             const all = await env.DB.prepare("SELECT Assessment_ID, Max_Score, Carry_To FROM Assessments WHERE Course_ID = ?").bind(courseId).all();
-            if ((all.results || []).some(a => a.Carry_To)) {
+            const bonus = await bonusRowsOf(env, courseId, studentId);
+            if (bonus.length || (all.results || []).some(a => a.Carry_To)) {
                 const rows = await env.DB.prepare("SELECT s.Assessment_ID, s.Student_ID, s.Score FROM Assessment_Scores s JOIN Assessments a ON a.Assessment_ID = s.Assessment_ID WHERE a.Course_ID = ? AND s.Student_ID = ?").bind(courseId, studentId).all();
-                const eff = effectiveScores(all.results, rows.results);
-                assessments = assessments.map(a => eff.has(`${a.Assessment_ID}|${studentId}`) ? { ...a, Score: eff.get(`${a.Assessment_ID}|${studentId}`) } : a);
+                const eff = effectiveScores(all.results, rows.results, bonus);
+                const bonusOf = {}; bonus.forEach(b => { bonusOf[b.Assessment_ID] = (bonusOf[b.Assessment_ID] || 0) + Number(b.Points); });
+                assessments = assessments.map(a => ({ ...(eff.has(`${a.Assessment_ID}|${studentId}`) ? { ...a, Score: eff.get(`${a.Assessment_ID}|${studentId}`) } : a), ...(bonusOf[a.Assessment_ID] && a.Score !== null && a.Score !== undefined ? { Bonus: bonusOf[a.Assessment_ID] } : {}) }));
             }
         } catch (e) { /* the plain capped scores stand */ }
 
@@ -298,7 +357,8 @@ export async function handleScores(request, env, path, url, corsHeaders) {
              WHERE a.Course_ID = ?`
         ).bind(courseId).all();
 
-        const scoreOf = effectiveScores(assessmentRows.results, scoreRows.results);   // extra credit counts up to the max; surplus may carry to a second assessment
+        const bonusRows = await bonusRowsOf(env, courseId);
+        const scoreOf = effectiveScores(assessmentRows.results, scoreRows.results, bonusRows);   // extra credit counts up to the max; surplus may carry to a second assessment
 
         const recordsOf = new Map();
         for (const r of (attendance.results || [])) {
