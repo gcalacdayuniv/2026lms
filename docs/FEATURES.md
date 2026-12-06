@@ -1130,3 +1130,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **Scroll fix:** Record Scores body (`#scBody`, from the alert to the score table) now scrolls on its own; the score table is capped at 55% of the screen height; Delete / Save stay fixed at the bottom. Opening Bonus 1/2 no longer traps the screen.
 - **Extra points shown:** in Record Scores each student above the max gets an amber chip `+N extra points → <second assessment>` (bonus included). The student's score breakdown (`GET /api/student-summary`) now says on the sending assessment `N extra points went to "X"` and on the receiving one `includes extra points from "Y" (N)` (new fields `ExtraOut`, `ExtraTo`, `ExtraIn`, `ExtraFrom`).
 - **Tests:** worker.test.mjs (summary fields), phone-check (body scrolls with a bonus set open, Save visible, chip). **Deploy:** Worker, site files (sw v210).
+
+## Toast in the middle on a sideways phone
+- On a phone held sideways (landscape, height up to 600px) the toast (`#toastHost`) is centered on the screen so it never covers the close button at the top right. Also removed a block of orphan declarations in `styles.css` (selector lost long ago, it swallowed the next rule). **Deploy:** site files (sw v211).

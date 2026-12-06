@@ -182,11 +182,6 @@ body { overscroll-behavior-y: contain; }
 }
 @media (prefers-reduced-motion: reduce) { #dashHeader { transition: none; } }
 
-    display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .75rem .5rem;
-    background: #fff; border: 1px solid #e5e7eb; border-radius: .9rem; box-shadow: 0 1px 2px rgba(0,0,0,.04);
-    -webkit-tap-highlight-color: transparent; transition: transform .12s ease, box-shadow .12s ease;
-}
-
 
 /* ---------- No auto-zoom on iPhone ---------- */
 /* Double-tapping a button (the + / - points, status buttons) zoomed the page on iPhone. This turns off only
@@ -437,3 +432,8 @@ input[type="date"].ctl::-webkit-date-and-time-value, input[type="time"].ctl::-we
 
 /* Practical grading: the timer digits are an input (tap to set the time); keep them big despite the global 16px form rule. */
 input#pgClock.pg-clock { font-size: 4.25rem !important; line-height: 1 !important; padding: .25rem 0 !important; min-height: 0 !important; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; background: transparent !important; }
+
+/* Phone held sideways: the toast sits in the middle of the screen, clear of the close button at the top right. */
+@media (orientation: landscape) and (max-height: 600px) {
+    #toastHost { top: 50% !important; bottom: auto !important; left: 50% !important; right: auto !important; transform: translate(-50%, -50%); width: min(28rem, calc(100vw - 8rem)); }
+}

@@ -233,6 +233,12 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
+    // Phone held sideways: the toast is centred and does not cover the top-right close button.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(async () => { const { UI } = await import('/js/ui-feedback.js'); UI.success('Landscape toast'); }); await page.waitForTimeout(300);
+    const ls = await page.evaluate(() => { const t = document.getElementById('toastHost').getBoundingClientRect(), c = document.getElementById('closeScoresModalBtn').getBoundingClientRect(); return { mid: Math.abs((t.left + t.right) / 2 - innerWidth / 2) < 4, clear: t.top >= c.bottom || t.right <= c.left || t.left >= c.right }; });
+    if (!ls.mid || !ls.clear) errors.push('landscape toast not centred or covers the close button: ' + JSON.stringify(ls));
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
     const scr = await page.evaluate(() => { const b = document.getElementById('scBody'); const before = b.scrollTop; b.scrollTop = 99999; return { can: b.scrollHeight > b.clientHeight, moved: b.scrollTop > before || b.scrollHeight <= b.clientHeight, save: document.getElementById('scSaveBtn').getBoundingClientRect().bottom <= innerHeight + 1, chip: document.querySelector('.sc-extra-chip')?.textContent }; });
     if (!scr.moved || !scr.save || !(scr.chip || '').includes('extra points')) errors.push('Record Scores does not scroll with a bonus set open, or extra chip missing: ' + JSON.stringify(scr));
     await page.evaluate(() => document.querySelector('[data-bonus-save="1"]').click()); await page.waitForTimeout(500);
