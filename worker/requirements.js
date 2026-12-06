@@ -256,7 +256,13 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         try {
             for (let i = 0; i < total; i += MAIL_BATCH) {
                 const messages = d.people.slice(i, i + MAIL_BATCH).map(pe => ({ to: pe.email, ...reminderEmail(d.course, pe) }));
-                await callMail(env, { action: 'batch', messages });
+                try { await callMail(env, { action: 'batch', messages }); }
+                catch (e) {
+                    if (!/Unknown action/i.test(String(e.message || e))) throw e;
+                    // An older mail script (no "batch"): send one by one when the list is short enough for the Worker's request limit.
+                    if (total > MAIL_BATCH) throw new Error('The mail script is an older version. Paste the latest gas/Mail.gs into it and deploy a new version.');
+                    for (const m of messages) await callMail(env, { action: 'email', ...m });
+                }
                 sent += messages.length;
             }
         } catch (e) { return json({ error: `Stopped after ${sent} of ${total}: ${e.message || e}`, sent }, 502, corsHeaders); }
