@@ -8,7 +8,7 @@
 //   GET  /api/student-requirements?courseId&studentId   what a student can tag an upload to (student self, enrolled; see auth.js)
 //   POST /api/requirement-delete  { courseId, requirementId }   (its uploads become "not linked")
 //   GET  /api/class-reminder?courseId  -> every requirement of the class that still has someone who has not submitted, with who, and the email plan
-//   POST /api/class-reminder-email { courseId } -> one generic email (everybody in BCC) per set of requirements people are missing, sent by the mail script
+//   POST /api/class-reminder-email { courseId } -> one email per student listing everything that student has not submitted (no reply notice), sent by the mail script
 //   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
 // Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
 import { ensureGroupTables, ensureRequirements } from './schema.js';
@@ -45,8 +45,11 @@ export const buildStatus = (req, roster, memberRows, subs) => {
     // Addresses of the members (lecturer only): the reminder email goes to the people of the parties that have not submitted.
     const mailOf = new Map(roster.map(r => [r.Student_ID, String(r.Email || '').trim()]));
     const isMail = (e) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e);
-    if (req.Set_ID === INDIVIDUAL) for (const r of roster) partyOf.get(r.Student_ID).emails = isMail(mailOf.get(r.Student_ID)) ? [mailOf.get(r.Student_ID)] : [];
-    else for (const [sid, p] of partyOf) { (p.emails = p.emails || []); if (isMail(mailOf.get(sid)) && !p.emails.includes(mailOf.get(sid))) p.emails.push(mailOf.get(sid)); }
+    for (const [sid, p] of partyOf) {
+        p.contacts = p.contacts || []; p.emails = p.emails || [];
+        const e = mailOf.get(sid);
+        if (isMail(e) && !p.emails.includes(e)) { p.emails.push(e); p.contacts.push({ name: nameOf.get(sid), email: e }); }
+    }
     const dl = deadlineMs(req.Deadline);
     let orphans = 0;
     const seen = new Set();
@@ -177,43 +180,49 @@ export async function requirementProblem(env, meta) {
   return null;
 }
 
-const MAIL_BATCH = 50;   // addresses in one email
+const MAIL_BATCH = 20;   // emails per call to the mail script (keeps the Worker under its subrequest limit)
 const fmtDue = (d) => {
     const ms = deadlineMs(d);
     return ms == null ? '' : new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
 };
 
-// Everything a reminder needs for one class: each requirement with parties that have not submitted, and the email plan:
-// people with the same missing requirements share one email (a generic text, nobody named, everybody in BCC).
+// Everything a reminder needs for one class: each requirement with the parties that have not submitted, and the email plan:
+// ONE email per student, listing all of that student's unsubmitted requirements (and, for a group requirement, which group).
 export async function classReminder(env, courseId) {
     await ensureGroupTables(env); await ensureRequirements(env);
     const course = (await env.DB.prepare('SELECT * FROM Courses WHERE Course_ID = ?').bind(courseId).first()) || {};
     const rows = ((await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Course_ID = ? ORDER BY Created_At, Title LIMIT ?').bind(courseId, MAX_REQUIREMENTS).all()).results) || [];
-    const requirements = [], need = new Map();   // email -> Set of requirement ids
+    const requirements = [], people = new Map();   // email -> { name, items: [{ title, deadline, group }] }
     let noEmail = 0;
     for (const r of rows) {
         const miss = (await load(env, r)).parties.filter(p => !p.uploads.length);
         if (!miss.length) continue;
-        requirements.push({ requirementId: r.Requirement_ID, title: r.Title, term: r.Term, category: r.Category, deadline: r.Deadline || '', who: r.Set_ID === INDIVIDUAL ? 'student' : 'group', missing: miss.map(p => ({ name: p.name, members: p.members })) });
+        const who = r.Set_ID === INDIVIDUAL ? 'student' : 'group';
+        requirements.push({ requirementId: r.Requirement_ID, title: r.Title, term: r.Term, category: r.Category, deadline: r.Deadline || '', who, missing: miss.map(p => ({ name: p.name, members: p.members })) });
         for (const p of miss) {
-            if (!(p.emails || []).length) noEmail++;
-            for (const e of (p.emails || [])) { if (!need.has(e)) need.set(e, new Set()); need.get(e).add(r.Requirement_ID); }
+            if (!(p.contacts || []).length) noEmail++;
+            for (const c of (p.contacts || [])) {
+                if (!people.has(c.email)) people.set(c.email, { name: c.name, email: c.email, items: [] });
+                people.get(c.email).items.push({ title: r.Title, deadline: r.Deadline || '', group: who === 'group' ? p.name : '' });
+            }
         }
     }
-    const byKey = new Map();
-    for (const [email, ids] of need) { const key = [...ids].sort().join('|'); if (!byKey.has(key)) byKey.set(key, { ids: [...ids], emails: [] }); byKey.get(key).emails.push(email); }
-    const titleOf = new Map(requirements.map(r => [r.requirementId, r]));
-    const plan = [...byKey.values()].map(g => ({ requirements: g.ids.map(id => titleOf.get(id)), emails: g.emails }));
-    return { course: { code: course.CourseCode || '', title: course.CourseTitle || '', section: sectionLabel(course) }, requirements, plan, noEmail };
+    // For the confirm screen: how many students are missing the same set of requirements.
+    const bySet = new Map();
+    for (const pe of people.values()) { const key = pe.items.map(i => i.title).sort().join('\n'); if (!bySet.has(key)) bySet.set(key, { requirements: pe.items.map(i => i.title), count: 0 }); bySet.get(key).count++; }
+    return { course: { code: course.CourseCode || '', title: course.CourseTitle || '', section: sectionLabel(course) }, requirements, people: [...people.values()], plan: [...bySet.values()], noEmail };
 }
 
-// The generic email: no names, no other students. Lists what is still missing and, for a group requirement, says "your group".
-export const reminderEmail = (course, reqs) => {
+// One student's email. A no-reply notice: fixed subject, everything the student has not submitted, the group for a group requirement.
+export const NO_REPLY_SUBJECT = 'No reply: A requirement is not yet submitted';
+export const reminderEmail = (course, person) => {
     const label = [course.code, course.title].filter(Boolean).join(' ');
-    const lines = reqs.map(r => { const due = fmtDue(r.deadline); return `- ${r.title}${r.who === 'group' ? ' (your group)' : ''}${due ? `, ${deadlineMs(r.deadline) < Date.now() ? 'was due' : 'is due'} ${due}` : ''}`; });
+    const given = String(person.name || '').split(',').slice(1).join(',').trim();
+    const lines = person.items.map(i => { const due = fmtDue(i.deadline); return `- ${i.title}${i.group ? ` (Group: ${i.group})` : ''}${due ? `, ${deadlineMs(i.deadline) < Date.now() ? 'was due' : 'is due'} ${due}` : ''}`; });
     return {
-        subject: `Reminder${label ? ` (${label})` : ''}: ${reqs.length === 1 ? 'a requirement is' : 'requirements are'} not yet submitted`,
-        body: ['Hello,', '', `This is a reminder${label ? ` for ${label}` : ''} that the following ${reqs.length === 1 ? 'is' : 'are'} not yet submitted in the portal:`, '', ...lines, '', 'Please upload ' + (reqs.length === 1 ? 'it' : 'them') + ' as soon as you can. If you already did, ignore this message.', '', 'Thank you.'].join('\n')
+        subject: NO_REPLY_SUBJECT,
+        body: [`Hello${given ? ' ' + given : ''},`, '', `This is a no-reply message from the Class Portal${label ? ` (${label})` : ''}. Please do not reply to this email.`, '',
+            `Not yet submitted in the portal:`, ...lines, '', 'Please upload ' + (person.items.length === 1 ? 'it' : 'them') + ' as soon as you can. If you already did, ignore this message.', '', 'Thank you.'].join('\n')
     };
 };
 
@@ -233,29 +242,25 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
     if (!await ownsCourse(env, courseId, user)) return json({ error: 'This belongs to another lecturer.' }, 403, corsHeaders);
     if (request.method === 'GET' && path === '/api/class-reminder') {
         const d = await classReminder(env, courseId);
-        return json({ success: true, course: d.course, requirements: d.requirements, plan: d.plan.map(g => ({ requirements: g.requirements.map(r => r.title), count: g.emails.length })), noEmail: d.noEmail, mailReady: mailConfigured(env) }, 200, corsHeaders);
+        return json({ success: true, course: d.course, requirements: d.requirements, plan: d.plan, emails: d.people.length, noEmail: d.noEmail, mailReady: mailConfigured(env) }, 200, corsHeaders);
     }
     if (request.method === 'POST' && path === '/api/class-reminder-email') {
         if (!mailConfigured(env)) return json({ error: 'Email is not set up yet: add MAIL_WEBHOOK_URL (the mail Apps Script) to the Worker.' }, 400, corsHeaders);
         const d = await classReminder(env, courseId);
-        const total = d.plan.reduce((t, g) => t + g.emails.length, 0);
+        const total = d.people.length;   // one email each; the mail script counts one recipient per email
         if (!total) return json({ error: 'Nobody who has not submitted has an email address on file.' }, 400, corsHeaders);
-        const needed = total + d.plan.reduce((t, g) => t + Math.ceil(g.emails.length / MAIL_BATCH), 0);   // each email also goes to the sender's own address
         let left = null;
         try { left = Number((await callMail(env, { action: 'quota' })).remaining); } catch (e) { return json({ error: 'The mail script did not answer: ' + (e.message || e) }, 502, corsHeaders); }
-        if (Number.isFinite(left) && needed > left) return json({ error: `Not enough email quota today: ${needed} needed, ${left} left. Use Copy message, or send again tomorrow.` }, 400, corsHeaders);
-        let sent = 0, emails = 0;
+        if (Number.isFinite(left) && total > left) return json({ error: `Not enough email quota today: ${total} needed, ${left} left. Use Copy message, or send again tomorrow.` }, 400, corsHeaders);
+        let sent = 0;
         try {
-            for (const g of d.plan) {
-                const { subject, body: text } = reminderEmail(d.course, g.requirements);
-                for (let i = 0; i < g.emails.length; i += MAIL_BATCH) {
-                    const part = g.emails.slice(i, i + MAIL_BATCH);
-                    await callMail(env, { action: 'email', bcc: part, subject, body: text });
-                    sent += part.length; emails++;
-                }
+            for (let i = 0; i < total; i += MAIL_BATCH) {
+                const messages = d.people.slice(i, i + MAIL_BATCH).map(pe => ({ to: pe.email, ...reminderEmail(d.course, pe) }));
+                await callMail(env, { action: 'batch', messages });
+                sent += messages.length;
             }
-        } catch (e) { return json({ error: `Stopped after ${sent} of ${total}: ${e.message || e}`, sent, emails }, 502, corsHeaders); }
-        return json({ success: true, sent, emails, noEmail: d.noEmail }, 200, corsHeaders);
+        } catch (e) { return json({ error: `Stopped after ${sent} of ${total}: ${e.message || e}`, sent }, 502, corsHeaders); }
+        return json({ success: true, sent, emails: sent, noEmail: d.noEmail }, 200, corsHeaders);
     }
     const getReq = (id) => env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(String(id || ''), courseId).first();
 

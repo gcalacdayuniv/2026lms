@@ -1,8 +1,8 @@
 // js/requirement-reminder.js
 // Reminder for a whole class (Requirements tab): every requirement that still has someone who has not submitted, all at once.
 //  - Copy message: text for a Messenger group chat. A group requirement lists the groups, an individual one lists the students.
-//  - Email: the Worker sends ONE generic email (nobody named, everybody in BCC) for each set of people missing the same requirements,
-//    through the mail Apps Script (a separate Google account). Data: GET /api/class-reminder, POST /api/class-reminder-email.
+//  - Email: the Worker sends ONE no-reply email to each student listing everything that student has not submitted (the group, for a
+//    group requirement), through the mail Apps Script (a separate Google account). Data: GET /api/class-reminder, POST /api/class-reminder-email.
 import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
 
@@ -52,12 +52,12 @@ export const RequirementReminder = {
     email: async (courseId) => {
         try {
             const d = await load(courseId);
-            const people = (d.plan || []).reduce((t, g) => t + g.count, 0);
+            const people = d.emails || 0;
             if (!(d.requirements || []).length) { UI.success('Everything is submitted. Nothing to remind.'); return; }
             if (!d.mailReady) { UI.error('Email is not set up yet. Add the mail script (MAIL_WEBHOOK_URL) to the Worker. Use Copy message meanwhile.'); return; }
             if (!people) { UI.error('Nobody who has not submitted has an email address on file. Use Copy message instead.'); return; }
             const lines = d.plan.map(g => `${g.count} student${g.count === 1 ? '' : 's'}: ${g.requirements.join(', ')}`).join('\n');
-            const ok = await UI.confirm({ title: 'Send reminder emails', message: `${d.plan.length} email${d.plan.length === 1 ? '' : 's'} to ${people} student${people === 1 ? '' : 's'}, everybody in BCC (nobody sees the others):\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
+            const ok = await UI.confirm({ title: 'Send reminder emails', message: `${people} email${people === 1 ? '' : 's'}, one for each student, listing what that student has not submitted. Uses ${people} of today's email quota. Nobody is replied to (no-reply notice).\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
             if (!ok) return;
             const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId }) });
             UI.success(`Sent ${r.emails} email${r.emails === 1 ? '' : 's'} to ${r.sent} student${r.sent === 1 ? '' : 's'}.`);

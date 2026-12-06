@@ -6,8 +6,8 @@
 //   2. Project Settings > Script properties > add SECRET = a long random text (same value as the Worker secret MAIL_SECRET).
 //   3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone > Deploy; authorize the Mail permission.
 //   4. Worker: variable MAIL_WEBHOOK_URL = the web app address, secret MAIL_SECRET = the SECRET value.
-// Gmail limits (Apps Script counts every recipient, BCC included): about 100 recipients a day on a free Gmail account, 1500 on Workspace.
-// The Worker asks "quota" first and refuses a reminder that would not fit.
+// Gmail limits (Apps Script counts every recipient): about 100 emails a day on a free Gmail account, 1500 on Workspace.
+// The Worker asks "quota" first and refuses a reminder that would not fit. One email goes to one person (no BCC).
 
 function doPost(e) {
   try {
@@ -16,6 +16,7 @@ function doPost(e) {
     var p = JSON.parse(e.postData.contents);
     if (p.action === "quota") return out({ success: true, remaining: MailApp.getRemainingDailyQuota() });
     if (p.action === "email") return out(sendMail(p));
+    if (p.action === "batch") return out(sendBatch(p));
     return out({ success: false, error: "Unknown action." });
   } catch (err) {
     return out({ success: false, error: String(err) });
@@ -23,25 +24,27 @@ function doPost(e) {
 }
 
 var ADDRESS = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
-var MAX_BCC = 50;
+var MAX_BATCH = 25;
 
-// One plain-text email: to one address, or to nobody visible with everybody in BCC (the message then goes to the sender's own address).
+// One plain-text email to one address.
 function sendMail(p) {
+  var to = String(p.to || "").trim();
   var subject = String(p.subject || "").slice(0, 150);
   var body = String(p.body || "").slice(0, 3000);
+  if (!ADDRESS.test(to)) throw new Error("Invalid email address.");
   if (!subject || !body) throw new Error("Missing subject or body.");
-  var bcc = (p.bcc || []).map(function (a) { return String(a).trim(); });
-  var to = String(p.to || "").trim();
-  if (!to && !bcc.length) throw new Error("No recipient.");
-  if (bcc.length > MAX_BCC) throw new Error("Too many BCC addresses in one email.");
-  var all = bcc.concat(to ? [to] : []);
-  for (var i = 0; i < all.length; i++) if (!ADDRESS.test(all[i])) throw new Error("Invalid email address.");
-  if (all.length > MailApp.getRemainingDailyQuota()) throw new Error("Daily email quota used up.");
-  var opts = { subject: subject, body: body, name: "Class Portal" };
-  opts.to = to || Session.getEffectiveUser().getEmail();
-  if (bcc.length) opts.bcc = bcc.join(",");
-  MailApp.sendEmail(opts);
+  if (MailApp.getRemainingDailyQuota() < 1) throw new Error("Daily email quota used up.");
+  MailApp.sendEmail({ to: to, subject: subject, body: body, name: "Class Portal" });
   return { success: true };
+}
+
+// Several emails in one call ({ messages: [{ to, subject, body }] }), each to its own person. Stops at the first failure.
+function sendBatch(p) {
+  var list = p.messages || [];
+  if (!list.length || list.length > MAX_BATCH) throw new Error("A batch holds 1 to " + MAX_BATCH + " emails.");
+  if (list.length > MailApp.getRemainingDailyQuota()) throw new Error("Daily email quota used up.");
+  for (var i = 0; i < list.length; i++) sendMail(list[i]);
+  return { success: true, sent: list.length };
 }
 
 function out(obj) {
