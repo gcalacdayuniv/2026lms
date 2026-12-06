@@ -233,6 +233,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
+    const scr = await page.evaluate(() => { const b = document.getElementById('scBody'); const before = b.scrollTop; b.scrollTop = 99999; return { can: b.scrollHeight > b.clientHeight, moved: b.scrollTop > before || b.scrollHeight <= b.clientHeight, save: document.getElementById('scSaveBtn').getBoundingClientRect().bottom <= innerHeight + 1, chip: document.querySelector('.sc-extra-chip')?.textContent }; });
+    if (!scr.moved || !scr.save || !(scr.chip || '').includes('extra points')) errors.push('Record Scores does not scroll with a bonus set open, or extra chip missing: ' + JSON.stringify(scr));
     await page.evaluate(() => document.querySelector('[data-bonus-save="1"]').click()); await page.waitForTimeout(500);
     let bnb = null; try { bnb = JSON.parse(bonusBody); } catch (e) { /* none */ }
     const chip = await page.evaluate(() => document.querySelectorAll('.sc-bonus-chip').length);

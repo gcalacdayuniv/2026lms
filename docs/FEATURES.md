@@ -1125,3 +1125,8 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **Data/API:** table `Assessment_Bonus (Assessment_ID, Slot, Label, Points, Students JSON, Updated_At)` created lazily by `ensureAssessmentBonus`; `GET /api/assessment-bonus?assessmentId=` and `POST /api/assessment-bonus { assessmentId, slot, label, points, students[] }` (lecturer-only, ownership by the gate).
 - **Files:** worker/scores.js, worker/schema.js, js/course-scores.js (`paintBonus`, `saveBonus`, `bonusOf`), js/components-class.js. **Tests:** worker.test.mjs (both sets add, cap, carry, no-score, enrolled-only, refusals, remove, delete); phone-check (two sets, 44px targets, request body, chip), axe clean light and dark.
 - **Deploy:** Worker, site files (sw v209). No secret or Apps Script change.
+
+## Record Scores scrolling + extra points named where they go
+- **Scroll fix:** Record Scores body (`#scBody`, from the alert to the score table) now scrolls on its own; the score table is capped at 55% of the screen height; Delete / Save stay fixed at the bottom. Opening Bonus 1/2 no longer traps the screen.
+- **Extra points shown:** in Record Scores each student above the max gets an amber chip `+N extra points → <second assessment>` (bonus included). The student's score breakdown (`GET /api/student-summary`) now says on the sending assessment `N extra points went to "X"` and on the receiving one `includes extra points from "Y" (N)` (new fields `ExtraOut`, `ExtraTo`, `ExtraIn`, `ExtraFrom`).
+- **Tests:** worker.test.mjs (summary fields), phone-check (body scrolls with a bonus set open, Save visible, chip). **Deploy:** Worker, site files (sw v210).

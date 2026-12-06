@@ -146,6 +146,13 @@ export const CourseScores = {
             const total = typed + CourseScores.bonusOf(input.dataset.studentId);
             const extra = max > 0 && typed >= 0 && total > max;
             if (extra) surplus += total - max;
+            const chip = document.querySelector(`.sc-extra-chip[data-student-id="${input.dataset.studentId}"]`);
+            if (chip) {
+                const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
+                const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
+                chip.textContent = extra ? `+${fmt(Math.round((total - max) * 100) / 100)} extra points${to ? ' → ' + to.Title : ''}` : '';
+                chip.classList.toggle('hidden', !extra);
+            }
             input.classList.toggle('border-amber-500', extra);
             input.classList.toggle('bg-amber-50', extra);
             input.classList.toggle('border-gray-300', !extra);
@@ -211,10 +218,11 @@ export const CourseScores = {
         } else {
             tbody.innerHTML = items.map(a => {
                 const scoreText = (a.Score === null || a.Score === undefined) ? '—' : `${fmt(a.Score)}/${fmt(a.Max_Score)}${a.Bonus ? ` (+${fmt(a.Bonus)} bonus)` : ''}`;
+                const extraNote = [a.ExtraOut ? `${fmt(a.ExtraOut)} extra point${a.ExtraOut === 1 ? '' : 's'} went to "${a.ExtraTo}"` : '', a.ExtraIn ? `includes extra points from "${a.ExtraFrom}" (${fmt(a.ExtraIn)})` : ''].filter(Boolean).join('; ');
                 return `
                     <tr class="hover:bg-gray-50 transition">
                         <td class="px-3 py-2 whitespace-nowrap font-medium text-gray-700">${esc(a.Date || '')}</td>
-                        <td class="px-3 py-2 text-center text-gray-600">${esc(a.Title)}${StudentSheetViewer.buttonHtml(a, data.studentId)}</td>
+                        <td class="px-3 py-2 text-center text-gray-600">${esc(a.Title)}${StudentSheetViewer.buttonHtml(a, data.studentId)}${extraNote ? `<div class="text-[11px] font-bold text-amber-700">${esc(extraNote)}</div>` : ''}</td>
                         <td class="px-3 py-2 text-center font-mono font-bold text-blue-600">${scoreText}</td>
                     </tr>
                 `;
@@ -422,7 +430,7 @@ export const CourseScores = {
                     <td class="px-3 py-2 text-center text-gray-400 font-bold">${i + 1}</td>
                     <td class="px-3 py-2 text-center font-bold">${esc(s.Seat_Number || '')}</td>
                     <td class="px-3 py-2">
-                        <div class="font-bold text-gray-800">${esc(s.Name)}${CourseScores.bonusOf(s.User_ID) ? ` <span class="sc-bonus-chip text-[10px] font-black text-teal-800 bg-teal-100 rounded px-1.5 py-0.5">+${fmt(CourseScores.bonusOf(s.User_ID))} bonus</span>` : ''}</div>
+                        <div class="font-bold text-gray-800">${esc(s.Name)}${CourseScores.bonusOf(s.User_ID) ? ` <span class="sc-bonus-chip text-[10px] font-black text-teal-800 bg-teal-100 rounded px-1.5 py-0.5">+${fmt(CourseScores.bonusOf(s.User_ID))} bonus</span>` : ''} <span class="sc-extra-chip hidden text-[10px] font-black text-amber-800 bg-amber-100 rounded px-1.5 py-0.5" data-student-id="${esc(s.User_ID)}"></span></div>
                         <div class="text-[10px] text-gray-500">${esc(s.Student_Number || 'N/A')} <span class="sc-group-tag font-bold text-violet-600" data-student-id="${esc(s.User_ID)}">${esc(CourseScores.groupOf[s.User_ID] || '')}</span></div>
                     </td>
                     <td class="px-3 py-2 text-center">

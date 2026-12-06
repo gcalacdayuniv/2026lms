@@ -839,6 +839,8 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   await put(Z, [{ studentId: 'S1', score: 5 }]);
   const z = await eff('Bonus Z');
   ok('bonus above the max carries over to the second assessment', z.S1 === 8, JSON.stringify(z));
+  const sj = (await call('GET', '/api/student-summary?courseId=C1&studentId=S1', { token: L1 })).j.assessments;
+  ok('summary says where the extra points went and where they came from', sj.find(a => a.Title === 'Bonus B').ExtraTo === 'Bonus Z' && sj.find(a => a.Title === 'Bonus B').ExtraOut === 3 && sj.find(a => a.Title === 'Bonus Z').ExtraFrom === 'Bonus B' && sj.find(a => a.Title === 'Bonus Z').ExtraIn === 3, JSON.stringify(sj.map(a => [a.Title, a.ExtraOut, a.ExtraTo, a.ExtraIn, a.ExtraFrom])));
   ok('students outside the class are ignored', (await bonus(A, 1, 3, ['S1', 'NOPE'])).s === 200 && (await call('GET', `/api/assessment-bonus?assessmentId=${A}`, { token: L1 })).j.bonuses[0].students.join() === 'S1');
   ok('slot 3 is refused', (await bonus(A, 3, 2, ['S1'])).s === 400);
   ok('too many points are refused', (await bonus(A, 1, 5000, ['S1'])).s === 400);

@@ -366,6 +366,7 @@ const ClassUI = {
                     </button>
                 </div>
 
+                <div id="scBody" class="flex-1 min-h-0 overflow-y-auto">
                 <div id="scAlert" class="hidden mb-3 p-2 rounded text-xs font-bold"></div>
 
                 <div class="mb-3">
@@ -424,7 +425,7 @@ const ClassUI = {
                     <div id="scBonusList" class="space-y-1.5"></div>
                 </div>
                 <p id="scExtraNote" class="hidden text-[11px] font-bold text-amber-700 mb-2"></p>
-                <div class="overflow-auto flex-1 border border-gray-200 rounded-lg bg-white min-h-[200px]">
+                <div class="overflow-auto border border-gray-200 rounded-lg bg-white min-h-[200px] max-h-[55vh]">
                     <table class="w-full text-xs text-left">
                         <thead class="bg-gray-200 text-gray-700 sticky top-0 shadow-sm z-10">
                             <tr>
@@ -437,8 +438,9 @@ const ClassUI = {
                         <tbody id="scGridBody" class="divide-y divide-gray-200 bg-white"></tbody>
                     </table>
                 </div>
+                </div>
 
-                <div class="mt-4 flex gap-2">
+                <div class="mt-3 flex gap-2">
                     <button type="button" id="scDeleteBtn" aria-label="Delete this assessment" class="hidden px-4 py-2.5 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded-md text-sm font-bold transition">
                         <i class="fa-solid fa-trash"></i>
                     </button>

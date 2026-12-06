@@ -309,12 +309,22 @@ export async function handleScores(request, env, path, url, corsHeaders) {
 
         // Bonus points and extra points carried over from another assessment (see effectiveScores).
         try {
-            const all = await env.DB.prepare("SELECT Assessment_ID, Max_Score, Carry_To FROM Assessments WHERE Course_ID = ?").bind(courseId).all();
+            const all = await env.DB.prepare("SELECT Assessment_ID, Title, Max_Score, Carry_To FROM Assessments WHERE Course_ID = ?").bind(courseId).all();
             const bonus = await bonusRowsOf(env, courseId, studentId);
             if (bonus.length || (all.results || []).some(a => a.Carry_To)) {
                 const rows = await env.DB.prepare("SELECT s.Assessment_ID, s.Student_ID, s.Score FROM Assessment_Scores s JOIN Assessments a ON a.Assessment_ID = s.Assessment_ID WHERE a.Course_ID = ? AND s.Student_ID = ?").bind(courseId, studentId).all();
                 const eff = effectiveScores(all.results, rows.results, bonus);
                 const bonusOf = {}; bonus.forEach(b => { bonusOf[b.Assessment_ID] = (bonusOf[b.Assessment_ID] || 0) + Number(b.Points); });
+                // Extra points: what each assessment sends on (ExtraOut + ExtraTo) and what the receiving one gets (ExtraIn + ExtraFrom).
+                const bonusSum = (id) => bonusOf[id] || 0, byId = new Map(all.results.map(a => [a.Assessment_ID, a])), extra = {};
+                for (const r of rows.results) {
+                    const a = byId.get(r.Assessment_ID), t = a && a.Carry_To ? byId.get(a.Carry_To) : null;
+                    const surplus = a ? Number(r.Score) + bonusSum(a.Assessment_ID) - Number(a.Max_Score) : 0;
+                    if (!t || !(surplus > 0)) continue;
+                    (extra[a.Assessment_ID] = extra[a.Assessment_ID] || {}).out = { points: surplus, to: t.Title };
+                    const e = (extra[t.Assessment_ID] = extra[t.Assessment_ID] || {}); e.inPts = (e.inPts || 0) + surplus; (e.from = e.from || []).push(a.Title);
+                }
+                assessments = assessments.map(a => { const e = extra[a.Assessment_ID]; return e ? { ...(a), ...(e.out ? { ExtraOut: e.out.points, ExtraTo: e.out.to } : {}), ...(e.inPts ? { ExtraIn: e.inPts, ExtraFrom: e.from.join(', ') } : {}) } : a; });
                 assessments = assessments.map(a => ({ ...(eff.has(`${a.Assessment_ID}|${studentId}`) ? { ...a, Score: eff.get(`${a.Assessment_ID}|${studentId}`) } : a), ...(bonusOf[a.Assessment_ID] && a.Score !== null && a.Score !== undefined ? { Bonus: bonusOf[a.Assessment_ID] } : {}) }));
             }
         } catch (e) { /* the plain capped scores stand */ }
