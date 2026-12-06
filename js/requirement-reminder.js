@@ -1,50 +1,35 @@
 // js/requirement-reminder.js
-// Reminder for a requirement (Requirements tab, detail screen): the text to paste into a Messenger group chat, and one email for
-// everybody who has not submitted. The email is a generic reminder with no names, sent from the lecturer's own mail app
-// (mailto:) with everybody in BCC, so nobody sees the others' addresses and the portal's email quota is not used.
+// Reminder for a whole class (Requirements tab): every requirement that still has someone who has not submitted, all at once.
+//  - Copy message: text for a Messenger group chat. A group requirement lists the groups, an individual one lists the students.
+//  - Email: the Worker sends ONE generic email (nobody named, everybody in BCC) for each set of people missing the same requirements,
+//    through the mail Apps Script (a separate Google account). Data: GET /api/class-reminder, POST /api/class-reminder-email.
+import { apiFetch } from './globals.js';
 import { UI } from './ui-feedback.js';
 
-const MAIL_BATCH = 40;   // addresses per email (keeps the mailto: link short enough for phones)
 const TERM_LABEL = { MidTerm: 'Mid Term', FinalTerm: 'Final Term' };
-let nextBatch = 0;
 
 // "Last, Given" -> "Given Last"
 export const spoken = (name) => { const m = /^([^,]+),\s*(.+)$/.exec(String(name || '').trim()); return m ? `${m[2]} ${m[1]}` : String(name || '').trim(); };
 
-const dueText = (r) => {
-    const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(r.Deadline || '')) ? Date.parse(`${r.Deadline}:00+08:00`) : NaN;
+const dueText = (deadline) => {
+    const ms = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(deadline || '')) ? Date.parse(`${deadline}:00+08:00`) : NaN;
     if (!Number.isFinite(ms)) return '';
-    const when = new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
-    return `${Date.now() > ms ? 'was due' : 'is due'} ${when}`;
+    return `${Date.now() > ms ? 'was due' : 'is due'} ${new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}`;
 };
 
-export const missingParties = (detail) => (detail.parties || []).filter(p => p.status === 'missing');
-
-// For the group chat: groups by name for a group requirement, students by name for an individual one.
-export const chatMessage = (detail) => {
-    const r = detail.requirement, miss = missingParties(detail);
-    const group = r.Set_ID !== 'individual';
-    const who = group ? miss.map(p => p.name) : miss.map(p => spoken(p.name));
-    const due = dueText(r);
-    return [`Reminder: ${r.Title} (${TERM_LABEL[r.Term] || r.Term}, ${r.Category})${due ? ' ' + due : ''}.`,
-        `Still waiting for ${group ? 'these groups' : 'these students'} to upload it in the portal:`,
-        ...who.map(n => `- ${n}`),
-        'Please upload it as soon as you can. If you already did, message me. Thank you!'].join('\n');
+// The group-chat text for the whole class (data = GET /api/class-reminder).
+export const chatMessage = (data) => {
+    const c = data.course || {};
+    const head = [c.code, c.title, c.section].filter(Boolean).join(' ');
+    const out = [`Reminder${head ? ` for ${head}` : ''}: these are not yet submitted in the portal.`];
+    for (const r of data.requirements || []) {
+        const due = dueText(r.deadline);
+        out.push('', `${r.title} (${TERM_LABEL[r.term] || r.term}, ${r.category})${due ? ', ' + due : ''}`);
+        for (const m of r.missing) out.push(`- ${r.who === 'group' ? m.name : spoken(m.name)}`);
+    }
+    out.push('', 'Please upload them as soon as you can. If you already did, ignore this message. Thank you!');
+    return out.join('\n');
 };
-
-// For the email: nothing that names anyone.
-export const emailParts = (detail) => {
-    const r = detail.requirement, group = r.Set_ID !== 'individual', due = dueText(r);
-    const emails = [...new Set(missingParties(detail).flatMap(p => p.emails || []))];
-    return {
-        emails,
-        subject: `Reminder: ${r.Title} not yet submitted`,
-        body: [`Hello,`, '', `This is a reminder that ${r.Title} (${TERM_LABEL[r.Term] || r.Term}, ${r.Category})${due ? ' ' + due : ''} has not been submitted yet${group ? ' by your group' : ''}.`,
-            'Please upload it in the portal as soon as you can. If you already submitted it, please reply to this email.', '', 'Thank you.'].join('\n')
-    };
-};
-
-export const mailtoUrl = (emails, subject, body) => `mailto:?bcc=${emails.map(encodeURIComponent).join(',')}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
 const copy = async (text, done) => {
     try { await navigator.clipboard.writeText(text); UI.success(done); return; } catch (e) { /* fall back below */ }
@@ -53,19 +38,29 @@ const copy = async (text, done) => {
     t.remove();
 };
 
+const load = (courseId) => apiFetch(`/api/class-reminder?courseId=${encodeURIComponent(courseId)}&_t=${Date.now()}`);
+
 export const RequirementReminder = {
-    copyChat: (detail) => copy(chatMessage(detail), 'Reminder copied. Paste it in your group chat.'),
-    // Opens the mail app with everybody who has not submitted in BCC; a long list is split in batches (tap again for the next one).
-    email: (detail) => {
-        const { emails, subject, body } = emailParts(detail);
-        const miss = missingParties(detail);
-        const noMail = miss.filter(p => !(p.emails || []).length).length;
-        if (!emails.length) { UI.error('Nobody who has not submitted has an email address on file. Use Copy message instead.'); return; }
-        const batches = Math.ceil(emails.length / MAIL_BATCH);
-        const i = nextBatch % batches; nextBatch = i + 1;
-        const slice = emails.slice(i * MAIL_BATCH, (i + 1) * MAIL_BATCH);
-        window.location.href = mailtoUrl(slice, subject, body);
-        UI.toast(`${batches > 1 ? `Email ${i + 1} of ${batches} opened (${slice.length} in BCC). Tap again for the next one.` : `Email opened with ${slice.length} in BCC.`}${noMail ? ` ${noMail} without an email address.` : ''}`, 'info', 5000);
+    copyChat: async (courseId) => {
+        try {
+            const d = await load(courseId);
+            if (!(d.requirements || []).length) { UI.success('Everything is submitted. Nothing to remind.'); return; }
+            await copy(chatMessage(d), 'Reminder copied. Paste it in your group chat.');
+        } catch (err) { UI.error(err.message || 'Could not prepare the message.'); }
     },
-    resetBatch: () => { nextBatch = 0; }
+    // Asks first (how many emails, how many people), then the Worker sends them.
+    email: async (courseId) => {
+        try {
+            const d = await load(courseId);
+            const people = (d.plan || []).reduce((t, g) => t + g.count, 0);
+            if (!(d.requirements || []).length) { UI.success('Everything is submitted. Nothing to remind.'); return; }
+            if (!d.mailReady) { UI.error('Email is not set up yet. Add the mail script (MAIL_WEBHOOK_URL) to the Worker. Use Copy message meanwhile.'); return; }
+            if (!people) { UI.error('Nobody who has not submitted has an email address on file. Use Copy message instead.'); return; }
+            const lines = d.plan.map(g => `${g.count} student${g.count === 1 ? '' : 's'}: ${g.requirements.join(', ')}`).join('\n');
+            const ok = await UI.confirm({ title: 'Send reminder emails', message: `${d.plan.length} email${d.plan.length === 1 ? '' : 's'} to ${people} student${people === 1 ? '' : 's'}, everybody in BCC (nobody sees the others):\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
+            if (!ok) return;
+            const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId }) });
+            UI.success(`Sent ${r.emails} email${r.emails === 1 ? '' : 's'} to ${r.sent} student${r.sent === 1 ? '' : 's'}.`);
+        } catch (err) { UI.error(err.message || 'Could not send.'); }
+    }
 };

@@ -21,7 +21,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Tables/columns are created lazily by `ensure*` functions in `worker/schema.js` (never a manual DB step). D1 binds: no `undefined` (use null).
 - Names are stored "Last, Given". Dates are GMT+8 for term/exam logic. Terms are `MidTerm` / `FinalTerm` in Submissions, `midterm` / `finalterm` in the UI.
 - Privacy: README "Lecturer's Notes: Privacy Rules" and "Exams Tied to a Course Title" must keep holding.
-- Secrets: `SESSION_SECRET`, `GAS_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`.
+- Secrets: `SESSION_SECRET`, `GAS_SECRET`, `MAIL_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`, `MAIL_WEBHOOK_URL`.
 
 ## Worker map (`worker/`)
 | File | Owns |
@@ -43,7 +43,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | uploads.js | submissions: upload (single + chunked), grade, `update-submission`, `default-upload-term`, `class-submissions` (all uploads of a class), uploader checks |
 | exams.js, exam-session.js, exam-photos.js, exam-scan-results.js, exam-sets.js (Worker copy of js/exam-sets.js; keep in sync) | exams, class exams, attempts, secure mode, photos, scan results merged into exam results |
 | scan-sheets.js, scan-grade.js, grading.js | scanned answer sheets, sessions, grading, student sheet review |
-| gas.js | `callGas` / `gasUrl` (Drive upload/read, `action:"email"`) |
+| gas.js | `callGas` / `gasUrl` (Drive script: upload/read) and `callMail` (separate mail script `gas/Mail.gs`: password + reminder emails, quota) |
 | schema.js | all `ensure*` table creation; shared.js: helpers (term, lockouts, `runInChunks`); join.js, roles.js, password.js, http.js, constants.js, site-settings.js, term-sweep.js |
 
 ## Front-end map (`js/`; `app.js` initialises modules, `router.js` hash routes, `components*.js` = HTML templates)
@@ -52,7 +52,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Class screen (lecturer): course.js (main click handlers, student summary open), course-class.js (roster, **submission history cards**), components-class.js (class template, Course Actions menu tiles, Record Scores/Groups/Edit-upload modals), course-attendance*.js (+ attendance-outbox.js: marks kept on the phone while offline, synced later), class-mode.js (online/onsite row on the attendance screen), course-plan.js (Course Plan page + "Topics today" row), course-recitation.js, course-activity-caller.js (Activity caller: draw or pick a group or student from a group set, no repeats, then Grade with timer; Saved grades button), course-practical.js (Grade with timer screen: countdown, grade, notes, copy to an assessment; opened from the caller), practical-review.js (Saved grades: criteria + points per activity), course-roster-tools.js, lecturer-notes.js, class-invite.js.
 - Scores/grades: course-scores.js (Record Scores, group fill), course-summary.js (Class Summary), grade-base.js (`onBase`, used only by the export), class-grade-export.js + class-grade-template.js (ExcelJS), participation.js.
 - Seat Plan: course-seats.js (modal in components-class.js, tile in the Course Actions menu and card-more.js); seat-map.js (classroom floor plan: student view = own seat only; lecturer view = landscape photo boxes + attendance taking).
-- Groups/uploads: upload-grading.js (Submissions: all uploads of a class in one list, grade inline, link to a requirement), upload-requirements.js (Requirements tab: deadlines, who has not submitted, duplicates; requirement-reminder.js: copy-message + BCC email reminder), course-groups.js (lecturer Groups screen), my-groups.js (student screen), submission-edit.js (lecturer edits an upload).
+- Groups/uploads: upload-grading.js (Submissions: all uploads of a class in one list, grade inline, link to a requirement), upload-requirements.js (Requirements tab: deadlines, who has not submitted, duplicates; requirement-reminder.js: class-wide copy-message + BCC email reminder), course-groups.js (lecturer Groups screen), my-groups.js (student screen), submission-edit.js (lecturer edits an upload).
 - Exams: exam-builder*.js (+ exam-ai-prompt.js: copy-able AI instruction for the CSV import layout), course-exam.js, components-exam.js, exam-secure.js, exam-sets.js, exam-share.js, exam-print.js, exam-review.js, exam-photo-review.js.
 - Scanner/OMR: course-scanner*.js, course-scan-*.js, omr-*.js, scan-*.js, sheet-print.js, student-sheet-viewer.js, components-scanner.js.
 - Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js, empty-state.js (`emptyState()`: one look for empty lists), date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js, version.js + version-check.js (new-version check: reload on deploy), (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).

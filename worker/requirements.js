@@ -7,10 +7,14 @@
 //   POST /api/requirement-save    { courseId, requirementId?, title, term, category, deadline, setId, notify }  (notify: remind students in their bell until they submit)
 //   GET  /api/student-requirements?courseId&studentId   what a student can tag an upload to (student self, enrolled; see auth.js)
 //   POST /api/requirement-delete  { courseId, requirementId }   (its uploads become "not linked")
+//   GET  /api/class-reminder?courseId  -> every requirement of the class that still has someone who has not submitted, with who, and the email plan
+//   POST /api/class-reminder-email { courseId } -> one generic email (everybody in BCC) per set of requirements people are missing, sent by the mail script
 //   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
 // Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
 import { ensureGroupTables, ensureRequirements } from './schema.js';
 import { setRows, setBelongs, REPORTING } from './groups.js';
+import { sectionLabel } from './shared.js';
+import { callMail, mailConfigured } from './gas.js';
 
 export const CATEGORIES = ['Narrative', 'Individual', 'Report'];
 export const INDIVIDUAL = 'individual';
@@ -173,13 +177,53 @@ export async function requirementProblem(env, meta) {
   return null;
 }
 
+const MAIL_BATCH = 50;   // addresses in one email
+const fmtDue = (d) => {
+    const ms = deadlineMs(d);
+    return ms == null ? '' : new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
+};
+
+// Everything a reminder needs for one class: each requirement with parties that have not submitted, and the email plan:
+// people with the same missing requirements share one email (a generic text, nobody named, everybody in BCC).
+export async function classReminder(env, courseId) {
+    await ensureGroupTables(env); await ensureRequirements(env);
+    const course = (await env.DB.prepare('SELECT * FROM Courses WHERE Course_ID = ?').bind(courseId).first()) || {};
+    const rows = ((await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Course_ID = ? ORDER BY Created_At, Title LIMIT ?').bind(courseId, MAX_REQUIREMENTS).all()).results) || [];
+    const requirements = [], need = new Map();   // email -> Set of requirement ids
+    let noEmail = 0;
+    for (const r of rows) {
+        const miss = (await load(env, r)).parties.filter(p => !p.uploads.length);
+        if (!miss.length) continue;
+        requirements.push({ requirementId: r.Requirement_ID, title: r.Title, term: r.Term, category: r.Category, deadline: r.Deadline || '', who: r.Set_ID === INDIVIDUAL ? 'student' : 'group', missing: miss.map(p => ({ name: p.name, members: p.members })) });
+        for (const p of miss) {
+            if (!(p.emails || []).length) noEmail++;
+            for (const e of (p.emails || [])) { if (!need.has(e)) need.set(e, new Set()); need.get(e).add(r.Requirement_ID); }
+        }
+    }
+    const byKey = new Map();
+    for (const [email, ids] of need) { const key = [...ids].sort().join('|'); if (!byKey.has(key)) byKey.set(key, { ids: [...ids], emails: [] }); byKey.get(key).emails.push(email); }
+    const titleOf = new Map(requirements.map(r => [r.requirementId, r]));
+    const plan = [...byKey.values()].map(g => ({ requirements: g.ids.map(id => titleOf.get(id)), emails: g.emails }));
+    return { course: { code: course.CourseCode || '', title: course.CourseTitle || '', section: sectionLabel(course) }, requirements, plan, noEmail };
+}
+
+// The generic email: no names, no other students. Lists what is still missing and, for a group requirement, says "your group".
+export const reminderEmail = (course, reqs) => {
+    const label = [course.code, course.title].filter(Boolean).join(' ');
+    const lines = reqs.map(r => { const due = fmtDue(r.deadline); return `- ${r.title}${r.who === 'group' ? ' (your group)' : ''}${due ? `, ${deadlineMs(r.deadline) < Date.now() ? 'was due' : 'is due'} ${due}` : ''}`; });
+    return {
+        subject: `Reminder${label ? ` (${label})` : ''}: ${reqs.length === 1 ? 'a requirement is' : 'requirements are'} not yet submitted`,
+        body: ['Hello,', '', `This is a reminder${label ? ` for ${label}` : ''} that the following ${reqs.length === 1 ? 'is' : 'are'} not yet submitted in the portal:`, '', ...lines, '', 'Please upload ' + (reqs.length === 1 ? 'it' : 'them') + ' as soon as you can. If you already did, ignore this message.', '', 'Thank you.'].join('\n')
+    };
+};
+
 export async function handleRequirements(request, env, path, url, corsHeaders, user = null) {
     if (request.method === 'GET' && path === '/api/student-requirements') {
         const courseId = String(url.searchParams.get('courseId') || ''), studentId = String(url.searchParams.get('studentId') || '');
         if (!courseId || !studentId) return json({ error: 'Missing courseId or studentId' }, 400, corsHeaders);
         return json({ success: true, requirements: await studentRequirementChoices(env, courseId, studentId) }, 200, corsHeaders);
     }
-    const mine = ['/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
+    const mine = ['/api/class-reminder', '/api/class-reminder-email', '/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
     if (!mine.includes(path)) return null;
     await ensureGroupTables(env);
     await ensureRequirements(env);
@@ -187,6 +231,32 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
     const courseId = String(request.method === 'GET' ? url.searchParams.get('courseId') || '' : body.courseId || '');
     if (!courseId) return json({ error: 'Missing courseId' }, 400, corsHeaders);
     if (!await ownsCourse(env, courseId, user)) return json({ error: 'This belongs to another lecturer.' }, 403, corsHeaders);
+    if (request.method === 'GET' && path === '/api/class-reminder') {
+        const d = await classReminder(env, courseId);
+        return json({ success: true, course: d.course, requirements: d.requirements, plan: d.plan.map(g => ({ requirements: g.requirements.map(r => r.title), count: g.emails.length })), noEmail: d.noEmail, mailReady: mailConfigured(env) }, 200, corsHeaders);
+    }
+    if (request.method === 'POST' && path === '/api/class-reminder-email') {
+        if (!mailConfigured(env)) return json({ error: 'Email is not set up yet: add MAIL_WEBHOOK_URL (the mail Apps Script) to the Worker.' }, 400, corsHeaders);
+        const d = await classReminder(env, courseId);
+        const total = d.plan.reduce((t, g) => t + g.emails.length, 0);
+        if (!total) return json({ error: 'Nobody who has not submitted has an email address on file.' }, 400, corsHeaders);
+        const needed = total + d.plan.reduce((t, g) => t + Math.ceil(g.emails.length / MAIL_BATCH), 0);   // each email also goes to the sender's own address
+        let left = null;
+        try { left = Number((await callMail(env, { action: 'quota' })).remaining); } catch (e) { return json({ error: 'The mail script did not answer: ' + (e.message || e) }, 502, corsHeaders); }
+        if (Number.isFinite(left) && needed > left) return json({ error: `Not enough email quota today: ${needed} needed, ${left} left. Use Copy message, or send again tomorrow.` }, 400, corsHeaders);
+        let sent = 0, emails = 0;
+        try {
+            for (const g of d.plan) {
+                const { subject, body: text } = reminderEmail(d.course, g.requirements);
+                for (let i = 0; i < g.emails.length; i += MAIL_BATCH) {
+                    const part = g.emails.slice(i, i + MAIL_BATCH);
+                    await callMail(env, { action: 'email', bcc: part, subject, body: text });
+                    sent += part.length; emails++;
+                }
+            }
+        } catch (e) { return json({ error: `Stopped after ${sent} of ${total}: ${e.message || e}`, sent, emails }, 502, corsHeaders); }
+        return json({ success: true, sent, emails, noEmail: d.noEmail }, 200, corsHeaders);
+    }
     const getReq = (id) => env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(String(id || ''), courseId).first();
 
     if (request.method === 'GET' && path === '/api/requirements') {

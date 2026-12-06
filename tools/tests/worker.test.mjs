@@ -1295,6 +1295,25 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const ind = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Narrative 1', term: 'MidTerm', category: 'Narrative', deadline: '', setId: 'individual', notify: true } });
   const ist = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${ind.j.requirementId}`, { token: L1 })).j;
   ok('individual requirement lists every enrolled student', ist.parties.length >= 3 && ist.parties.every(p => p.status === 'missing'), JSON.stringify(ist.counts));
+  // Reminder for the whole class: every requirement with someone missing, one generic BCC email per set of people missing the same things
+  const cr = (await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 })).j;
+  ok('class reminder lists every requirement that still has people missing', cr.requirements.length === 2 && cr.requirements.some(r => r.title === 'Report 1' && r.who === 'group' && r.missing.length === 1 && r.missing[0].name === 'Beta') && cr.requirements.some(r => r.title === 'Narrative 1' && r.who === 'student'), JSON.stringify(cr.requirements.map(r => [r.title, r.missing.length])));
+  ok('class reminder plan: people missing both get one email, the others another', cr.plan.length === 2 && cr.plan.some(g => g.requirements.length === 2) && cr.plan.some(g => g.requirements.length === 1 && g.requirements[0] === 'Narrative 1'), JSON.stringify(cr.plan));
+  ok('class reminder: another lecturer is refused', (await call('GET', '/api/class-reminder?courseId=TL1', { token: l2.j.token })).s === 403);
+  ok('class reminder email: refused while the mail script is not set up', (await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } })).s === 400);
+  {
+    const realFetch = globalThis.fetch, mailSent = []; let remaining = 100;
+    env.MAIL_WEBHOOK_URL = 'https://mail.test/exec'; env.MAIL_SECRET = 'm';
+    globalThis.fetch = async (u, init) => { const b = JSON.parse(init.body); if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining }), { status: 200 }); mailSent.push({ u: String(u), ...b }); return new Response(JSON.stringify({ success: true }), { status: 200 }); };
+    remaining = 1;
+    const low = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+    ok('class reminder email: refused when the daily quota is too small, nothing sent', low.s === 400 && /quota/i.test(low.j.error) && mailSent.length === 0, JSON.stringify(low.j));
+    remaining = 100;
+    const go = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+    ok('class reminder email: one email per set, all BCC, sent through the mail script', go.s === 200 && go.j.emails === 2 && mailSent.length === 2 && mailSent.every(m => m.u.startsWith('https://mail.test/exec') && m.u.includes('key=m') && Array.isArray(m.bcc) && m.bcc.length >= 1 && !m.to), JSON.stringify([go.j, mailSent.map(m => [m.u, m.bcc])]));
+    ok('class reminder email: generic text, no names, "ignore this message"', mailSent.every(m => !/Alpha|Beta|S1|S2/.test(m.body) && m.body.includes('If you already did, ignore this message.') && !/reply/i.test(m.body)) && mailSent.some(m => m.body.includes('Report 1 (your group)') && m.body.includes('Narrative 1')), mailSent.map(m => m.body).join('\n---\n'));
+    globalThis.fetch = realFetch; delete env.MAIL_WEBHOOK_URL; delete env.MAIL_SECRET;
+  }
   const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('class submissions carry the requirement link', cls.find(x => x.Submission_ID === 'RQ1').Requirement_ID === rid && cls.find(x => x.Submission_ID === 'RQ2').Requirement_ID === null);
   // bell rows: a requirement due soon shows in the lecturer's bell and the group members' bell, each with its class

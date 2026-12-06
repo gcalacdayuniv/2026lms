@@ -7,7 +7,7 @@ import { signToken, authEnabled, markPasswordChanged } from './auth.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { findUserByCredentials, loginKeys, loginLockedFor, loginFailed, loginCleared, tooManyTries, registerKeys, REGISTER_WINDOW_MS, CLEAR_REACTIVATION_SQL, getCurrentTerm, validTerm, getTermEnds, termKey } from './shared.js';
 import { ensureYearAdvanceTables, ensureReactivationColumns, ensureUserPrefs, ensureAppSettings, ensurePasswordResetRequests, clearStudentClassFields } from './schema.js';
-import { gasUrl, callGas } from './gas.js';
+import { gasUrl, callMail } from './gas.js';
 import { ensureExamSecurity } from './exam-photos.js';
 import { ensureSessions, submitOpenAttempts, hasOpenAttempt, ONLINE_WINDOW_MS } from './exam-session.js';
 
@@ -41,12 +41,12 @@ async function emailTempPassword(env, target, tempPassword, intro) {
     const email = String(target.Email || "").trim();
     if (!EMAIL_RE.test(email)) return false;
     try {
-        await callGas(env, JSON.stringify({
+        await callMail(env, {
             action: "email",
             to: email,
             subject: "Your new temporary password",
             body: `Hello ${String(target.Name || "").split(",").slice(1).join(",").trim() || "student"},\n\n${intro}\n\nTemporary password: ${tempPassword}\n\nSign in with it, then change it in your profile. If you did not ask for this, tell your lecturer.`
-        }));
+        });
         return true;
     } catch (err) {
         console.error("Password email failed", err && err.message ? err.message : err);
