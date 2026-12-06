@@ -1,4 +1,5 @@
 // Opens the real app in a phone-sized Chromium with fake data and the real Content-Security-Policy, then reports:
+const manila = (days) => new Date(Date.now() + days * 86400000).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }).slice(0, 16).replace(' ', 'T');   // deadlines relative to today, so the checks do not go stale
 // policy violations, Tailwind classes missing from tailwind.css, sideways scrolling, and script errors.
 // Run: node tools/tests/phone-check.cjs   (needs: npm i playwright; npx playwright install chromium)
 const { chromium } = require('playwright');
@@ -22,7 +23,8 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/practical-template-delete') return { success: true, templates: tpls };
     if (p === '/api/my-courses' || p === '/api/courses') return { success: true, courses };
     if (p === '/api/course-details') return { success: true, course: courses[0], students, enrolledCount: 8 };
-    if (p === '/api/assessments') return { success: true, assessments: [{ Assessment_ID: 'A0', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 1', Max_Score: 20, Date: '2026-10-01' }] };
+    if (p === '/api/assessments') return { success: true, assessments: [{ Assessment_ID: 'A0', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 1', Max_Score: 20, Date: '2026-10-01', Carry_To: null }, { Assessment_ID: 'A1', Course_ID: 'C1', Term: 'MidTerm', Category: 'Written', Title: 'Quiz 2', Max_Score: 30, Date: '2026-10-08', Carry_To: null }] };
+    if (p === '/api/assessment-carry') return { success: true };
     if (p === '/api/exams') return { success: true, exams: [{ Exam_ID: 'E1', Title: 'Exam 1', Course: 'C1', questionCount: 10 }] };
     if (p === '/api/practical-grades') return { success: true, grades: [0, 1].map(i => ({ Activity: 'Practical 1', Student_ID: 'S' + i, Name: 'Student Number ' + i, Score: 20, Max_Score: 25, Notes: 'Content 8/10', Criteria: [{ name: 'Content', max: 10, score: 8 }, { name: 'Teamwork', max: 5, score: 5 }], Group_Name: 'Group 1', Timer_Seconds: 600, Elapsed_Seconds: 540, Updated_At: '2026-11-28 10:00:00' })) };
     if (p === '/api/exam-photos') {
@@ -42,7 +44,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { key: 'Beta', name: 'Beta', members: ['Lim, Cy'], status: 'late', late: true, duplicate: false, uploads: [{ submissionId: 'U1', fileUrl: 'https://example.com/f1', title: 'Network Report', time: '2026-11-30 02:00:00', late: true }] },
         { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
     if (p === '/api/join-class') return { success: true, course: { CourseCode: 'IT101', CourseTitle: 'IT Fundamentals 1', LecturerName: 'Lec, Test', ScheduleDay: 'Monday', TimePeriod: '8:00 AM', Room: 'Rm 2' } };
-    if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: '2026-12-05T17:00', overdue: false, setId: 'individual', group: '', submitted: false }] };
+    if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: manila(3), overdue: false, setId: 'individual', group: '', submitted: false }] };
     if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
     if (p === '/api/link-submission') { const b = JSON.parse(req.postData() || '{}'); if (b.submissionId === 'U3' && b.requirementId && !b.force) return { __status: 409, error: 'This already has an upload.', duplicate: true }; return { success: true }; }
     if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
@@ -50,10 +52,10 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
         { courseId: 'C3', code: 'IT103', title: 'Databases', time: '3:00 PM', room: '', noClass: false, online: true, attendanceTaken: true, students: 25 }],
         waiting: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 3-A', ungraded: 4 }],
-        notSubmitted: [{ requirementId: 'RQ1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Poster', deadline: '2026-12-05T17:00', overdue: false, missing: 2, late: 1, total: 5, who: 'group' },
-            { requirementId: 'RQ2', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Essay', deadline: '2026-11-30T17:00', overdue: true, missing: 3, late: 0, total: 3, who: 'student' }] };
+        notSubmitted: [{ requirementId: 'RQ1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Poster', deadline: manila(3), overdue: false, missing: 2, late: 1, total: 5, who: 'group' },
+            { requirementId: 'RQ2', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Essay', deadline: manila(-3), overdue: true, missing: 3, late: 0, total: 3, who: 'student' }] };
     if (p === '/api/student-today') return { success: true, date: '2026-11-30', classes: [{ courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 3-A', time: '8:00 AM - 10:00 AM', room: 'Rm 2', meetsToday: true, noClass: false, online: true, attendance: 'Present', topic: 'Bonds and Yields' }, { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', meetsToday: true, noClass: true, online: false, attendance: null, topic: '' }],
-        alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', term: 'MidTerm', category: 'Written', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }], requirements: [{ requirementId: 'RQ1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Poster', category: 'Report', deadline: '2026-12-05T17:00', overdue: false, group: 'Alpha' }] },
+        alerts: { absences: [{ courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', absent: 3 }], grades: [{ id: 'G1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', term: 'MidTerm', category: 'Written', title: 'Quiz 1', score: 8, max: 10, date: '2026-11-30' }], requirements: [{ requirementId: 'RQ1', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Poster', category: 'Report', deadline: manila(3), overdue: false, group: 'Alpha' }] },
         earlier: { grades: [{ id: 'A9', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', term: 'MidTerm', category: 'Written', title: 'Old quiz', score: 7, max: 10, date: '2026-10-20' }], submitted: [{ requirementId: 'RQ0', courseId: 'C1', code: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', title: 'Essay', group: '', submittedAt: '2026-11-20' }] } };
     if (p === '/api/student-accessible-exams') return { success: true, student: { eye_condition: '', secure: false, Program_Course: 'BSIT', Program_Year: '1', Program_Section: 'A' }, exams: [{ assignmentId: 'AS1', classExamId: 'CE1', examTitle: 'Midterm Quiz', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 3-A', status: 'Pending', fromDate: '2026-11-30T00:00', toDate: new Date(Date.now() + 13 * 3600000).toISOString().slice(0, 16), questions: [], timeLimit: null, term: 'MidTerm', category: 'MajorExam' }] };
     if (p === '/api/group-sets') return { success: true, sets: [{ Set_ID: 'reporting', Name: 'Reporting' }] };
@@ -212,6 +214,17 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#scMax', '20'); await page.fill('.score-input', '25'); await page.waitForTimeout(200); await look('record scores extra credit');
     const extra = await page.evaluate(() => { const n = document.getElementById('scExtraNote'); const i = document.querySelector('.score-input'); return { shown: !!n && !n.classList.contains('hidden') && n.textContent.includes('extra credit'), flagged: i.classList.contains('border-amber-500') }; });
     if (!extra.shown || !extra.flagged) errors.push('over-max score was not flagged as extra credit: ' + JSON.stringify(extra));
+    // Extra points go to a second assessment: hidden for a new assessment, shown for a saved one.
+    const newHidden = await page.evaluate(() => document.getElementById('scCarryBox').classList.contains('hidden'));
+    let carryBody = null; page.on('request', rq => { if (rq.url().includes('/api/assessment-carry')) carryBody = rq.postData(); });
+    await page.selectOption('#scAssessmentSelect', 'A0'); await page.waitForTimeout(500);
+    const cb = await page.evaluate(() => { const b = document.getElementById('scCarryBox'), s = document.getElementById('scCarryTo'); return { shown: !b.classList.contains('hidden'), opts: [...s.options].map(o => o.textContent), h: s.getBoundingClientRect().height }; });
+    if (!newHidden || !cb.shown || cb.opts.length !== 2 || !cb.opts[0].includes('Nowhere') || !cb.opts[1].includes('Quiz 2') || cb.h < 44) errors.push('carry picker wrong: ' + JSON.stringify({ newHidden, cb }));
+    await page.fill('.score-input', '25'); await page.selectOption('#scCarryTo', 'A1'); await page.waitForTimeout(500);
+    let cbody = null; try { cbody = JSON.parse(carryBody); } catch (e) { /* none */ }
+    const cn = await page.evaluate(() => ({ info: document.getElementById('scCarryInfo').textContent, note: document.getElementById('scExtraNote').textContent }));
+    if (!cbody || cbody.assessmentId !== 'A0' || cbody.carryTo !== 'A1' || cbody.courseId !== 'C1' || !cn.info.includes('Quiz 2') || !cn.note.includes('Quiz 2') || !cn.note.includes('5 points')) errors.push('carry choice wrong: ' + JSON.stringify({ cbody, cn }));
+    await look('record scores extra points go to');
     await page.evaluate(() => history.back()); await page.waitForTimeout(300);
     await page.evaluate(async () => { const { ExamBuilder } = await import('/js/exam-builder.js'); await ExamBuilder.open({ title: 'T', course: 'IT101' }); }); await page.waitForTimeout(600); await look('exam builder');
     // Import / Export / Template buttons; AI prompt is admin only; Record Scores opens as a window.

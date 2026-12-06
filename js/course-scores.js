@@ -74,6 +74,7 @@ export const CourseScores = {
             await CourseScores.chooseGroupSet(e.target.value);
             return;
         }
+        if (e.target.id === 'scCarryTo') { await CourseScores.setCarry(e.target.value); return; }
         if (e.target.id === 'scAssessmentSelect') {
             await CourseScores.selectAssessment(e.target.value);
         }
@@ -129,9 +130,10 @@ export const CourseScores = {
     // A score above the max is extra credit: kept as typed here, counted as the max in the class grade.
     markExtraCredit: () => {
         const max = parseFloat(document.getElementById('scMax')?.value);
-        let over = 0;
+        let over = 0, surplus = 0;
         document.querySelectorAll('.score-input').forEach(input => {
             const extra = max > 0 && parseFloat(input.value) > max;
+            if (extra) surplus += parseFloat(input.value) - max;
             input.classList.toggle('border-amber-500', extra);
             input.classList.toggle('bg-amber-50', extra);
             input.classList.toggle('border-gray-300', !extra);
@@ -139,7 +141,9 @@ export const CourseScores = {
         });
         const note = document.getElementById('scExtraNote');
         if (note) {
-            note.textContent = over ? `${over} score${over === 1 ? ' is' : 's are'} above the max (extra credit). The class grade counts at most ${fmt(max)}.` : '';
+            const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
+            const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
+            note.textContent = !over ? '' : `${over} score${over === 1 ? ' is' : 's are'} above the max (extra credit). Here the grade counts at most ${fmt(max)}.${to ? ` The extra ${fmt(Math.round(surplus * 100) / 100)} point${surplus === 1 ? '' : 's'} in total go to "${to.Title}", never above its max.` : ' Choose "Extra points go to" to use them in another assessment.'}`;
             note.classList.toggle('hidden', !over);
         }
     },
@@ -272,9 +276,37 @@ export const CourseScores = {
         select.value = CourseScores.currentId;
     },
 
+    // "Extra points go to": a second assessment that receives the surplus (score minus max) of this one, 1 to 1, never above its own max.
+    paintCarry: () => {
+        const box = document.getElementById('scCarryBox'), sel = document.getElementById('scCarryTo'), info = document.getElementById('scCarryInfo'), row = document.getElementById('scCarryRow');
+        if (!box || !sel) return;
+        const list = CourseScores.assessments, id = CourseScores.currentId, cur = list.find(x => x.Assessment_ID === id);
+        if (!cur) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        const feeders = list.filter(a => a.Carry_To === id);
+        row.classList.toggle('hidden', feeders.length > 0);
+        if (feeders.length) { info.textContent = `Gets extra points from ${feeders.map(a => `"${a.Title}"`).join(', ')}, added 1 to 1 and never above ${fmt(cur.Max_Score)}.`; return; }
+        sel.innerHTML = '<option value="">Nowhere: extra points are not counted</option>' + list.filter(a => a.Assessment_ID !== id && !a.Carry_To)
+            .map(a => `<option value="${esc(a.Assessment_ID)}">${esc(TERM_LABELS[a.Term] || a.Term)} | ${esc(a.Title)} (${fmt(a.Max_Score)})</option>`).join('');
+        sel.value = cur.Carry_To || '';
+        const to = cur.Carry_To && list.find(a => a.Assessment_ID === cur.Carry_To);
+        info.textContent = to ? `Extra points above ${fmt(cur.Max_Score)} are added to "${to.Title}" (up to its max ${fmt(to.Max_Score)}).` : '';
+    },
+    setCarry: async (to) => {
+        const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId); if (!cur) return;
+        try {
+            await apiFetch('/api/assessment-carry', { method: 'POST', body: JSON.stringify({ courseId: CourseScores.courseId, assessmentId: cur.Assessment_ID, carryTo: to || null }) });
+            cur.Carry_To = to || null;
+            const t = to && CourseScores.assessments.find(x => x.Assessment_ID === to);
+            UI.success(t ? `Extra points will go to "${t.Title}".` : 'Extra points are no longer carried over.');
+        } catch (err) { UI.error(err.message || 'Could not save.'); }
+        CourseScores.paintCarry(); CourseScores.markExtraCredit();
+    },
+
     selectAssessment: async (id) => {
         CourseScores.currentId = id;
         CourseScores.setAlert('');
+        CourseScores.paintCarry();
         const deleteBtn = document.getElementById('scDeleteBtn');
         const today = getLocalDateString();
 

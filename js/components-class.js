@@ -412,6 +412,13 @@ const ClassUI = {
                     <span class="text-[10px] text-gray-500">A score typed for one member fills the whole group.</span>
                 </div>
                 <div id="scStudentCount" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2"></div>
+                <div id="scCarryBox" class="hidden mb-2">
+                    <div id="scCarryRow" class="flex flex-wrap items-center gap-2">
+                        <label for="scCarryTo" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Extra points go to</label>
+                        <select id="scCarryTo" class="min-h-[44px] px-2 border border-gray-300 rounded-md text-xs bg-gray-50 max-w-full"></select>
+                    </div>
+                    <p id="scCarryInfo" class="text-[11px] text-gray-600 mt-1"></p>
+                </div>
                 <p id="scExtraNote" class="hidden text-[11px] font-bold text-amber-700 mb-2"></p>
                 <div class="overflow-auto flex-1 border border-gray-200 rounded-lg bg-white min-h-[200px]">
                     <table class="w-full text-xs text-left">
@@ -428,7 +435,7 @@ const ClassUI = {
                 </div>
 
                 <div class="mt-4 flex gap-2">
-                    <button type="button" id="scDeleteBtn" class="hidden px-4 py-2.5 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded-md text-sm font-bold transition">
+                    <button type="button" id="scDeleteBtn" aria-label="Delete this assessment" class="hidden px-4 py-2.5 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded-md text-sm font-bold transition">
                         <i class="fa-solid fa-trash"></i>
                     </button>
                     <button type="button" id="scSaveBtn" class="flex-1 bg-teal-700 hover:bg-teal-800 text-white px-4 py-2.5 rounded-md text-sm font-bold shadow-sm transition flex items-center justify-center">

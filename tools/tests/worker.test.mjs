@@ -783,6 +783,39 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('raising the max uncaps it', (await call('GET', '/api/student-summary?courseId=C1&studentId=S1', { token: L1 })).j.assessments.find(a => a.Title === 'Extra Quiz').Score === 23);
 }
 
+// ---- Extra points carry over: the surplus of one assessment is added to a second one the lecturer chooses
+{
+  const mk = async (title, max) => (await call('POST', '/api/assessments', { token: L1, body: { courseId: 'C1', term: 'MidTerm', category: 'Written', title, maxScore: max, date: '2026-05-01' } })).j.assessmentId;
+  const A = await mk('Carry A', 10), B = await mk('Carry B', 20), C = await mk('Carry C', 20), D = await mk('Carry D', 10), E = await mk('Carry E', 20);
+  const put = (id, scores) => call('POST', '/api/assessment-scores', { token: L1, body: { assessmentId: id, scores } });
+  await put(A, [{ studentId: 'S1', score: 14 }, { studentId: 'S2', score: 12 }]);
+  await put(B, [{ studentId: 'S1', score: 15 }, { studentId: 'S2', score: 19 }]);
+  await put(D, [{ studentId: 'S1', score: 13 }, { studentId: 'S2', score: 7 }]);
+  const carry = (id, to, token = L1) => call('POST', '/api/assessment-carry', { token, body: { courseId: 'C1', assessmentId: id, carryTo: to } });
+  const eff = async (title) => { const j = (await call('GET', '/api/class-summary?courseId=C1', { token: L1 })).j; return Object.fromEntries(['S1', 'S2'].map(id => [id, j.students[id].assessments.find(a => a.Title === title).Score])); };
+  const before = await eff('Carry B');
+  ok('without a target the extra points count for nothing', before.S1 === 15 && before.S2 === 19, JSON.stringify(before));
+  ok('choose where the extra points go', (await carry(A, B)).s === 200 && (await call('GET', '/api/assessments?courseId=C1', { token: L1 })).j.assessments.find(a => a.Assessment_ID === A).Carry_To === B);
+  const afterB = await eff('Carry B'), afterA = await eff('Carry A');
+  ok('surplus is added 1 to 1 to the second assessment', afterB.S1 === 19, JSON.stringify(afterB));
+  ok('the sum never goes above the second assessment max', afterB.S2 === 20, JSON.stringify(afterB));
+  ok('the first assessment stays capped at its max', afterA.S1 === 10 && afterA.S2 === 10, JSON.stringify(afterA));
+  const j1 = (await call('GET', '/api/student-summary?courseId=C1&studentId=S1', { token: L1 })).j;
+  ok('student summary follows the carry', j1.assessments.find(a => a.Title === 'Carry B').Score === 19 && j1.assessments.find(a => a.Title === 'Carry A').Score === 10);
+  await carry(D, E);
+  const afterE = await eff('Carry E');
+  ok('a student with no score on the second assessment still gets the surplus; no surplus, no score', afterE.S1 === 3 && afterE.S2 === null, JSON.stringify(afterE));
+  ok('the target is not given a stored score', !((await call('GET', `/api/assessment-scores?assessmentId=${E}`, { token: L1 })).j.scores || []).some(r => r.Student_ID === 'S1'));
+  ok('an assessment cannot carry to itself', (await carry(B, B)).s === 400);
+  ok('a target cannot send its own extra points on', (await carry(B, C)).s === 400);
+  ok('an assessment that receives extra points cannot send them on', (await carry(E, C)).s === 400);
+  ok('another lecturer cannot change it', (await carry(A, null, l2.j.token)).s >= 400);
+  ok('an unknown target is refused', (await carry(A, 'nope')).s === 400);
+  ok('Nowhere switches it off again', (await carry(A, '')).s === 200 && (await eff('Carry B')).S1 === 15);
+  await carry(A, B);
+  ok('deleting the second assessment clears the setting', (await call('DELETE', '/api/assessments', { token: L1, body: { assessmentId: B } })).s === 200 && (await call('GET', '/api/assessments?courseId=C1', { token: L1 })).j.assessments.find(a => a.Assessment_ID === A).Carry_To === null);
+}
+
 // ---- Class grade: every assessment counts out of 100, so a long quiz does not dilute a perfect exam
 {
   const pct = (list) => { const s = list.reduce((t, [sc, mx]) => t + onBase(sc, mx), 0); return s / (list.length * GRADE_BASE) * 100; };

@@ -300,6 +300,11 @@ export const ensureCourseRoom = once(async (env) => {
 
 // Submission requirements: "what must be handed in" for a class (title, term, category, deadline, and who: every group of a set or every student).
 // A lecturer links uploads to a requirement (Submissions.Requirement_ID); the Submissions screen shows who has not submitted.
+// Assessments.Carry_To: where the extra points of this assessment go (the Assessment_ID of a second assessment of the class). See worker/scores.js.
+export const ensureAssessmentCarry = once(async (env) => {
+    try { await env.DB.prepare("ALTER TABLE Assessments ADD COLUMN Carry_To TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+});
+
 export const ensureRequirements = once(async (env) => {
     await env.DB.batch([
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Submission_Requirements (Requirement_ID TEXT PRIMARY KEY, Course_ID TEXT NOT NULL, Title TEXT NOT NULL, Term TEXT NOT NULL, Category TEXT NOT NULL, Deadline TEXT, Set_ID TEXT NOT NULL, Created_At DATETIME DEFAULT CURRENT_TIMESTAMP)"),
