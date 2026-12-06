@@ -43,7 +43,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/requirement-status') return { success: true, requirement: { Requirement_ID: 'R1', Course_ID: 'C1', Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '2026-11-01T09:00', Set_ID: 'reporting' }, counts: { total: 3, submitted: 2, missing: 1, late: 1, duplicate: 1 }, unplaced: 2, orphans: 0, parties: [
         { key: 'Gamma', name: 'Gamma', members: ['Cruz, Ana', 'Reyes, Ben'], status: 'submitted', late: false, duplicate: true, uploads: [{ submissionId: 'D1', fileUrl: 'https://example.com/g1', title: 'Gamma report', time: '2026-10-30 02:00:00', late: false }, { submissionId: 'D2', fileUrl: 'https://example.com/g2', title: 'Gamma report v2', time: '2026-10-31 02:00:00', late: false }] },
         { key: 'Beta', name: 'Beta', members: ['Lim, Cy'], status: 'late', late: true, duplicate: false, uploads: [{ submissionId: 'U1', fileUrl: 'https://example.com/f1', title: 'Network Report', time: '2026-11-30 02:00:00', late: true }] },
-        { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
+        { key: 'Alpha', name: 'Alpha', members: ['Dela Cruz, Eli'], emails: ['eli@x.com', 'eli2@x.com'], status: 'missing', late: false, duplicate: false, uploads: [] }] };
     if (p === '/api/join-class') return { success: true, course: { CourseCode: 'IT101', CourseTitle: 'IT Fundamentals 1', LecturerName: 'Lec, Test', ScheduleDay: 'Monday', TimePeriod: '8:00 AM', Room: 'Rm 2' } };
     if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: manila(3), overdue: false, setId: 'individual', group: '', submitted: false }] };
     if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
@@ -153,6 +153,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!rq.card || !rq.passed || rq.selected !== 'true' || !rq.upHidden) errors.push('requirements tab wrong: ' + JSON.stringify(rq));
     await look('requirements list');
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(500);
+    // Reminder: copy message for the group chat (groups by name), one generic BCC email without names.
+    await page.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); });
+    await page.click('[data-rq-copy]'); await page.waitForTimeout(300);
+    const rem = await page.evaluate(async () => {
+        const { emailParts, mailtoUrl } = await import('/js/requirement-reminder.js'); const d = { requirement: { Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '', Set_ID: 'reporting' }, parties: [{ name: 'Alpha', status: 'missing', emails: ['a@x.com', 'b@x.com'] }, { name: 'Beta', status: 'missing', emails: ['b@x.com'] }, { name: 'Gamma', status: 'submitted', emails: ['g@x.com'] }] };
+        const m = emailParts(d), url = mailtoUrl(m.emails, m.subject, m.body);
+        return { copied: window.__copied, emails: m.emails.join(), noNames: !/Alpha|Beta/.test(m.body), url: url.startsWith('mailto:?bcc=a%40x.com,b%40x.com&subject='), h: [...document.querySelectorAll('[data-rq-copy],[data-rq-mail]')].map(b => Math.round(b.getBoundingClientRect().height)) };
+    });
+    if (!rem.copied.includes('Alpha') || rem.copied.includes('Gamma') || rem.copied.includes('Beta') || rem.emails !== 'a@x.com,b@x.com' || !rem.noNames || !rem.url || rem.h.length !== 2 || Math.min(...rem.h) < 44) errors.push('requirement reminder wrong: ' + JSON.stringify(rem));
+    await look('requirement reminder');
     const rd = await page.evaluate(() => { const t = document.getElementById('ugReqPane').textContent; const names = [...document.querySelectorAll('#ugReqPane li > div > span.text-sm')].map(e => e.textContent); return { first: names[0], order: names.join(','), dup: t.includes('Duplicate upload') && t.includes('Keep one and unlink the others'), notSub: t.includes('Not submitted'), unplaced: t.includes('2 enrolled students are not in any group'), unlinks: document.querySelectorAll('#ugReqPane [data-rq-unlink]').length, h: Math.min(...[...document.querySelectorAll('#ugReqPane [data-rq-unlink], #ugReqPane [data-rq-edit], #ugReqPane [data-rq-delete], #ugReqPane [data-rq-back]')].map(e => Math.round(e.getBoundingClientRect().height))) }; });
     if (rd.first !== 'Alpha' || rd.order !== 'Alpha,Beta,Gamma' || !rd.dup || !rd.notSub || !rd.unplaced || rd.unlinks !== 3 || rd.h < 44) errors.push('requirement detail wrong (missing first): ' + JSON.stringify(rd));
     await look('requirement detail');

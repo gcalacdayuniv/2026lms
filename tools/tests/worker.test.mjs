@@ -1279,6 +1279,7 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const alpha = st.parties.find(p => p.name === 'Alpha'), beta = st.parties.find(p => p.name === 'Beta');
   ok('requirement: Alpha submitted but late (deadline was in January), Beta still missing', alpha.status === 'late' && alpha.uploads.length === 1 && beta.status === 'missing', JSON.stringify(st.parties.map(p => [p.name, p.status])));
   const dup = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ2', requirementId: rid } });
+  ok('status lists the addresses of the members (lecturer only), for the reminder email', Array.isArray(beta.emails) && beta.emails.length === 1 && /@/.test(beta.emails[0]), JSON.stringify(st.parties.map(p => [p.name, p.emails])));
   ok('link: a second upload for the same group warns (409 duplicate)', dup.s === 409 && dup.j.duplicate === true && dup.j.existing.length === 1, JSON.stringify(dup.j));
   const forced = await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'RQ2', requirementId: rid, force: true } });
   st = (await call('GET', `/api/requirement-status?courseId=TL1&requirementId=${rid}`, { token: L1 })).j;

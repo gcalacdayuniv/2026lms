@@ -38,6 +38,11 @@ export const buildStatus = (req, roster, memberRows, subs) => {
         }
         parties.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
     }
+    // Addresses of the members (lecturer only): the reminder email goes to the people of the parties that have not submitted.
+    const mailOf = new Map(roster.map(r => [r.Student_ID, String(r.Email || '').trim()]));
+    const isMail = (e) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e);
+    if (req.Set_ID === INDIVIDUAL) for (const r of roster) partyOf.get(r.Student_ID).emails = isMail(mailOf.get(r.Student_ID)) ? [mailOf.get(r.Student_ID)] : [];
+    else for (const [sid, p] of partyOf) { (p.emails = p.emails || []); if (isMail(mailOf.get(sid)) && !p.emails.includes(mailOf.get(sid))) p.emails.push(mailOf.get(sid)); }
     const dl = deadlineMs(req.Deadline);
     let orphans = 0;
     const seen = new Set();
@@ -74,7 +79,7 @@ async function ownsCourse(env, courseId, user) {
 }
 
 async function load(env, req) {
-    const roster = ((await env.DB.prepare('SELECT e.Student_ID, u.Name FROM Enrollments e JOIN Users u ON u.User_ID = e.Student_ID WHERE e.Course_ID = ?').bind(req.Course_ID).all()).results) || [];
+    const roster = ((await env.DB.prepare('SELECT e.Student_ID, u.Name, u.Email FROM Enrollments e JOIN Users u ON u.User_ID = e.Student_ID WHERE e.Course_ID = ?').bind(req.Course_ID).all()).results) || [];
     const memberRows = req.Set_ID === INDIVIDUAL ? [] : await setRows(env, req.Course_ID, req.Set_ID);
     const subs = ((await env.DB.prepare('SELECT Submission_ID, Student_ID, Title, File_URL, Timestamp FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ?').bind(req.Course_ID, req.Requirement_ID).all()).results) || [];
     const st = buildStatus(req, roster, memberRows, subs);

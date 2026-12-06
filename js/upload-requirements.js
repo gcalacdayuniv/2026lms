@@ -7,6 +7,7 @@ import { UI } from './ui-feedback.js';
 import { Skeleton } from './skeletons.js';
 import { emptyState } from './empty-state.js';
 import { escapeHtml as esc } from './html-utils.js';
+import { RequirementReminder } from './requirement-reminder.js';
 
 const $ = (id) => document.getElementById(id);
 export const CATEGORIES = ['Narrative', 'Individual', 'Report'];
@@ -90,6 +91,12 @@ export const Requirements = {
                 <p class="text-sm font-bold text-gray-800 mt-1">${c.submitted} of ${c.total} submitted${c.missing ? ` · <span class="text-red-700">${c.missing} not submitted</span>` : ''}${c.late ? ` · ${c.late} late` : ''}${c.duplicate ? ` · ${c.duplicate} duplicate` : ''}</p>
                 ${d.unplaced ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1.5">${d.unplaced} enrolled student${d.unplaced === 1 ? ' is' : 's are'} not in any group of this set, so no group is waiting on them.</p>` : ''}
                 ${d.orphans ? `<p class="text-xs text-gray-700 mt-1">${d.orphans} linked upload${d.orphans === 1 ? '' : 's'} from students outside this set are not counted.</p>` : ''}
+                ${c.missing ? `<div class="mt-2 p-2 bg-blue-50 border border-blue-100 rounded-lg">
+                    <p class="text-xs font-bold text-blue-900 mb-1.5">Remind the ${c.missing} that ${c.missing === 1 ? 'has' : 'have'} not submitted</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" data-rq-copy class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-copy mr-1" aria-hidden="true"></i>Copy message</button>
+                        <button type="button" data-rq-mail class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-envelope mr-1" aria-hidden="true"></i>Email (BCC)</button>
+                    </div></div>` : ''}
                 <div class="flex gap-2 mt-2">
                     <button type="button" data-rq-edit="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
                     <button type="button" data-rq-delete="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-red-200 bg-white text-sm font-bold text-red-700 hover:bg-red-50"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete</button>
@@ -176,8 +183,10 @@ export const Requirements = {
         document.addEventListener('click', async (e) => {
             const host = $('ugReqPane'); if (!host || !host.contains(e.target)) return;
             if (e.target.closest('[data-rq-new]')) { Requirements.form(null); return; }
-            const op = e.target.closest('[data-rq-open]'); if (op) { st.view = op.dataset.rqOpen; Requirements.paint(host); return; }
+            const op = e.target.closest('[data-rq-open]'); if (op) { RequirementReminder.resetBatch(); st.view = op.dataset.rqOpen; Requirements.paint(host); return; }
             if (e.target.closest('[data-rq-back]')) { st.view = null; st.detail = null; await Requirements.refresh(); Requirements.paint(host); return; }
+            if (e.target.closest('[data-rq-copy]') && st.detail) { RequirementReminder.copyChat(st.detail); return; }
+            if (e.target.closest('[data-rq-mail]') && st.detail) { RequirementReminder.email(st.detail); return; }
             const ed = e.target.closest('[data-rq-edit]'); if (ed) { Requirements.form(Requirements.byId(ed.dataset.rqEdit) || (st.detail && st.detail.requirement)); return; }
             const del = e.target.closest('[data-rq-delete]');
             if (del) {
