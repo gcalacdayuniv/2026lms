@@ -241,7 +241,7 @@ const ClassUI = {
                     </div>
                     <div class="border border-gray-200 rounded-lg bg-white">
                         <table class="w-full text-xs text-left">
-                            <thead class="bg-gray-200 text-gray-700"><tr><th class="px-3 py-2">Student</th><th class="px-3 py-2">Group</th></tr></thead>
+                            <thead class="bg-gray-200 text-gray-700"><tr><th class="px-3 py-2">Student <span id="scStudentCount" class="font-normal text-gray-500"></span></th><th class="px-3 py-2">Group</th></tr></thead>
                             <tbody id="cgStudents" class="divide-y divide-gray-200"></tbody>
                         </table>
                     </div>
@@ -407,25 +407,26 @@ const ClassUI = {
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 mb-2">
-                    <label for="scGroupSet" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">One score per group</label>
-                    <select id="scGroupSet" class="px-2 py-1.5 border border-gray-300 rounded-md text-xs bg-gray-50"><option value="">Off</option></select>
-                    <span class="text-[10px] text-gray-500">A score typed for one member fills the whole group.</span>
-                </div>
-                <div id="scStudentCount" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2"></div>
-                <div id="scCarryBox" class="hidden mb-2">
-                    <div id="scCarryRow" class="flex flex-wrap items-center gap-2">
-                        <label for="scCarryTo" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Extra points go to</label>
-                        <select id="scCarryTo" class="min-h-[44px] px-2 border border-gray-300 rounded-md text-xs bg-gray-50 max-w-full"></select>
+                <details id="scOptions" class="mb-2 border border-gray-200 rounded-md bg-gray-50">
+                    <summary id="scOptionsSummary" class="min-h-[44px] px-3 flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer"><i class="fa-solid fa-sliders text-gray-500" aria-hidden="true"></i><span>Options</span><span id="scOptionsInfo" class="font-normal text-gray-500 truncate"></span></summary>
+                    <div class="px-3 pb-3 space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label for="scGroupSet" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider w-full sm:w-auto">One score per group</label>
+                            <select id="scGroupSet" class="min-h-[44px] px-2 border border-gray-300 rounded-md text-sm bg-white"><option value="">Off</option></select>
+                        </div>
+                        <div id="scCarryBox" class="hidden">
+                            <div id="scCarryRow" class="flex flex-wrap items-center gap-2">
+                                <label for="scCarryTo" class="text-[10px] font-bold text-gray-500 uppercase tracking-wider w-full sm:w-auto">Extra points go to</label>
+                                <select id="scCarryTo" class="min-h-[44px] px-2 border border-gray-300 rounded-md text-sm bg-white max-w-full"></select>
+                            </div>
+                            <p id="scCarryInfo" class="text-[11px] text-gray-600"></p>
+                        </div>
+                        <div id="scBonusBox" class="hidden">
+                            <div class="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Bonus points</div>
+                            <div id="scBonusList" class="space-y-1.5"></div>
+                        </div>
                     </div>
-                    <p id="scCarryInfo" class="text-[11px] text-gray-600 mt-1"></p>
-                </div>
-                <div id="scBonusBox" class="hidden mb-2">
-                    <details id="scBonusWrap" class="border border-gray-200 rounded-md bg-gray-50">
-                        <summary id="scBonusSummary" class="min-h-[44px] px-3 flex items-center text-xs font-bold text-gray-700 cursor-pointer">Bonus points (up to 2 sets)</summary>
-                        <div id="scBonusList" class="space-y-1.5 p-2"></div>
-                    </details>
-                </div>
+                </details>
                 <p id="scExtraNote" class="hidden text-[11px] font-bold text-amber-700 mb-2"></p>
                 <div class="overflow-auto border border-gray-200 rounded-lg bg-white min-h-[200px] max-h-[55vh]">
                     <table class="w-full text-xs text-left">

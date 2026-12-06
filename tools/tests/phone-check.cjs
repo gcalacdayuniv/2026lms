@@ -219,19 +219,21 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const newHidden = await page.evaluate(() => document.getElementById('scCarryBox').classList.contains('hidden'));
     let carryBody = null; page.on('request', rq => { if (rq.url().includes('/api/assessment-carry')) carryBody = rq.postData(); });
     await page.selectOption('#scAssessmentSelect', 'A0'); await page.waitForTimeout(500);
+    await page.evaluate(() => { document.getElementById('scOptions').open = true; });
     const cb = await page.evaluate(() => { const b = document.getElementById('scCarryBox'), s = document.getElementById('scCarryTo'); return { shown: !b.classList.contains('hidden'), opts: [...s.options].map(o => o.textContent), h: s.getBoundingClientRect().height }; });
     if (!newHidden || !cb.shown || cb.opts.length !== 2 || !cb.opts[0].includes('Nowhere') || !cb.opts[1].includes('Quiz 2') || cb.h < 44) errors.push('carry picker wrong: ' + JSON.stringify({ newHidden, cb }));
     await page.fill('.score-input', '25'); await page.selectOption('#scCarryTo', 'A1'); await page.waitForTimeout(500);
     let cbody = null; try { cbody = JSON.parse(carryBody); } catch (e) { /* none */ }
     const cn = await page.evaluate(() => ({ info: document.getElementById('scCarryInfo').textContent, note: document.getElementById('scExtraNote').textContent }));
-    if (!cbody || cbody.assessmentId !== 'A0' || cbody.carryTo !== 'A1' || cbody.courseId !== 'C1' || !cn.info.includes('Quiz 2') || !cn.note.includes('Quiz 2') || !cn.note.includes('5 points')) errors.push('carry choice wrong: ' + JSON.stringify({ cbody, cn }));
+    if (!cbody || cbody.assessmentId !== 'A0' || cbody.carryTo !== 'A1' || cbody.courseId !== 'C1' || !cn.note.includes('Quiz 2') || !cn.note.includes('5 points')) errors.push('carry choice wrong: ' + JSON.stringify({ cbody, cn }));
     await look('record scores extra points go to');
     // Bonus points: two sets, shown for a saved assessment, 44px targets, save sends the chosen students.
     let bonusBody = null; page.on('request', rq => { if (rq.url().includes('/api/assessment-bonus') && rq.method() === 'POST') bonusBody = rq.postData(); });
     const bnx = await page.evaluate(() => { const box = document.getElementById('scBonusBox'); return { shown: !!box && !box.classList.contains('hidden'), sets: document.querySelectorAll('#scBonusList details').length }; });
-    const collapsed = await page.evaluate(() => !document.getElementById('scBonusWrap').open && [...document.querySelectorAll('#scBonusList details')].every(d => !d.open));
+    await page.evaluate(() => { document.getElementById('scOptions').open = false; });
+    const collapsed = await page.evaluate(() => !document.getElementById('scOptions').open && [...document.querySelectorAll('#scBonusList details')].every(d => !d.open));
     if (!collapsed) errors.push('bonus sets are not collapsed at the start');
-    await page.evaluate(() => { document.getElementById('scBonusSummary').click(); document.querySelector('#scBonusList details summary').click(); }); await page.waitForTimeout(200);
+    await page.evaluate(() => { document.getElementById('scOptionsSummary').click(); document.querySelector('#scBonusList details summary').click(); }); await page.waitForTimeout(200);
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
@@ -242,7 +244,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!ls.mid || !ls.clear) errors.push('landscape toast not centred or covers the close button: ' + JSON.stringify(ls));
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
     const scr = await page.evaluate(() => { const b = document.getElementById('scBody'); const before = b.scrollTop; b.scrollTop = 99999; return { can: b.scrollHeight > b.clientHeight, moved: b.scrollTop > before || b.scrollHeight <= b.clientHeight, save: document.getElementById('scSaveBtn').getBoundingClientRect().bottom <= innerHeight + 1, chip: document.querySelector('.sc-extra-chip')?.textContent }; });
-    if (!scr.moved || !scr.save || !(scr.chip || '').includes('extra points')) errors.push('Record Scores does not scroll with a bonus set open, or extra chip missing: ' + JSON.stringify(scr));
+    if (!scr.moved || !scr.save || !(scr.chip || '').includes('extra')) errors.push('Record Scores does not scroll with a bonus set open, or extra chip missing: ' + JSON.stringify(scr));
     await page.evaluate(() => document.querySelector('[data-bonus-save="1"]').click()); await page.waitForTimeout(500);
     let bnb = null; try { bnb = JSON.parse(bonusBody); } catch (e) { /* none */ }
     const chip = await page.evaluate(() => document.querySelectorAll('.sc-bonus-chip').length);

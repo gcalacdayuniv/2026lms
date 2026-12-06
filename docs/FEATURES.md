@@ -1136,3 +1136,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Bonus points start collapsed
 - The Bonus points block in Record Scores is one collapsed section (`#scBonusWrap`) whose title shows how many sets are in use; Bonus 1 and Bonus 2 inside it are collapsed too, so it takes one 44px line until opened. phone-check checks the collapsed start. **Deploy:** site files (sw v212).
+
+## Record Scores: one collapsed Options card
+- **One Options card** (`#scOptions`, closed at the start) holds One score per group, Extra points go to and the Bonus sets, each on its own row with 44px controls. The closed card shows a one-line status (group set, `→ target`, `N bonus`). The student count moved into the table header; the long notes were cut (the extra-credit note is one line, the per-student chip is just `+N extra`, the "goes to" info shows only on the receiving assessment). **Files:** js/components-class.js, js/course-scores.js (`paintOptionsInfo`). **Deploy:** site files (sw v213).

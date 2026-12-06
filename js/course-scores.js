@@ -107,7 +107,7 @@ export const CourseScores = {
                 CourseScores.setAlert(err.message || 'Could not load the groups.', false);
             }
         }
-        CourseScores.showGroupNames();
+        CourseScores.showGroupNames(); CourseScores.paintOptionsInfo();
     },
 
     showGroupNames: () => {
@@ -150,7 +150,7 @@ export const CourseScores = {
             if (chip) {
                 const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
                 const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
-                chip.textContent = extra ? `+${fmt(Math.round((total - max) * 100) / 100)} extra points${to ? ' → ' + to.Title : ''}` : '';
+                chip.textContent = extra ? `+${fmt(Math.round((total - max) * 100) / 100)} extra` : '';
                 chip.classList.toggle('hidden', !extra);
             }
             input.classList.toggle('border-amber-500', extra);
@@ -162,7 +162,7 @@ export const CourseScores = {
         if (note) {
             const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
             const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
-            note.textContent = !over ? '' : `${over} score${over === 1 ? ' is' : 's are'} above the max (extra credit, bonus included). Here the grade counts at most ${fmt(max)}.${to ? ` The extra ${fmt(Math.round(surplus * 100) / 100)} point${surplus === 1 ? '' : 's'} in total go to "${to.Title}", never above its max.` : ' Choose "Extra points go to" to use them in another assessment.'}`;
+            note.textContent = !over ? '' : `${over} score${over === 1 ? '' : 's'} above ${fmt(max)} (extra credit).${to ? ` The extra ${fmt(Math.round(surplus * 100) / 100)} points go to "${to.Title}".` : ' The extra points are not counted.'}`;
             note.classList.toggle('hidden', !over);
         }
     },
@@ -301,16 +301,26 @@ export const CourseScores = {
         const box = document.getElementById('scCarryBox'), sel = document.getElementById('scCarryTo'), info = document.getElementById('scCarryInfo'), row = document.getElementById('scCarryRow');
         if (!box || !sel) return;
         const list = CourseScores.assessments, id = CourseScores.currentId, cur = list.find(x => x.Assessment_ID === id);
-        if (!cur) { box.classList.add('hidden'); return; }
+        if (!cur) { box.classList.add('hidden'); CourseScores.paintOptionsInfo(); return; }
         box.classList.remove('hidden');
         const feeders = list.filter(a => a.Carry_To === id);
         row.classList.toggle('hidden', feeders.length > 0);
-        if (feeders.length) { info.textContent = `Gets extra points from ${feeders.map(a => `"${a.Title}"`).join(', ')}, added 1 to 1 and never above ${fmt(cur.Max_Score)}.`; return; }
+        if (feeders.length) { info.textContent = `Receives extra points from ${feeders.map(a => `"${a.Title}"`).join(', ')} (up to ${fmt(cur.Max_Score)}).`; CourseScores.paintOptionsInfo(); return; }
         sel.innerHTML = '<option value="">Nowhere: extra points are not counted</option>' + list.filter(a => a.Assessment_ID !== id && !a.Carry_To)
             .map(a => `<option value="${esc(a.Assessment_ID)}">${esc(TERM_LABELS[a.Term] || a.Term)} | ${esc(a.Title)} (${fmt(a.Max_Score)})</option>`).join('');
         sel.value = cur.Carry_To || '';
         const to = cur.Carry_To && list.find(a => a.Assessment_ID === cur.Carry_To);
-        info.textContent = to ? `Extra points above ${fmt(cur.Max_Score)} are added to "${to.Title}" (up to its max ${fmt(to.Max_Score)}).` : '';
+        info.textContent = '';
+        CourseScores.paintOptionsInfo();
+    },
+    // The one-line status on the closed Options card.
+    paintOptionsInfo: () => {
+        const el = document.getElementById('scOptionsInfo'); if (!el) return;
+        const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId);
+        const to = cur && cur.Carry_To && CourseScores.assessments.find(x => x.Assessment_ID === cur.Carry_To);
+        const n = [1, 2].filter(k => CourseScores.bonus[k] && CourseScores.bonus[k].points).length;
+        const gs = document.getElementById('scGroupSet'); const g = gs && gs.value ? gs.options[gs.selectedIndex].textContent : '';
+        el.textContent = [g ? 'Group: ' + g : '', to ? '→ ' + to.Title : '', n ? `${n} bonus` : ''].filter(Boolean).join(' · ');
     },
     setCarry: async (to) => {
         const cur = CourseScores.assessments.find(x => x.Assessment_ID === CourseScores.currentId); if (!cur) return;
@@ -330,9 +340,7 @@ export const CourseScores = {
         if (!box || !list) return;
         if (!CourseScores.currentId) { box.classList.add('hidden'); list.innerHTML = ''; return; }
         box.classList.remove('hidden');
-        const sets = [1, 2].filter(k => CourseScores.bonus[k] && CourseScores.bonus[k].points);
-        const sm = document.getElementById('scBonusSummary');
-        if (sm) sm.textContent = `Bonus points (up to 2 sets)${sets.length ? ' · ' + sets.length + ' set' + (sets.length === 1 ? '' : 's') + ' in use' : ''}`;
+        CourseScores.paintOptionsInfo();
         list.innerHTML = [1, 2].map(k => {
             const b = CourseScores.bonus[k] || { label: '', points: '', students: [] };
             const sum = b.points ? `: +${fmt(b.points)} for ${b.students.length}` : '';
@@ -419,7 +427,7 @@ export const CourseScores = {
     renderGrid: (scoreMap) => {
         const body = document.getElementById('scGridBody');
         const students = CourseScores.students;
-        document.getElementById('scStudentCount').textContent = `${students.length} students`;
+        document.getElementById('scStudentCount').textContent = `(${students.length})`;
 
         if (students.length === 0) {
             body.innerHTML = '<tr><td colspan="4" class="px-3 py-8 text-center text-gray-500 italic">No students enrolled.</td></tr>';
