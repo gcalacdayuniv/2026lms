@@ -1170,6 +1170,17 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const s1 = await signToken(env, 'S1');
   const t0 = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
   ok('today lists the class that meets today, not the other day', t0.s === 200 && t0.j.date === today && t0.j.classes.some(c => c.courseId === 'TD1' && c.meetsToday) && !t0.j.classes.some(c => c.courseId === 'TD2'), JSON.stringify(t0.j));
+  // Term Period Settings over (Final Term end date passed): the class leaves "classes today" for the student and the lecturer
+  const yest = new Date(new Date(`${today}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10), tmrw = new Date(new Date(`${today}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
+  sql.exec(`update Courses set Final_End='${yest}' where Course_ID='TD1'`);
+  const tOver = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  const lOver = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  sql.exec(`update Courses set Final_End='${tmrw}' where Course_ID='TD1'`);
+  const tIn = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+  const lIn = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
+  sql.exec(`update Courses set Final_End=NULL where Course_ID='TD1'`);
+  ok('term period over: the class is gone from the student bell, still there while the term runs', !tOver.j.classes.some(c => c.courseId === 'TD1') && tIn.j.classes.some(c => c.courseId === 'TD1'), JSON.stringify([tOver.j.classes.map(c => c.courseId), tIn.j.classes.map(c => c.courseId)]));
+  ok('term period over: the class is gone from the lecturer bell, still there while the term runs', !lOver.j.classes.some(c => c.courseId === 'TD1') && lIn.j.classes.some(c => c.courseId === 'TD1'), JSON.stringify([lOver.j.classes.map(c => c.courseId), lIn.j.classes.map(c => c.courseId)]));
   const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'TD2', contents: 'Bonds and Yields\nSecond line stays private', questions: 'secret question' } });
   const topicId = tp.j.topicId || (tp.j.topic && tp.j.topic.topicId);
   await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'TD2', date: today, topicIds: [topicId] } });

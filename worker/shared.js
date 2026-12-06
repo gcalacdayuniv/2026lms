@@ -169,3 +169,10 @@ export async function getCurrentTerm(env, now = new Date()) {
 
 // "BSIT 3-A": the class's program, year level and section (what a lecturer calls the class).
 export const sectionLabel = (c) => [c && c.Target_Course, [c && c.Target_Year, c && c.Target_Section].filter(Boolean).join('-')].filter(Boolean).join(' ');
+
+// True once the class's Term Period Settings are over: the Final Term end date has passed (dates are YYYY-MM-DD, GMT+8 "today").
+// The "classes today" bells stop listing the class then. No Final Term end date set: never over.
+export const termPeriodOver = (c, today) => {
+    const end = String((c && c.Final_End) || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(end) && String(today) > end;
+};

@@ -5,7 +5,7 @@
 //                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, section, title, deadline, overdue, missing, late, total, who }] }
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
-import { getRequestDate, sectionLabel } from './shared.js';
+import { getRequestDate, sectionLabel, termPeriodOver } from './shared.js';
 import { ensureClassModes } from './schema.js';
 import { lecturerNotSubmitted } from './requirements.js';
 
@@ -23,7 +23,7 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
     const wd = weekday.slice(0, 3).toLowerCase();
 
     const courses = ((await env.DB.prepare(
-        `SELECT Course_ID, CourseCode, CourseTitle, Target_Course, Target_Year, Target_Section, ScheduleDay, TimePeriod, Room FROM Courses
+        `SELECT Course_ID, CourseCode, CourseTitle, Target_Course, Target_Year, Target_Section, ScheduleDay, TimePeriod, Room, Final_End FROM Courses
          WHERE Lecturer_ID = ? AND COALESCE(Archived, 0) = 0 ORDER BY CourseCode LIMIT ${MAX_COURSES}`
     ).bind(lecturerId).all()).results) || [];
     const ids = courses.map(c => c.Course_ID);
@@ -59,6 +59,7 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
             courseId: id, code: c.CourseCode || '', title: c.CourseTitle || '', section: sectionLabel(c), time: c.TimePeriod || '', room: c.Room || '',
             noClass: noClass.has(id), online: online.has(id) && !noClass.has(id), attendanceTaken: (taken.get(id) || 0) > 0, students: students.get(id) || 0
         };
+        if (termPeriodOver(c, date)) continue;   // the term period is over: no more "classes today"
         if (meets || entry.noClass || entry.online) classes.push(entry);
     }
     const waiting = courses.filter(c => (ungraded.get(c.Course_ID) || 0) > 0)

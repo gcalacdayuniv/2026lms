@@ -1156,3 +1156,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **Deploy:** Worker, site files (sw v217), **new Apps Script project** with `gas/Mail.gs` under the mail account (steps in the file header), Worker variable `MAIL_WEBHOOK_URL` and secret `MAIL_SECRET`. Drive script unchanged.
 
 - **Older mail script:** if the deployed mail script has no `batch` action ("Unknown action"), the Worker sends the emails one by one when there are 20 or fewer, otherwise it says to paste the latest `gas/Mail.gs` and deploy a new version. Always redeploy the script after updating it (Deploy > Manage deployments > edit > New version).
+
+## Classes today stop when the term period is over
+- Once a class's **Term Period Settings** are over (today, GMT+8, is after the **Final Term end date**), the class no longer appears under "Classes today" in the student bell (`/api/student-today`) or the lecturer bell (`/api/lecturer-today`), including its no-class and online rows. No Final Term end date set: nothing changes. Other bell items (uploads waiting, requirements, grades) are unchanged. Helper `termPeriodOver` in worker/shared.js.
+- **Tests:** worker.test.mjs (gone the day after the end date for both bells, shown while the term runs). **Deploy:** Worker only (no site change).

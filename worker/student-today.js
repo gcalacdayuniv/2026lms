@@ -5,7 +5,7 @@
 //                                         alerts: { absences: [{ courseId, code, courseTitle, section, absent }], grades: [{ id, courseId, code, courseTitle, section, term, category, title, score, max, date }], requirements: [{ requirementId, courseId, code, courseTitle, section, title, category, deadline, overdue, group }] } }
 // Only the student's own classes. The topic is the first line of today's linked plan topic (short); the rest of the plan stays lecturer-only.
 import { json } from './http.js';
-import { getRequestDate, sectionLabel } from './shared.js';
+import { getRequestDate, sectionLabel, termPeriodOver } from './shared.js';
 import { ensureCoursePlan, ensureClassModes } from './schema.js';
 import { effectiveForStudent } from './scores.js';
 import { studentOpenRequirements, studentSubmittedRequirements } from './requirements.js';
@@ -30,7 +30,7 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     const wd = weekday.slice(0, 3).toLowerCase();
 
     const courses = (await env.DB.prepare(
-        `SELECT c.Course_ID, c.CourseCode, c.CourseTitle, c.Target_Course, c.Target_Year, c.Target_Section, c.ScheduleDay, c.TimePeriod, c.Room
+        `SELECT c.Course_ID, c.CourseCode, c.CourseTitle, c.Target_Course, c.Target_Year, c.Target_Section, c.ScheduleDay, c.TimePeriod, c.Room, c.Final_End
          FROM Enrollments e JOIN Courses c ON c.Course_ID = e.Course_ID
          WHERE e.Student_ID = ? AND COALESCE(c.Archived, 0) = 0 ORDER BY c.CourseCode`
     ).bind(studentId).all()).results || [];
@@ -81,6 +81,7 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
             meetsToday: meets, noClass: nc.has(id), online: mode.has(id), attendance: att.has(id) ? att.get(id).Status : null,
             topic: topic.has(id) ? firstLine(topic.get(id).Contents).slice(0, TOPIC_MAX) : ''
         };
+        if (termPeriodOver(c, date)) continue;   // the term period is over: no more "classes today"
         if (entry.meetsToday || entry.noClass || entry.online || entry.attendance || entry.topic) classes.push(entry);
     }
     const codeOf = new Map(courses.map(c => [c.Course_ID, c.CourseCode || '']));
