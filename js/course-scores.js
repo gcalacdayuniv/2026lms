@@ -330,10 +330,13 @@ export const CourseScores = {
         if (!box || !list) return;
         if (!CourseScores.currentId) { box.classList.add('hidden'); list.innerHTML = ''; return; }
         box.classList.remove('hidden');
+        const sets = [1, 2].filter(k => CourseScores.bonus[k] && CourseScores.bonus[k].points);
+        const sm = document.getElementById('scBonusSummary');
+        if (sm) sm.textContent = `Bonus points (up to 2 sets)${sets.length ? ' · ' + sets.length + ' set' + (sets.length === 1 ? '' : 's') + ' in use' : ''}`;
         list.innerHTML = [1, 2].map(k => {
             const b = CourseScores.bonus[k] || { label: '', points: '', students: [] };
             const sum = b.points ? `: +${fmt(b.points)} for ${b.students.length}` : '';
-            return `<details class="border border-gray-200 rounded-md bg-white" data-bonus-slot="${k}"${b.points ? ' open' : ''}>
+            return `<details class="border border-gray-200 rounded-md bg-white" data-bonus-slot="${k}">
                 <summary class="min-h-[44px] px-3 flex items-center text-xs font-bold text-gray-800 cursor-pointer">Bonus ${k}${esc(b.label ? ' (' + b.label + ')' : '')}${sum}</summary>
                 <div class="px-3 pb-3 space-y-2">
                     <div class="flex flex-wrap gap-2">

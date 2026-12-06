@@ -1133,3 +1133,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Toast in the middle on a sideways phone
 - On a phone held sideways (landscape, height up to 600px) the toast (`#toastHost`) is centered on the screen so it never covers the close button at the top right. Also removed a block of orphan declarations in `styles.css` (selector lost long ago, it swallowed the next rule). **Deploy:** site files (sw v211).
+
+## Bonus points start collapsed
+- The Bonus points block in Record Scores is one collapsed section (`#scBonusWrap`) whose title shows how many sets are in use; Bonus 1 and Bonus 2 inside it are collapsed too, so it takes one 44px line until opened. phone-check checks the collapsed start. **Deploy:** site files (sw v212).

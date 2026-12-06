@@ -229,7 +229,9 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     // Bonus points: two sets, shown for a saved assessment, 44px targets, save sends the chosen students.
     let bonusBody = null; page.on('request', rq => { if (rq.url().includes('/api/assessment-bonus') && rq.method() === 'POST') bonusBody = rq.postData(); });
     const bnx = await page.evaluate(() => { const box = document.getElementById('scBonusBox'); return { shown: !!box && !box.classList.contains('hidden'), sets: document.querySelectorAll('#scBonusList details').length }; });
-    await page.evaluate(() => document.querySelector('#scBonusList details summary').click()); await page.waitForTimeout(200);
+    const collapsed = await page.evaluate(() => !document.getElementById('scBonusWrap').open && [...document.querySelectorAll('#scBonusList details')].every(d => !d.open));
+    if (!collapsed) errors.push('bonus sets are not collapsed at the start');
+    await page.evaluate(() => { document.getElementById('scBonusSummary').click(); document.querySelector('#scBonusList details summary').click(); }); await page.waitForTimeout(200);
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
