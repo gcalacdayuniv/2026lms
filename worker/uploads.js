@@ -4,7 +4,8 @@
 
 import { callGas } from './gas.js';
 import { groupNameIn, REPORTING } from './groups.js';
-import { ensureRequirements } from './schema.js';
+import { ensureRequirements, ensureGroupTables } from './schema.js';
+import { sectionLabel } from './shared.js';
 import { requirementProblem } from './requirements.js';
 
 // A 25 MB file is about 33.4 MB of base64 text. Leave a little room for the wrapper.
@@ -356,12 +357,16 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         const courseId = url.searchParams.get("courseId");
         if (!courseId) return new Response(JSON.stringify({ error: "Missing courseId" }), { status: 400, headers: corsHeaders });
         await ensureRequirements(env);   // adds Submissions.Requirement_ID
+        await ensureGroupTables(env);    // adds Enrollments.Group_Name
         const rows = await env.DB.prepare(
-            `SELECT s.Submission_ID, s.Student_ID, u.Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
+            `SELECT s.Submission_ID, s.Student_ID, u.Name, en.Group_Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
              FROM Submissions s LEFT JOIN Users u ON u.User_ID = s.Student_ID
+             LEFT JOIN Enrollments en ON en.Course_ID = s.Course_ID AND en.Student_ID = s.Student_ID
              WHERE s.Course_ID = ? ORDER BY s.Timestamp DESC LIMIT 1000`
         ).bind(courseId).all();
-        return new Response(JSON.stringify({ success: true, submissions: rows.results || [] }), { status: 200, headers: corsHeaders });
+        // The class itself (code, title, year and section) is shown on every upload row.
+        const c = (await env.DB.prepare("SELECT * FROM Courses WHERE Course_ID = ?").bind(courseId).first()) || {};
+        return new Response(JSON.stringify({ success: true, course: { code: c.CourseCode || '', title: c.CourseTitle || '', section: sectionLabel(c) }, submissions: rows.results || [] }), { status: 200, headers: corsHeaders });
     }
 
     // A lecturer changes the details (term, title, description) of a student's upload. Rows of a group upload share the file,

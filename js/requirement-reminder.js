@@ -31,22 +31,47 @@ export const chatMessage = (data) => {
     return out.join('\n');
 };
 
-const copy = async (text, done) => {
-    try { await navigator.clipboard.writeText(text); UI.success(done); return; } catch (e) { /* fall back below */ }
-    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
-    try { document.execCommand('copy'); UI.success(done); } catch (e) { UI.error('Could not copy. Select and copy the text by hand.'); }
-    t.remove();
+// Copy right inside the tap: copying after a network call loses the "user tapped" permission on phones, so the clipboard is handed a
+// promise of the text while it is still being fetched. If the phone refuses anyway, a sheet shows the text with a Copy button
+// (a fresh tap) and the text selected, so it can also be copied by hand.
+const copyNow = (ta) => {
+    ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+    try { if (document.execCommand('copy')) return true; } catch (e) { /* try the clipboard API */ }
+    return false;
+};
+const showCopySheet = (text) => {
+    const o = UI.overlay({
+        id: 'reminderCopySheet', label: 'Reminder message', z: 400, padClass: 'p-0', panelClass: 'sheet-panel app-page bg-white h-full overflow-y-auto p-4 sm:max-w-xl sm:rounded-none',
+        html: `<div class="flex items-center justify-between gap-3 mb-3"><h3 class="text-lg font-black text-gray-900">Reminder message</h3>
+            <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+            <label for="reminderCopyText" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Message</label>
+            <textarea id="reminderCopyText" readonly rows="14" class="w-full border border-gray-300 rounded-md p-2 text-base bg-gray-50"></textarea>
+            <button type="button" id="reminderCopyBtn" class="mt-3 w-full min-h-[44px] rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"><i class="fa-regular fa-copy mr-1" aria-hidden="true"></i>Copy message</button>`
+    });
+    const ta = o.panel.querySelector('#reminderCopyText'); ta.value = text;
+    const tap = (btn) => btn.addEventListener('click', async () => {
+        if (copyNow(ta)) { UI.success('Reminder copied. Paste it in your group chat.'); o.close(); return; }
+        try { await navigator.clipboard.writeText(text); UI.success('Reminder copied. Paste it in your group chat.'); o.close(); } catch (e) { UI.error('Could not copy. Touch and hold the text, then choose Copy.'); }
+    });
+    tap(o.panel.querySelector('#reminderCopyBtn'));
+    setTimeout(() => { try { ta.focus(); ta.select(); } catch (e) { /* ignore */ } }, 50);
 };
 
 const load = (courseId) => apiFetch(`/api/class-reminder?courseId=${encodeURIComponent(courseId)}&_t=${Date.now()}`);
 
 export const RequirementReminder = {
     copyChat: async (courseId) => {
-        try {
-            const d = await load(courseId);
-            if (!(d.requirements || []).length) { UI.success('Everything is submitted. Nothing to remind.'); return; }
-            await copy(chatMessage(d), 'Reminder copied. Paste it in your group chat.');
-        } catch (err) { UI.error(err.message || 'Could not prepare the message.'); }
+        const textP = load(courseId).then(d => ((d.requirements || []).length ? chatMessage(d) : ''));
+        if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+            try {
+                await navigator.clipboard.write([new window.ClipboardItem({ 'text/plain': textP.then(t => { if (!t) throw new Error('nothing'); return new Blob([t], { type: 'text/plain' }); }) })]);
+                UI.success('Reminder copied. Paste it in your group chat.'); return;
+            } catch (e) { /* the phone refused: show the sheet below */ }
+        }
+        let text = '';
+        try { text = await textP; } catch (err) { UI.error(err.message || 'Could not prepare the message.'); return; }
+        if (!text) { UI.success('Everything is submitted. Nothing to remind.'); return; }
+        showCopySheet(text);
     },
     // Asks first (how many emails, how many people), then the Worker sends them.
     email: async (courseId) => {

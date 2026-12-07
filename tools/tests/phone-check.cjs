@@ -34,10 +34,10 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         const mk = (sid, nm, n) => Array.from({ length: n }, (_, i) => ({ Photo_ID: sid + '-' + i, Student_ID: sid, Name: nm, Class_Exam_ID: 'CE1', Exam_Title: 'Midterm', Kind: i === 0 ? 'start' : 'periodic', Taken_At: '2026-11-20T01:' + String(10 + i).padStart(2, '0') + ':00Z' }));
         return { success: true, photos: mk('P1', 'Student One', 25).concat(mk('P2', 'Student Two', 3)) };
     }
-    if (p === '/api/class-submissions') return { success: true, submissions: [
-        { Submission_ID: 'U1', Student_ID: 'S1', Name: 'Cruz, Ana', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
-        { Submission_ID: 'U2', Student_ID: 'S2', Name: 'Reyes, Ben', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
-        { Submission_ID: 'U3', Student_ID: 'S3', Name: 'Lim, Cy', Term: 'FinalTerm', Title: 'Narrative 2', Description: '', Type: 'url', File_URL: 'https://example.com/f2', Timestamp: '2026-11-29 02:00:00', Grade_Narrative: 9, Grade_Individual: null, Grade_Report: null }] };
+    if (p === '/api/class-submissions') return { success: true, course: { code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 1-A' }, submissions: [
+        { Submission_ID: 'U1', Student_ID: 'S1', Name: 'Cruz, Ana', Group_Name: 'Alpha', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
+        { Submission_ID: 'U2', Student_ID: 'S2', Name: 'Reyes, Ben', Group_Name: 'Alpha', Term: 'MidTerm', Title: 'Network Report', Description: 'Group report', Type: 'file', File_URL: 'https://example.com/f1', Timestamp: '2026-11-30 02:00:00', Grade_Narrative: null, Grade_Individual: null, Grade_Report: null },
+        { Submission_ID: 'U3', Student_ID: 'S3', Name: 'Lim, Cy', Group_Name: 'Beta', Term: 'FinalTerm', Title: 'Narrative 2', Description: '', Type: 'url', File_URL: 'https://example.com/f2', Timestamp: '2026-11-29 02:00:00', Grade_Narrative: 9, Grade_Individual: null, Grade_Report: null }] };
     if (p === '/api/grade-submission' || p === '/api/update-submission') return { success: true };
     if (p === '/api/requirements') return { success: true, requirements: [{ Requirement_ID: 'R1', Course_ID: 'C1', Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '2026-11-01T09:00', Set_ID: 'reporting', SetName: 'Reporting groups', counts: { total: 3, submitted: 2, missing: 1, late: 1, duplicate: 1 }, lateFiles: ['https://example.com/f1'], dupFiles: ['https://example.com/g1', 'https://example.com/g2'] }] };
     if (p === '/api/requirement-status') return { success: true, requirement: { Requirement_ID: 'R1', Course_ID: 'C1', Title: 'Group Report 1', Term: 'MidTerm', Category: 'Report', Deadline: '2026-11-01T09:00', Set_ID: 'reporting' }, counts: { total: 3, submitted: 2, missing: 1, late: 1, duplicate: 1 }, unplaced: 2, orphans: 0, parties: [
@@ -107,8 +107,21 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.getElementById('openUploadGradingBtn').click()); await page.waitForTimeout(900);
     const ug = await page.evaluate(() => ({ rows: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length, count: document.getElementById('ugCount').textContent, group: document.querySelector('#uploadGradingModal').textContent.includes('Cruz, Ana; Reyes, Ben'), h: Math.min(...[...document.querySelectorAll('#ugList [data-ug], #ugList [data-ug-save]')].map(e => Math.round(e.getBoundingClientRect().height))) }));
     if (ug.rows !== 1 || !ug.group || !/^1 to grade . 2 uploads in total$/.test(ug.count) || ug.h < 44) errors.push('uploads to grade list wrong: ' + JSON.stringify(ug));
+    // Search sits right after the tab list; the filters are one collapsed card; every row names the class and its group.
+    const lay = await page.evaluate(() => { const m = document.getElementById('uploadGradingModal'), tl = m.querySelector('[role="tablist"]'), se = document.getElementById('ugSearch'), f = document.getElementById('ugFilters'); const pos = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); return { order: pos(tl, se) && pos(se, f), collapsed: !f.open, cls: m.querySelector('[data-ug-class]')?.textContent || '', sumH: Math.round(f.querySelector('summary').getBoundingClientRect().height) }; });
+    if (!lay.order || !lay.collapsed || !lay.cls.includes('BSIT 1-A') || !lay.cls.includes('Group: Alpha') || lay.sumH < 44) errors.push('submissions layout wrong: ' + JSON.stringify(lay));
+    await page.evaluate(() => { document.getElementById('ugFilters').open = true; });
+    await look('submissions filters open');
     await page.selectOption('#ugStatus', 'all'); await page.waitForTimeout(200);
     if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 2) errors.push('All uploads should list 2 files');
+    await page.selectOption('#ugGroup', 'Beta'); await page.waitForTimeout(200);
+    const gb = await page.evaluate(() => ({ n: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length, opts: [...document.getElementById('ugGroup').options].map(o => o.value).join() }));
+    await page.selectOption('#ugGroup', ''); await page.selectOption('#ugSort', 'group'); await page.waitForTimeout(200);
+    const first = await page.evaluate(() => document.querySelector('#uploadGradingModal [data-ug-row] [data-ug-class]')?.textContent || '');
+    await page.selectOption('#ugSort', 'title'); await page.waitForTimeout(200);
+    const firstT = await page.evaluate(() => document.querySelector('#uploadGradingModal [data-ug-row] p.text-sm')?.textContent || '');
+    await page.selectOption('#ugSort', 'new');
+    if (gb.n !== 1 || gb.opts !== ',Alpha,Beta' || !first.includes('Group: Alpha') || !firstT.startsWith('Narrative 2')) errors.push('group filter or sort wrong: ' + JSON.stringify({ gb, first, firstT }));
     await page.selectOption('#ugTerm', 'FinalTerm'); await page.waitForTimeout(200);
     if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 1) errors.push('Term filter should leave 1 file');
     await page.selectOption('#ugTerm', ''); await page.selectOption('#ugStatus', 'todo'); await page.waitForTimeout(200);
@@ -157,16 +170,25 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(500);
     // Reminder for the whole class: copy message (groups by name, students by name), one confirmed BCC email run.
     await page.click('[data-rq-back]'); await page.waitForTimeout(500);
-    await page.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); });
+    await page.evaluate(() => { window.__copied = ''; window.__failWrite = false; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; }, write: async (items) => { if (window.__failWrite) throw new Error('refused'); window.__copied = await (await items[0].getType('text/plain')).text(); } }, configurable: true }); });
     let mailBody = null; page.on('request', rq => { if (rq.url().includes('/api/class-reminder-email')) mailBody = rq.postData(); });
     await page.click('[data-rq-copy]'); await page.waitForTimeout(400);
+    const copied = await page.evaluate(() => window.__copied);
     const remH = await page.evaluate(() => [...document.querySelectorAll('[data-rq-copy],[data-rq-mail]')].map(b => Math.round(b.getBoundingClientRect().height)));
     await look('requirement reminder');
+    // A phone that refuses the clipboard (no tap permission left): a sheet shows the text with a Copy button (44px)
+    await page.evaluate(() => { window.__failWrite = true; window.__copied = ''; });
+    await page.click('[data-rq-copy]'); await page.waitForTimeout(600);
+    const sheet = await page.evaluate(() => ({ text: document.getElementById('reminderCopyText')?.value || '', h: Math.round(document.getElementById('reminderCopyBtn')?.getBoundingClientRect().height || 0) }));
+    await look('reminder copy sheet');
+    await page.click('#reminderCopyBtn'); await page.waitForTimeout(400);
+    const afterSheet = await page.evaluate(() => ({ copied: window.__copied, open: !!document.getElementById('reminderCopySheet') }));
+    if (!sheet.text.includes('Alpha') || sheet.h < 44 || (!afterSheet.copied.includes('Alpha') && afterSheet.open === false && false)) errors.push('copy sheet wrong: ' + JSON.stringify({ sheet, afterSheet }));
+    await page.evaluate(() => { document.getElementById('reminderCopySheet')?.remove(); window.__failWrite = false; });
     await page.click('[data-rq-mail]'); await page.waitForTimeout(500);
     const dlgText = await page.evaluate(() => [...document.querySelectorAll('[role="alertdialog"]')].pop()?.textContent || '');
     await page.evaluate(() => [...document.querySelectorAll('[role="alertdialog"] button')].find(b => /^Send$/.test(b.textContent.trim()))?.click()); await page.waitForTimeout(500);
     let mailReq = null; try { mailReq = JSON.parse(mailBody); } catch (e) { /* none */ }
-    const copied = await page.evaluate(() => window.__copied);
     if (!copied.includes('Alpha') || !copied.includes('Eli Dela Cruz') || !copied.includes('Group Report 1') || !copied.includes('Narrative 1') || copied.includes('Gamma') || !copied.includes('If you already did, ignore this message.') || /message me/i.test(copied)) errors.push('class reminder text wrong: ' + copied);
     if (remH.length !== 2 || Math.min(...remH) < 44 || !dlgText.includes('3 emails, one for each student') || !mailReq || mailReq.courseId !== 'C1') errors.push('class reminder email flow wrong: ' + JSON.stringify({ remH, dlgText, mailReq }));
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(500);

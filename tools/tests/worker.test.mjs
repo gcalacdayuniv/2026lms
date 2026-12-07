@@ -1244,6 +1244,9 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   const r = await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 });
   const subs = r.j.submissions || [];
   ok('class submissions: lecturer gets the class uploads with student names and grades', r.s === 200 && subs.length === 3 && subs.some(x => x.Submission_ID === 'TLS2' && x.Grade_Report === 9) && subs.some(x => x.Submission_ID === 'TLS1' && x.Grade_Report === null), JSON.stringify(subs.map(x => [x.Submission_ID, x.Name, x.Grade_Report])));
+  sql.exec(`update Enrollments set Group_Name = 'Alpha' where Course_ID = 'TL1' and Student_ID = '${subs[0].Student_ID}'`);
+  const r2 = await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 });
+  ok('class submissions: the class (code, title, section) and each uploader\'s group come with the list', r2.j.course.code === 'TL1' && r2.j.course.title === 'Bell Class' && typeof r2.j.course.section === 'string' && r2.j.submissions.every(x => 'Group_Name' in x) && r2.j.submissions.some(x => x.Group_Name === 'Alpha'), JSON.stringify([r2.j.course, r2.j.submissions.map(x => x.Group_Name)]));
   ok('class submissions: only this class', !subs.some(x => x.Submission_ID === 'TLX'), '');
   ok('class submissions: another lecturer is refused', (await call('GET', '/api/class-submissions?courseId=TL1', { token: l2.j.token })).s === 403);
   ok('class submissions: a student is refused', (await call('GET', '/api/class-submissions?courseId=TL1', { token: await signToken(env, 'S1') })).s === 403);

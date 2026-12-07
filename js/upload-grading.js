@@ -1,6 +1,6 @@
 // js/upload-grading.js
 // "Submissions": every upload of a class in one list, so the lecturer grades without opening each student's summary.
-// Filter by status (Not graded / Graded / All), term and name or title. Rows of a group upload share one file and are shown once:
+// Search by name or title; a collapsible Filters card: status (Not graded / Graded / All), term, requirement, group, and a sort order. Every row shows the class (code, title, year and section) and its group. Rows of a group upload share one file and are shown once:
 // by default one grade goes to every member; "Grade each member" gives every member their own grade.
 // A second tab, Requirements (js/upload-requirements.js), lists what each group or student must submit with a deadline and who has not.
 // Each upload can be linked to a requirement here (the lecturer links it); Late and Duplicate show on the row.
@@ -31,12 +31,13 @@ export const groupUploads = (rows) => {
         const key = r.File_URL || r.Submission_ID;
         let g = by.get(key);
         if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', reqId: '', members: [] }; by.set(key, g); }
-        g.members.push({ id: r.Submission_ID, name: shortName(r.Name), grades: gradesOf(r) });
+        g.members.push({ id: r.Submission_ID, name: shortName(r.Name), group: String(r.Group_Name || '').trim(), grades: gradesOf(r) });
         if (!g.reqId && r.Requirement_ID) g.reqId = r.Requirement_ID;
         if (String(r.Timestamp || '') > g.time) g.time = r.Timestamp;
     }
     for (const g of by.values()) {
         g.names = g.members.map(m => m.name);
+        g.groups = [...new Set(g.members.map(m => m.group).filter(Boolean))];
         // the shared grade is the first member's when everyone has the same, otherwise the members differ
         g.mixed = g.members.some(m => !same(m.grades, g.members[0].grades));
         g.grades = g.mixed ? {} : { ...g.members[0].grades };
@@ -67,16 +68,23 @@ export const UploadGrading = {
                     <button type="button" role="tab" id="ugTabReq" aria-selected="false" data-ug-tab="req" class="min-h-[44px] rounded-md text-sm font-bold text-gray-700">Requirements</button>
                 </div>
                 <div id="ugUploadsPane">
-                <div class="grid grid-cols-2 gap-2 mb-2">
-                    <div><label for="ugStatus" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Show</label>
-                        <select id="ugStatus" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="todo">Not graded</option><option value="done">Graded</option><option value="all">All uploads</option></select></div>
-                    <div><label for="ugTerm" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Term</label>
-                        <select id="ugTerm" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All terms</option><option value="MidTerm">Mid Term</option><option value="FinalTerm">Final Term</option></select></div>
-                    <div class="col-span-2"><label for="ugSearch" class="sr-only">Search uploads by student or title</label>
-                        <input id="ugSearch" type="search" placeholder="Search student or title" autocomplete="off" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base bg-white"></div>
-                    <div class="col-span-2"><label for="ugReq" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Requirement</label>
-                        <select id="ugReq" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All uploads</option><option value="__none">Not linked to a requirement</option></select></div>
-                </div>
+                <div class="mb-2"><label for="ugSearch" class="sr-only">Search uploads by student or title</label>
+                    <input id="ugSearch" type="search" placeholder="Search student or title" autocomplete="off" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base bg-white"></div>
+                <details id="ugFilters" class="mb-2 border border-gray-200 rounded-lg bg-gray-50">
+                    <summary class="min-h-[44px] px-3 flex items-center gap-2 text-sm font-bold text-gray-800 cursor-pointer"><i class="fa-solid fa-sliders text-gray-500" aria-hidden="true"></i><span>Filters and sorting</span><span id="ugFilterInfo" class="font-normal text-xs text-gray-500 truncate"></span></summary>
+                    <div class="grid grid-cols-2 gap-2 px-3 pb-3">
+                        <div><label for="ugStatus" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Show</label>
+                            <select id="ugStatus" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="todo">Not graded</option><option value="done">Graded</option><option value="all">All uploads</option></select></div>
+                        <div><label for="ugTerm" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Term</label>
+                            <select id="ugTerm" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All terms</option><option value="MidTerm">Mid Term</option><option value="FinalTerm">Final Term</option></select></div>
+                        <div><label for="ugGroup" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Group</label>
+                            <select id="ugGroup" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All groups</option></select></div>
+                        <div><label for="ugSort" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Sort by</label>
+                            <select id="ugSort" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="group">Group</option><option value="name">Student name</option><option value="title">Title</option></select></div>
+                        <div class="col-span-2"><label for="ugReq" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Requirement</label>
+                            <select id="ugReq" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All uploads</option><option value="__none">Not linked to a requirement</option></select></div>
+                    </div>
+                </details>
                 <div class="flex items-center justify-between gap-2 mb-2">
                     <p id="ugCount" class="text-sm font-bold text-gray-700" aria-live="polite"></p>
                     <button type="button" id="ugPickBtn" aria-pressed="false" class="shrink-0 min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-xs font-bold text-blue-700 hover:bg-blue-50"><i class="fa-regular fa-square-check mr-1" aria-hidden="true"></i>Select several</button>
@@ -113,6 +121,7 @@ export const UploadGrading = {
             const d = await apiFetch(`/api/class-submissions?courseId=${encodeURIComponent(s.courseId)}`);
             if (UploadGrading.s !== s) return;
             s.items = groupUploads(d.submissions);
+            s.course = d.course || null;
             // members who already have different grades open in "each member" so the differences are visible
             s.items.forEach(g => { if (g.mixed) s.split.add(g.key); });
             $('ugError')?.classList.add('hidden');
@@ -126,14 +135,36 @@ export const UploadGrading = {
     visible: () => {
         const s = UploadGrading.s; if (!s) return [];
         const st = $('ugStatus')?.value || 'todo', term = $('ugTerm')?.value || '', req = $('ugReq')?.value || '', q = ($('ugSearch')?.value || '').trim().toLowerCase();
-        return s.items.filter(g => {
+        const grp = $('ugGroup')?.value || '', sort = $('ugSort')?.value || 'new';
+        const rows = s.items.filter(g => {
             if (term && g.term !== term) return false;
+            if (grp === '__none' ? g.groups.length : (grp && !g.groups.includes(grp))) return false;
             if (req === '__none' ? !!g.reqId : (req && g.reqId !== req)) return false;
             // a row just saved stays in the Not graded view until the next repaint, so it does not jump away under the finger
             if (st === 'todo' && gradedG(g) && !s.saved.has(g.key)) return false;
             if (st === 'done' && !gradedG(g)) return false;
-            return !q || g.title.toLowerCase().includes(q) || g.names.some(n => n.toLowerCase().includes(q));
+            return !q || g.title.toLowerCase().includes(q) || g.names.some(n => n.toLowerCase().includes(q)) || g.groups.some(n => n.toLowerCase().includes(q));
         });
+        const cmp = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+        const by = {
+            old: (a, b) => cmp(a.time, b.time),
+            group: (a, b) => (a.groups.length ? 0 : 1) - (b.groups.length ? 0 : 1) || cmp(a.groups[0] || '', b.groups[0] || '') || cmp(b.time, a.time),
+            name: (a, b) => cmp(a.names[0], b.names[0]) || cmp(b.time, a.time),
+            title: (a, b) => cmp(a.title, b.title) || cmp(b.time, a.time)
+        }[sort];
+        return by ? rows.sort(by) : rows;   // "new" keeps the server order (newest first)
+    },
+
+    // Group choices come from the uploads themselves; the chosen one stays selected. The closed Filters card says what is active.
+    paintFilters: () => {
+        const s = UploadGrading.s, sel = $('ugGroup'); if (!s || !sel) return;
+        const cur = sel.value, names = [...new Set(s.items.flatMap(g => g.groups))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const hasNone = s.items.some(g => !g.groups.length);
+        sel.innerHTML = `<option value="">All groups</option>${names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}${hasNone && names.length ? '<option value="__none">No group</option>' : ''}`;
+        sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
+        const label = (id) => { const e = $(id); return e && e.value ? e.options[e.selectedIndex].textContent : ''; };
+        const info = $('ugFilterInfo');
+        if (info) info.textContent = [label('ugStatus'), label('ugTerm'), label('ugGroup') && 'Group: ' + label('ugGroup'), $('ugReq')?.value && 'Requirement', ($('ugSort')?.value || 'new') !== 'new' && 'Sorted: ' + label('ugSort')].filter(Boolean).join(' · ');
     },
 
     countText: () => {
@@ -145,6 +176,7 @@ export const UploadGrading = {
     paint: () => {
         const s = UploadGrading.s, list = $('ugList'); if (!s || !list) return;
         $('ugCount').textContent = UploadGrading.countText();
+        UploadGrading.paintFilters();
         const rows = UploadGrading.visible();
         if (!rows.length) {
             const todo = ($('ugStatus')?.value || 'todo') === 'todo';
@@ -177,6 +209,7 @@ export const UploadGrading = {
                 ${pick}<div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-gray-900 break-words">${esc(g.title || 'Untitled')} <span class="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded ml-1">${esc(g.term)}</span></p>
                     <p class="text-xs text-gray-700 mt-0.5">${group ? '<i class="fa-solid fa-users mr-1" aria-hidden="true"></i>' : ''}${who}</p>
+                    ${UploadGrading.classLine(g)}
                     <p class="text-[11px] text-gray-600 mt-0.5">${esc(when(g.time))}</p>
                     ${plainDesc(g.desc) ? `<p class="text-xs text-gray-600 mt-1 break-words line-clamp-2">${esc(plainDesc(g.desc))}</p>` : ''}
                 </div>
@@ -194,6 +227,14 @@ export const UploadGrading = {
                 <span data-ug-state class="text-xs font-bold ${done ? 'text-green-700' : 'text-gray-600'}">${state}</span>
                 <button type="button" data-ug-save="${esc(g.key)}" class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">Save grades</button>
             </div></li>`;
+    },
+
+    // Class (code, title, year and section) and the group of the uploader(s), under the name.
+    classLine: (g) => {
+        const c = (UploadGrading.s && UploadGrading.s.course) || {};
+        const cls = [c.code, c.title, c.section].filter(Boolean).join(' · ');
+        const grp = g.groups.length ? `<span class="font-bold text-purple-800 bg-purple-100 rounded px-1.5 py-0.5">Group: ${esc(g.groups.join(', '))}</span>` : '';
+        return cls || grp ? `<p data-ug-class class="text-[11px] text-gray-600 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">${cls ? `<span>${esc(cls)}</span>` : ''}${grp}</p>` : '';
     },
 
     linkOptions: (cur) => `<option value="">Not linked</option>${Requirements.list().map(r => `<option value="${esc(r.Requirement_ID)}"${r.Requirement_ID === cur ? ' selected' : ''}>${esc(r.Title)} · ${esc(r.Term === 'FinalTerm' ? 'Final' : 'Mid')}</option>`).join('')}`,
@@ -364,7 +405,7 @@ export const UploadGrading = {
         document.addEventListener('change', (e) => {
             if (e.target.matches && e.target.matches('[data-ug-pick]')) { UploadGrading.pickSet(e.target.dataset.ugPick, e.target.checked); return; }
             if (e.target.matches && e.target.matches('[data-ug-link]')) { UploadGrading.linkTo(e.target.dataset.ugLink, e.target.value, e.target); return; }
-            if (e.target.id === 'ugStatus' || e.target.id === 'ugTerm' || e.target.id === 'ugReq') { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); }
+            if (['ugStatus', 'ugTerm', 'ugReq', 'ugGroup', 'ugSort'].includes(e.target.id)) { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); }
         });
         document.addEventListener('input', (e) => { if (e.target.id === 'ugSearch') UploadGrading.paint(); });
         // Enter in a grade box saves that row
