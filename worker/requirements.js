@@ -14,7 +14,7 @@
 import { ensureGroupTables, ensureRequirements } from './schema.js';
 import { setRows, setBelongs, REPORTING } from './groups.js';
 import { sectionLabel } from './shared.js';
-import { callMail, mailConfigured } from './gas.js';
+import { callMail, mailConfigured, mailAccounts, mailQuota } from './gas.js';
 
 export const CATEGORIES = ['Narrative', 'Individual', 'Report'];
 export const INDIVIDUAL = 'individual';
@@ -180,7 +180,7 @@ export async function requirementProblem(env, meta) {
   return null;
 }
 
-const MAIL_BATCH = 20;   // emails per call to the mail script (keeps the Worker under its subrequest limit)
+const MAIL_CHUNK = 10;   // emails per request (every request stays short; the browser repeats until all are sent)
 const fmtDue = (d) => {
     const ms = deadlineMs(d);
     return ms == null ? '' : new Date(ms).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
@@ -242,31 +242,46 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
     if (!await ownsCourse(env, courseId, user)) return json({ error: 'This belongs to another lecturer.' }, 403, corsHeaders);
     if (request.method === 'GET' && path === '/api/class-reminder') {
         const d = await classReminder(env, courseId);
-        return json({ success: true, course: d.course, requirements: d.requirements, plan: d.plan, emails: d.people.length, noEmail: d.noEmail, mailReady: mailConfigured(env) }, 200, corsHeaders);
+        const q = mailConfigured(env) ? await Promise.all(mailAccounts(env).map((_, i) => mailQuota(env, i))) : [];
+        const quotaLeft = q.length && q.every(x => x == null) ? null : q.reduce((t, x) => t + (x || 0), 0);
+        return json({ success: true, course: d.course, requirements: d.requirements, plan: d.plan, emails: d.people.length, noEmail: d.noEmail, mailReady: mailConfigured(env), quotaLeft }, 200, corsHeaders);
     }
+    // Sends one chunk (up to MAIL_CHUNK emails) and answers how many are left; the browser repeats until nothing is left, so no single
+    // request runs long enough to time out while the mail scripts are still sending. `done` = addresses already sent in this run.
+    // Recipients are always computed here; `done` can only remove people from the list.
     if (request.method === 'POST' && path === '/api/class-reminder-email') {
         if (!mailConfigured(env)) return json({ error: 'Email is not set up yet: add MAIL_WEBHOOK_URL (the mail Apps Script) to the Worker.' }, 400, corsHeaders);
+        const done = new Set((Array.isArray(body.done) ? body.done : []).map(String));
         const d = await classReminder(env, courseId);
-        const total = d.people.length;   // one email each; the mail script counts one recipient per email
-        if (!total) return json({ error: 'Nobody who has not submitted has an email address on file.' }, 400, corsHeaders);
-        let left = null;
-        try { left = Number((await callMail(env, { action: 'quota' })).remaining); } catch (e) { return json({ error: 'The mail script did not answer: ' + (e.message || e) }, 502, corsHeaders); }
-        if (Number.isFinite(left) && total > left) return json({ error: `Not enough email quota today: ${total} needed, ${left} left. Use Copy message, or send again tomorrow.` }, 400, corsHeaders);
-        let sent = 0;
-        try {
-            for (let i = 0; i < total; i += MAIL_BATCH) {
-                const messages = d.people.slice(i, i + MAIL_BATCH).map(pe => ({ to: pe.email, ...reminderEmail(d.course, pe) }));
-                try { await callMail(env, { action: 'batch', messages }); }
+        const todo = d.people.filter(p => !done.has(p.email));
+        if (!todo.length) return json({ success: true, sent: 0, sentEmails: [], left: 0, noEmail: d.noEmail }, 200, corsHeaders);
+        const chunk = todo.slice(0, Math.max(1, Math.min(Number(body.count) || MAIL_CHUNK, MAIL_CHUNK)));
+        // Fill account 1 first, the rest goes to account 2: 10 emails with 2 left in account 1 = 2 there, 8 in account 2.
+        const quotas = await Promise.all(mailAccounts(env).map((_, i) => mailQuota(env, i)));
+        const plan = []; let at = 0;
+        quotas.forEach((qn, i) => { const take = Math.min(Math.max(qn || 0, 0), chunk.length - at); if (take > 0) { plan.push({ index: i, before: qn, people: chunk.slice(at, at + take) }); at += take; } });
+        if (at < chunk.length) return json({ error: `Not enough email quota today: ${todo.length} still to send, ${quotas.reduce((t, x) => t + (x || 0), 0)} left in total. Use Copy message, or send again tomorrow.`, sentEmails: [], left: todo.length }, 400, corsHeaders);
+        const sentEmails = []; let failure = '';
+        await Promise.all(plan.map(async (pl) => {
+            const messages = pl.people.map(pe => ({ to: pe.email, ...reminderEmail(d.course, pe) }));
+            try {
+                try { await callMail(env, { action: 'batch', messages }, pl.index); }
                 catch (e) {
                     if (!/Unknown action/i.test(String(e.message || e))) throw e;
-                    // An older mail script (no "batch"): send one by one when the list is short enough for the Worker's request limit.
-                    if (total > MAIL_BATCH) throw new Error('The mail script is an older version. Paste the latest gas/Mail.gs into it and deploy a new version.');
-                    for (const m of messages) await callMail(env, { action: 'email', ...m });
+                    for (const m of messages) await callMail(env, { action: 'email', ...m }, pl.index);   // an older mail script
                 }
-                sent += messages.length;
+                pl.people.forEach(pe => sentEmails.push(pe.email));
+            } catch (e) {
+                // The script may have sent them although its answer failed (slow answer, page instead of JSON): the quota tells the truth.
+                const after = await mailQuota(env, pl.index);
+                const n = after == null ? 0 : Math.max(0, Math.min(pl.people.length, pl.before - after));
+                pl.people.slice(0, n).forEach(pe => sentEmails.push(pe.email));
+                failure = failure || `${e.message || e}`;
             }
-        } catch (e) { return json({ error: `Stopped after ${sent} of ${total}: ${e.message || e}`, sent }, 502, corsHeaders); }
-        return json({ success: true, sent, emails: sent, noEmail: d.noEmail }, 200, corsHeaders);
+        }));
+        const left = todo.length - sentEmails.length;
+        if (failure) return json({ error: `${failure}${sentEmails.length ? '' : ''}`, sent: sentEmails.length, sentEmails, left }, 502, corsHeaders);
+        return json({ success: true, sent: sentEmails.length, sentEmails, left, noEmail: d.noEmail }, 200, corsHeaders);
     }
     const getReq = (id) => env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(String(id || ''), courseId).first();
 

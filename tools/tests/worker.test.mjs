@@ -1333,6 +1333,34 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
     globalThis.fetch = async (u, init) => { const b = JSON.parse(init.body); if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: 100 }), { status: 200 }); if (b.action === 'batch') return new Response(JSON.stringify({ success: false, error: 'Error: Unknown action.' }), { status: 200 }); mailSent.push(b); return new Response(JSON.stringify({ success: true }), { status: 200 }); };
     const old = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
     ok('class reminder email: an older mail script still works for a short list (one by one)', old.s === 200 && mailSent.length === cr.emails && mailSent.every(m => m.action === 'email' && m.to && m.subject === 'No reply: A requirement is not yet submitted'), JSON.stringify([old.j, mailSent.length]));
+    // two accounts: account 1 has 1 left, so 1 email goes through it and the rest through account 2
+    {
+      const left = { a: 1, b: 100 }, sentBy = { a: [], b: [] };
+      env.MAIL_WEBHOOK_URL_2 = 'https://mail2.test/exec'; env.MAIL_SECRET_2 = 'm2';
+      globalThis.fetch = async (u, init) => {
+        const k = String(u).startsWith('https://mail2.test') ? 'b' : 'a', b = JSON.parse(init.body);
+        if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: left[k] }), { status: 200 });
+        const list = b.messages || [b]; left[k] -= list.length; sentBy[k].push(...list.map(m => m.to));
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      };
+      const two = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+      ok('class reminder email: account 1 first (1 left), the remainder through account 2 with its own secret', two.s === 200 && sentBy.a.length === 1 && sentBy.b.length === cr.emails - 1 && two.j.sentEmails.length === cr.emails && new Set([...sentBy.a, ...sentBy.b]).size === cr.emails, JSON.stringify([two.j, sentBy]));
+      const again = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1', done: two.j.sentEmails } });
+      ok('class reminder email: a second run with everything in done sends nothing', again.j.sent === 0 && again.j.left === 0, JSON.stringify([again.s, again.j, two.j.sentEmails]));
+      const gq = await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 });
+      ok('class reminder: the quota left of both accounts is added up', gq.j.quotaLeft === left.a + left.b, JSON.stringify([gq.j.quotaLeft, left]));
+      // the script sends but its answer is lost (slow answer, a page instead of JSON): the quota says how many really went out
+      left.a = 100; left.b = 100; sentBy.a.length = 0; sentBy.b.length = 0;
+      globalThis.fetch = async (u, init) => {
+        const k = String(u).startsWith('https://mail2.test') ? 'b' : 'a', b = JSON.parse(init.body);
+        if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: left[k] }), { status: 200 });
+        const list = b.messages || [b]; left[k] -= list.length; sentBy[k].push(...list.map(m => m.to));
+        return new Response('<html>Service timed out</html>', { status: 200 });
+      };
+      const lost = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+      ok('class reminder email: a lost answer is not reported as nothing sent (counted from the quota)', lost.s === 502 && lost.j.sentEmails.length === sentBy.a.length && lost.j.sentEmails.length === cr.emails && lost.j.left === 0, JSON.stringify([lost.j, sentBy]));
+      delete env.MAIL_WEBHOOK_URL_2; delete env.MAIL_SECRET_2;
+    }
     globalThis.fetch = realFetch; delete env.MAIL_WEBHOOK_URL; delete env.MAIL_SECRET;
   }
   const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;

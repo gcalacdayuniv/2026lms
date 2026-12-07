@@ -21,7 +21,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Tables/columns are created lazily by `ensure*` functions in `worker/schema.js` (never a manual DB step). D1 binds: no `undefined` (use null).
 - Names are stored "Last, Given". Dates are GMT+8 for term/exam logic. Terms are `MidTerm` / `FinalTerm` in Submissions, `midterm` / `finalterm` in the UI.
 - Privacy: README "Lecturer's Notes: Privacy Rules" and "Exams Tied to a Course Title" must keep holding.
-- Secrets: `SESSION_SECRET`, `GAS_SECRET`, `MAIL_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`, `MAIL_WEBHOOK_URL`.
+- Secrets: `SESSION_SECRET`, `GAS_SECRET`, `MAIL_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`, `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_URL_2` (second mail account, optional; `MAIL_SECRET_2`).
 
 ## Worker map (`worker/`)
 | File | Owns |

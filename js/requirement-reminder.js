@@ -82,10 +82,24 @@ export const RequirementReminder = {
             if (!d.mailReady) { UI.error('Email is not set up yet. Add the mail script (MAIL_WEBHOOK_URL) to the Worker. Use Copy message meanwhile.'); return; }
             if (!people) { UI.error('Nobody who has not submitted has an email address on file. Use Copy message instead.'); return; }
             const lines = d.plan.map(g => `${g.count} student${g.count === 1 ? '' : 's'}: ${g.requirements.join(', ')}`).join('\n');
-            const ok = await UI.confirm({ title: 'Send reminder emails', message: `${people} email${people === 1 ? '' : 's'}, one for each student, listing what that student has not submitted. Uses ${people} of today's email quota. Nobody is replied to (no-reply notice).\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
+            if (d.quotaLeft != null && people > d.quotaLeft) { UI.error(`Not enough email quota today: ${people} needed, ${d.quotaLeft} left. Use Copy message, or send again tomorrow.`); return; }
+            const ok = await UI.confirm({ title: 'Send reminder emails', message: `${people} email${people === 1 ? '' : 's'}, one for each student, listing what that student has not submitted. Uses ${people} of today's email quota${d.quotaLeft != null ? ` (${d.quotaLeft} left)` : ''}. Nobody is replied to (no-reply notice).\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
             if (!ok) return;
-            const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId }) });
-            UI.success(`Sent ${r.emails} email${r.emails === 1 ? '' : 's'} to ${r.sent} student${r.sent === 1 ? '' : 's'}.`);
+            // Sent in small chunks so no request runs long enough to time out while the mail script is still sending.
+            const done = []; UI.toast(`Sending ${people} email${people === 1 ? '' : 's'}... keep this screen open.`, 'info', 4000);
+            try {
+                for (let guard = 0; guard < 200; guard++) {
+                    const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId, done }), timeoutMs: 90000 });
+                    done.push(...(r.sentEmails || []));
+                    if (!r.left) break;
+                    if (!r.sent) throw new Error('Nothing more could be sent.');
+                }
+            } catch (err) {
+                if (err.data && Array.isArray(err.data.sentEmails)) done.push(...err.data.sentEmails);
+                UI.error(`Sent ${done.length} of ${people}. ${err.message || 'Stopped.'}${done.length < people ? ' You can press Email again to send the rest.' : ''}`);
+                return;
+            }
+            UI.success(`Sent ${done.length} email${done.length === 1 ? '' : 's'}.`);
         } catch (err) { UI.error(err.message || 'Could not send.'); }
     }
 };

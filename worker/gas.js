@@ -28,15 +28,37 @@ export async function callGas(env, body) {
     return postScript(gasUrl(env), body, "Google Drive Error");
 }
 
-// The mail script: a separate Apps Script (gas/Mail.gs) deployed under its own Google account, used only for email (password
-// emails, reminders). MAIL_WEBHOOK_URL + MAIL_SECRET. Without MAIL_WEBHOOK_URL a plain one-address email falls back to the Drive script.
+// The mail scripts: separate Apps Scripts (gas/Mail.gs), each deployed under its own Google account (about 100 emails a day each),
+// used only for email (password emails, reminders). Account 1: MAIL_WEBHOOK_URL + MAIL_SECRET. Account 2 (optional, more daily quota):
+// MAIL_WEBHOOK_URL_2 + MAIL_SECRET_2 (MAIL_SECRET is used when MAIL_SECRET_2 is not set). Without MAIL_WEBHOOK_URL a plain one-address
+// email falls back to the Drive script.
 export const mailConfigured = (env) => !!env.MAIL_WEBHOOK_URL;
-export async function callMail(env, payload) {
-    if (!env.MAIL_WEBHOOK_URL) {
+export const mailAccounts = (env) => [
+    env.MAIL_WEBHOOK_URL ? { url: env.MAIL_WEBHOOK_URL, secret: env.MAIL_SECRET || '' } : null,
+    env.MAIL_WEBHOOK_URL_2 ? { url: env.MAIL_WEBHOOK_URL_2, secret: env.MAIL_SECRET_2 || env.MAIL_SECRET || '' } : null
+].filter(Boolean);
+
+const callAccount = (acct, payload) => {
+    const u = new URL(acct.url);
+    if (acct.secret) u.searchParams.set('key', acct.secret);
+    return postScript(u.toString(), JSON.stringify(payload), "Email Error");
+};
+
+// Emails left today in one account (null when its script does not answer).
+export async function mailQuota(env, index) {
+    const acct = mailAccounts(env)[index];
+    if (!acct) return null;
+    try { const n = Number((await callAccount(acct, { action: 'quota' })).remaining); return Number.isFinite(n) ? n : null; } catch (e) { return null; }
+}
+
+// Sends through one account (`index`), or, when `index` is not given, through account 1 and then account 2 when account 1 is out of quota.
+export async function callMail(env, payload, index) {
+    const accts = mailAccounts(env);
+    if (!accts.length) {
         if (payload.action === 'email' && payload.to && !payload.bcc) return callGas(env, JSON.stringify(payload));   // older setup
         throw new Error("Server Configuration Error: MAIL_WEBHOOK_URL is missing.");
     }
-    const u = new URL(env.MAIL_WEBHOOK_URL);
-    if (env.MAIL_SECRET) u.searchParams.set('key', env.MAIL_SECRET);
-    return postScript(u.toString(), JSON.stringify(payload), "Email Error");
+    if (index != null) return callAccount(accts[index], payload);
+    try { return await callAccount(accts[0], payload); }
+    catch (e) { if (accts[1] && /quota/i.test(String(e.message || e))) return callAccount(accts[1], payload); throw e; }
 }
