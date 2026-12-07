@@ -1316,52 +1316,51 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('class reminder: another lecturer is refused', (await call('GET', '/api/class-reminder?courseId=TL1', { token: l2.j.token })).s === 403);
   ok('class reminder email: refused while the mail script is not set up', (await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } })).s === 400);
   {
-    const realFetch = globalThis.fetch, mailSent = []; let remaining = 100;
-    env.MAIL_WEBHOOK_URL = 'https://mail.test/exec'; env.MAIL_SECRET = 'm';
-    globalThis.fetch = async (u, init) => { const b = JSON.parse(init.body); if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining }), { status: 200 }); mailSent.push({ u: String(u), ...b }); return new Response(JSON.stringify({ success: true }), { status: 200 }); };
-    remaining = 1;
-    const low = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
-    ok('class reminder email: refused when the daily quota is too small, nothing sent', low.s === 400 && /quota/i.test(low.j.error) && mailSent.length === 0, JSON.stringify(low.j));
-    remaining = 100;
+    // The ORIGINAL gas/Code.gs in both Google accounts: no quota, no batch (both fall to the Drive handler: "No file data received."),
+    // one `email` per request, secret = its SECRET property, which the Worker has as GAS_SECRET.
+    const realFetch = globalThis.fetch, sentBy = { a: [], b: [] }, calls = [];
+    let capA = 100, capB = 100;
+    env.MAIL_WEBHOOK_URL = 'https://mail.test/exec'; env.GAS_SECRET = 'gs';
+    const codeGs = async (u, init) => {
+      const k = String(u).startsWith('https://mail2.test') ? 'b' : 'a', b = JSON.parse(init.body); calls.push({ u: String(u), ...b });
+      const reply = (o) => new Response(JSON.stringify(o), { status: 200 });
+      if (!String(u).includes('key=gs')) return reply({ success: false, error: 'Unauthorized.' });
+      if (b.action !== 'email') return reply({ success: false, error: 'Error: No file data received.' });
+      if (sentBy[k].length >= (k === 'a' ? capA : capB)) return reply({ success: false, error: 'Exception: Service invoked too many times for one day: email.' });
+      sentBy[k].push(b); return reply({ success: true });
+    };
+    globalThis.fetch = codeGs;
+    sql.exec('create table if not exists Mail_Log (Account INTEGER NOT NULL, Sent_At INTEGER NOT NULL)'); sql.exec('delete from Mail_Log');
+    const q0 = (await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 })).j;
+    ok('mail: Code.gs has no quota action, the portal estimates 100 left and uses GAS_SECRET', q0.mailReady === true && q0.quotaLeft === 100 && calls.every(c => c.u.includes('key=gs')), JSON.stringify([q0.quotaLeft, calls.length]));
     const go = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
-    const msgs = mailSent.flatMap(m => m.messages || []);
-    ok('class reminder email: one email per student through the mail script, no BCC', go.s === 200 && go.j.sent === cr.emails && msgs.length === cr.emails && mailSent.every(m => m.action === 'batch' && m.u.startsWith('https://mail.test/exec') && m.u.includes('key=m')) && msgs.every(m => /@/.test(m.to) && !m.bcc) && new Set(msgs.map(m => m.to)).size === msgs.length, JSON.stringify([go.j, mailSent.length, msgs.map(m => m.to)]));
+    const msgs = sentBy.a;
+    ok('class reminder email: one email per student, one request each, no BCC, no batch', go.s === 200 && go.j.sent === cr.emails && msgs.length === cr.emails && calls.filter(c => c.action === 'email').length === cr.emails && msgs.every(m => /@/.test(m.to) && !m.bcc) && new Set(msgs.map(m => m.to)).size === msgs.length && !calls.some(c => c.action === 'batch'), JSON.stringify([go.j, msgs.map(m => m.to)]));
     ok('class reminder email: fixed no-reply subject and notice, ignore line', msgs.every(m => m.subject === 'No reply: A requirement is not yet submitted' && /no-reply/i.test(m.body) && /do not reply/i.test(m.body) && m.body.includes('If you already did, ignore this message.')), msgs.map(m => m.subject + '|' + m.body).join('\n---\n'));
     ok('class reminder email: a student missing both gets both in one email, the group is named', msgs.some(m => m.body.includes('Report 1 (Group: Beta)') && m.body.includes('Narrative 1')) && msgs.some(m => m.body.includes('Narrative 1') && !m.body.includes('Report 1') && !m.body.includes('Group:')), msgs.map(m => m.to + ': ' + m.body.split('\n').filter(l => l.startsWith('- ')).join(' / ')).join('\n'));
-    // an older mail script that does not know "batch": a short list is sent one by one, a long one gets a clear message
-    mailSent.length = 0;
-    globalThis.fetch = async (u, init) => { const b = JSON.parse(init.body); if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: 100 }), { status: 200 }); if (b.action === 'batch') return new Response(JSON.stringify({ success: false, error: 'Error: Unknown action.' }), { status: 200 }); mailSent.push(b); return new Response(JSON.stringify({ success: true }), { status: 200 }); };
-    const old = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
-    ok('class reminder email: an older mail script still works for a short list (one by one)', old.s === 200 && mailSent.length === cr.emails && mailSent.every(m => m.action === 'email' && m.to && m.subject === 'No reply: A requirement is not yet submitted'), JSON.stringify([old.j, mailSent.length]));
-    // two accounts: account 1 has 1 left, so 1 email goes through it and the rest through account 2
+    const q1 = (await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 })).j;
+    ok('mail: the estimate counts what was sent in the last 24 hours', q1.quotaLeft === 100 - cr.emails, JSON.stringify([q1.quotaLeft, cr.emails]));
+    // two accounts: account 1 has 1 left, so 1 email goes through it and the rest through account 2 (its own address, the same secret)
     {
-      const left = { a: 1, b: 100 }, sentBy = { a: [], b: [] };
-      env.MAIL_WEBHOOK_URL_2 = 'https://mail2.test/exec'; env.MAIL_SECRET_2 = 'm2';
-      globalThis.fetch = async (u, init) => {
-        const k = String(u).startsWith('https://mail2.test') ? 'b' : 'a', b = JSON.parse(init.body);
-        if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: left[k] }), { status: 200 });
-        const list = b.messages || [b]; left[k] -= list.length; sentBy[k].push(...list.map(m => m.to));
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
-      };
+      sentBy.a.length = 0; sql.exec('delete from Mail_Log'); calls.length = 0;
+      for (let i = 0; i < 99; i++) sql.exec(`insert into Mail_Log(Account, Sent_At) values (0, ${Date.now()})`);
+      env.MAIL_WEBHOOK_URL_2 = 'https://mail2.test/exec';
       const two = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
-      ok('class reminder email: account 1 first (1 left), the remainder through account 2 with its own secret', two.s === 200 && sentBy.a.length === 1 && sentBy.b.length === cr.emails - 1 && two.j.sentEmails.length === cr.emails && new Set([...sentBy.a, ...sentBy.b]).size === cr.emails, JSON.stringify([two.j, sentBy]));
+      ok('class reminder email: account 1 first (1 left), the remainder through account 2', two.s === 200 && sentBy.a.length === 1 && sentBy.b.length === cr.emails - 1 && two.j.sentEmails.length === cr.emails && new Set([...sentBy.a, ...sentBy.b].map(m => m.to)).size === cr.emails && calls.filter(c => c.u.startsWith('https://mail2.test')).every(c => c.u.includes('key=gs')), JSON.stringify([two.j, sentBy.a.length, sentBy.b.length]));
       const again = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1', done: two.j.sentEmails } });
-      ok('class reminder email: a second run with everything in done sends nothing', again.j.sent === 0 && again.j.left === 0, JSON.stringify([again.s, again.j, two.j.sentEmails]));
-      const gq = await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 });
-      ok('class reminder: the quota left of both accounts is added up', gq.j.quotaLeft === left.a + left.b, JSON.stringify([gq.j.quotaLeft, left]));
-      // the script sends but its answer is lost (slow answer, a page instead of JSON): the quota says how many really went out
-      left.a = 100; left.b = 100; sentBy.a.length = 0; sentBy.b.length = 0;
-      globalThis.fetch = async (u, init) => {
-        const k = String(u).startsWith('https://mail2.test') ? 'b' : 'a', b = JSON.parse(init.body);
-        if (b.action === 'quota') return new Response(JSON.stringify({ success: true, remaining: left[k] }), { status: 200 });
-        const list = b.messages || [b]; left[k] -= list.length; sentBy[k].push(...list.map(m => m.to));
-        return new Response('<html>Service timed out</html>', { status: 200 });
-      };
-      const lost = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
-      ok('class reminder email: a lost answer is not reported as nothing sent (counted from the quota)', lost.s === 502 && lost.j.sentEmails.length === sentBy.a.length && lost.j.sentEmails.length === cr.emails && lost.j.left === 0, JSON.stringify([lost.j, sentBy]));
-      delete env.MAIL_WEBHOOK_URL_2; delete env.MAIL_SECRET_2;
+      ok('class reminder email: a second run with everything in done sends nothing', again.j.sent === 0 && again.j.left === 0, JSON.stringify([again.s, again.j]));
+      // the estimate is wrong (account 1 is really out): the "too many times" error is counted, the rest of the run is reported, nothing is lost
+      sentBy.a.length = 0; sentBy.b.length = 0; sql.exec('delete from Mail_Log'); capA = 0;
+      const out = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+      ok('class reminder email: an account that is really out of quota stops, the others are reported as left', out.s === 502 && /too many times/i.test(out.j.error) && out.j.sent === 0 && out.j.left === cr.emails, JSON.stringify(out.j));
+      const q2 = (await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 })).j;
+      ok('mail: after that account 1 shows 0 left, so the next run uses account 2', q2.quotaLeft === 100, JSON.stringify(q2.quotaLeft));
+      const nxt = await call('POST', '/api/class-reminder-email', { token: L1, body: { courseId: 'TL1' } });
+      ok('class reminder email: the next run goes through account 2 only', nxt.s === 200 && sentBy.b.length === cr.emails && sentBy.a.length === 0, JSON.stringify([nxt.j, sentBy.b.length]));
+      capA = 100;
+      delete env.MAIL_WEBHOOK_URL_2;
     }
-    globalThis.fetch = realFetch; delete env.MAIL_WEBHOOK_URL; delete env.MAIL_SECRET;
+    globalThis.fetch = realFetch; delete env.MAIL_WEBHOOK_URL; delete env.GAS_SECRET;
   }
   const cls = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions;
   ok('class submissions carry the requirement link', cls.find(x => x.Submission_ID === 'RQ1').Requirement_ID === rid && cls.find(x => x.Submission_ID === 'RQ2').Requirement_ID === null);

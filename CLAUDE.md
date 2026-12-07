@@ -21,7 +21,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Tables/columns are created lazily by `ensure*` functions in `worker/schema.js` (never a manual DB step). D1 binds: no `undefined` (use null).
 - Names are stored "Last, Given". Dates are GMT+8 for term/exam logic. Terms are `MidTerm` / `FinalTerm` in Submissions, `midterm` / `finalterm` in the UI.
 - Privacy: README "Lecturer's Notes: Privacy Rules" and "Exams Tied to a Course Title" must keep holding.
-- Secrets: `SESSION_SECRET`, `GAS_SECRET`, `MAIL_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`, `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_URL_2` (second mail account, optional; `MAIL_SECRET_2`).
+- Secrets: `SESSION_SECRET`, `GAS_SECRET`, `MAIL_SECRET` (Worker secrets); vars `ALLOWED_ORIGIN`, `GAS_WEBHOOK_URL`, `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_URL_2` (second mail account, optional; `MAIL_SECRET_2`; secrets fall back to `GAS_SECRET`; `MAIL_DAILY_LIMIT` default 100).
 
 ## Worker map (`worker/`)
 | File | Owns |
@@ -43,7 +43,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | uploads.js | submissions: upload (single + chunked), grade, `update-submission`, `default-upload-term`, `class-submissions` (all uploads of a class), uploader checks |
 | exams.js, exam-session.js, exam-photos.js, exam-scan-results.js, exam-sets.js (Worker copy of js/exam-sets.js; keep in sync) | exams, class exams, attempts, secure mode, photos, scan results merged into exam results |
 | scan-sheets.js, scan-grade.js, grading.js | scanned answer sheets, sessions, grading, student sheet review |
-| gas.js | `callGas` / `gasUrl` (Drive script: upload/read) and `callMail` (separate mail script `gas/Mail.gs`: password + reminder emails, quota) |
+| gas.js | `callGas` / `gasUrl` (Drive script: upload/read) and `callMail` (mail scripts, original `gas/Code.gs` works: password + reminder emails; quota estimated from `Mail_Log` when the script has no `quota`) |
 | schema.js | all `ensure*` table creation; shared.js: helpers (term, lockouts, `runInChunks`); join.js, roles.js, password.js, http.js, constants.js, site-settings.js, term-sweep.js |
 
 ## Front-end map (`js/`; `app.js` initialises modules, `router.js` hash routes, `components*.js` = HTML templates)

@@ -261,22 +261,13 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         const plan = []; let at = 0;
         quotas.forEach((qn, i) => { const take = Math.min(Math.max(qn || 0, 0), chunk.length - at); if (take > 0) { plan.push({ index: i, before: qn, people: chunk.slice(at, at + take) }); at += take; } });
         if (at < chunk.length) return json({ error: `Not enough email quota today: ${todo.length} still to send, ${quotas.reduce((t, x) => t + (x || 0), 0)} left in total. Use Copy message, or send again tomorrow.`, sentEmails: [], left: todo.length }, 400, corsHeaders);
+        // The original Apps Script sends one email per request, so send one by one (each answer is known, nothing is guessed).
+        // The two accounts work at the same time. An account that runs out of quota stops; the rest stays in `left`.
         const sentEmails = []; let failure = '';
         await Promise.all(plan.map(async (pl) => {
-            const messages = pl.people.map(pe => ({ to: pe.email, ...reminderEmail(d.course, pe) }));
-            try {
-                try { await callMail(env, { action: 'batch', messages }, pl.index); }
-                catch (e) {
-                    if (!/Unknown action/i.test(String(e.message || e))) throw e;
-                    for (const m of messages) await callMail(env, { action: 'email', ...m }, pl.index);   // an older mail script
-                }
-                pl.people.forEach(pe => sentEmails.push(pe.email));
-            } catch (e) {
-                // The script may have sent them although its answer failed (slow answer, page instead of JSON): the quota tells the truth.
-                const after = await mailQuota(env, pl.index);
-                const n = after == null ? 0 : Math.max(0, Math.min(pl.people.length, pl.before - after));
-                pl.people.slice(0, n).forEach(pe => sentEmails.push(pe.email));
-                failure = failure || `${e.message || e}`;
+            for (const pe of pl.people) {
+                try { await callMail(env, { action: 'email', to: pe.email, ...reminderEmail(d.course, pe) }, pl.index); sentEmails.push(pe.email); }
+                catch (e) { failure = failure || `${e.message || e}`; break; }
             }
         }));
         const left = todo.length - sentEmails.length;
