@@ -86,19 +86,38 @@ export const RequirementReminder = {
             const ok = await UI.confirm({ title: 'Send reminder emails', message: `${people} email${people === 1 ? '' : 's'}, one for each student, listing what that student has not submitted. Uses ${people} of today's email quota${d.quotaLeft != null ? ` (${d.quotaLeft} left)` : ''}. Nobody is replied to (no-reply notice).\n${lines}${d.noEmail ? `\n${d.noEmail} without an email address are skipped.` : ''}`, confirmText: 'Send' });
             if (!ok) return;
             // Sent in small chunks so no request runs long enough to time out while the mail script is still sending.
-            const done = []; UI.toast(`Sending ${people} email${people === 1 ? '' : 's'}... keep this screen open.`, 'info', 4000);
+            // A progress window shows how far it is; closing it stops after the chunk in progress (the rest can be sent later).
+            const done = []; let stopped = false;
+            const o = UI.overlay({
+                id: 'reminderProgress', label: 'Sending reminder emails', z: 420, padClass: 'p-4',
+                panelClass: 'bg-white rounded-xl shadow-xl w-full max-w-sm p-5', onClose: () => { stopped = true; },
+                html: `<h3 class="text-base font-black text-gray-900 mb-1">Sending reminder emails</h3>
+                    <p id="rpText" class="text-sm text-gray-600 mb-3" aria-live="polite">Starting... keep this screen open.</p>
+                    <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden" role="progressbar" aria-label="Emails sent" aria-valuemin="0" aria-valuemax="${people}" aria-valuenow="0" id="rpBar"><div id="rpFill" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width:0%"></div></div>
+                    <button type="button" data-overlay-close class="mt-4 w-full min-h-[44px] rounded-md border border-gray-300 text-sm font-bold text-gray-700 hover:bg-gray-50">Stop</button>`
+            });
+            const paint = () => {
+                const pct = Math.min(100, Math.round(done.length / people * 100));
+                o.panel.querySelector('#rpFill').style.width = pct + '%';
+                o.panel.querySelector('#rpBar').setAttribute('aria-valuenow', String(done.length));
+                o.panel.querySelector('#rpText').textContent = `Sent ${done.length} of ${people} (${pct}%). Keep this screen open.`;
+            };
             try {
-                for (let guard = 0; guard < 200; guard++) {
-                    const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId, done }), timeoutMs: 90000 });
+                for (let guard = 0; guard < 400 && !stopped; guard++) {
+                    const r = await apiFetch('/api/class-reminder-email', { method: 'POST', body: JSON.stringify({ courseId, done, count: 5 }), timeoutMs: 90000 });
                     done.push(...(r.sentEmails || []));
+                    paint();
                     if (!r.left) break;
                     if (!r.sent) throw new Error('Nothing more could be sent.');
                 }
             } catch (err) {
                 if (err.data && Array.isArray(err.data.sentEmails)) done.push(...err.data.sentEmails);
+                o.close();
                 UI.error(`Sent ${done.length} of ${people}. ${err.message || 'Stopped.'}${done.length < people ? ' You can press Email again to send the rest.' : ''}`);
                 return;
             }
+            const wasStopped = stopped; o.close();
+            if (wasStopped && done.length < people) { UI.toast(`Stopped. Sent ${done.length} of ${people}. Press Email again to send the rest.`, 'info', 5000); return; }
             UI.success(`Sent ${done.length} email${done.length === 1 ? '' : 's'}.`);
         } catch (err) { UI.error(err.message || 'Could not send.'); }
     }
