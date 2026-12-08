@@ -188,6 +188,10 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.click('[data-rq-mail]'); await page.waitForTimeout(500);
     const dlgText = await page.evaluate(() => [...document.querySelectorAll('[role="alertdialog"]')].pop()?.textContent || '');
     await page.evaluate(() => [...document.querySelectorAll('[role="alertdialog"] button')].find(b => /^Send$/.test(b.textContent.trim()))?.click()); await page.waitForTimeout(500);
+    const prog = await page.evaluate(() => ({ title: document.getElementById('rpTitle')?.textContent || '', pct: document.getElementById('rpPct')?.textContent || '', btn: Math.round(document.getElementById('rpBtn')?.getBoundingClientRect().height || 0) }));
+    await look('reminder progress done');
+    await page.evaluate(() => document.getElementById('rpBtn')?.click()); await page.waitForTimeout(300);
+    if (prog.title !== 'All reminders sent' || prog.pct !== '100%' || prog.btn < 44 || await page.evaluate(() => !!document.getElementById('reminderProgress'))) errors.push('reminder progress window wrong: ' + JSON.stringify(prog));
     let mailReq = null; try { mailReq = JSON.parse(mailBody); } catch (e) { /* none */ }
     if (!copied.includes('Alpha') || !copied.includes('Eli Dela Cruz') || !copied.includes('Group Report 1') || !copied.includes('Narrative 1') || copied.includes('Gamma') || !copied.includes('If you already did, ignore this message.') || /message me/i.test(copied)) errors.push('class reminder text wrong: ' + copied);
     if (remH.length !== 2 || Math.min(...remH) < 44 || !dlgText.includes('3 emails, one for each student') || !dlgText.includes('(120 left)') || !mailReq || mailReq.courseId !== 'C1') errors.push('class reminder email flow wrong: ' + JSON.stringify({ remH, dlgText, mailReq }));

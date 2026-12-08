@@ -1182,4 +1182,5 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Progress window while sending reminder emails
 - **What:** pressing Send in the Requirements reminder opens a small window with a progress bar and "Sent X of Y (Z%)". It updates after every 5 emails (the Worker still takes `count`, max 10). Stop (or closing the window) stops after the chunk in progress; Email again sends only the rest. Errors still say "Sent X of Y".
-- **Files:** js/requirement-reminder.js. **Tests:** run-tests, phone-check (light, axe). **Deploy:** site files only (sw v220), no Worker or Apps Script change.
+- **Look (v221):** paper-plane icon, big percent, bar, "X of Y sent · Z left", keep-open hint. At the end the window stays open with the result (green check "All reminders sent", or amber "Not all were sent" with the reason) and a Close button; Stop mid-way closes it.
+- **Files:** js/requirement-reminder.js. **Tests:** run-tests, phone-check (light, dark, axe; checks the finished window). **Deploy:** site files only (sw v221), no Worker or Apps Script change.
