@@ -68,6 +68,18 @@ export async function effectiveForStudent(env, courseIds, studentId) {
     } catch (e) { return new Map(); }
 }
 
+// The same effective scores for a whole class: { eff: Map "assessmentId|studentId" -> score, max: Map assessmentId -> max }.
+// Used by Exam Results to show the score that reaches the class record. A failure returns empty maps.
+export async function effectiveForCourse(env, courseId) {
+    try {
+        await ensureAssessmentCarry(env);
+        const a = await env.DB.prepare("SELECT Assessment_ID, Max_Score, Carry_To FROM Assessments WHERE Course_ID = ?").bind(courseId).all();
+        const sc = await env.DB.prepare("SELECT s.Assessment_ID, s.Student_ID, s.Score FROM Assessment_Scores s JOIN Assessments x ON x.Assessment_ID = s.Assessment_ID WHERE x.Course_ID = ? AND s.Score IS NOT NULL").bind(courseId).all();
+        const bonus = await bonusRowsOf(env, courseId);
+        return { eff: effectiveScores(a.results, sc.results, bonus), max: new Map((a.results || []).map(x => [x.Assessment_ID, Number(x.Max_Score)])) };
+    } catch (e) { return { eff: new Map(), max: new Map() }; }
+}
+
 export async function handleScores(request, env, path, url, corsHeaders) {
     if (path === "/api/assessments" || path === "/api/assessment-carry" || path === "/api/assessment-bonus" || path === "/api/student-summary" || path === "/api/class-summary") await ensureAssessmentCarry(env);
 

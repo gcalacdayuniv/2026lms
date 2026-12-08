@@ -1224,7 +1224,7 @@ export const CourseExam = {
             <tr class="border-t border-gray-100">
                 <td class="px-2 py-1.5 font-bold text-gray-800">${esc(s.name)} <span class="font-normal text-gray-500">${esc(s.studentNumber)}</span></td>
                 <td class="px-2 py-1.5 ${s.status === 'Completed' || s.status === 'Scanned' ? 'text-green-700' : 'text-gray-500'}">${esc(s.status)}${s.submitReason === 'away' ? '<div class="text-[10px] font-bold text-red-700">Away too long: auto-submitted</div>' : s.submitReason === 'session-takeover' ? '<div class="text-[10px] font-bold text-red-700">Signed in on another device: auto-submitted</div>' : s.submitReason === 'focus-lost' ? '<div class="text-[10px] font-bold text-red-700">Left the exam screen: auto-submitted</div>' : s.submitReason === 'camera-off' ? '<div class="text-[10px] font-bold text-red-700">Camera turned off: auto-submitted</div>' : ''}${s.submitReason && s.submitReason !== 'time' ? `<button type="button" class="er-continue-btn mt-0.5 mr-2 text-[11px] font-bold text-emerald-700 underline" data-student-id="${esc(s.studentId)}" data-name="${esc(s.name)}">Let continue</button>` : ''}${s.photos ? `<button type="button" class="er-photos-btn mt-0.5 text-[11px] font-bold text-blue-700 underline" data-student-id="${esc(s.studentId)}" data-name="${esc(s.name)}"><i class="fa-solid fa-camera mr-1" aria-hidden="true"></i>${AppState.user.isAdmin ? `Photos (${s.photos})` : 'Face photo'}</button>` : ''}</td>
-                <td class="px-2 py-1.5 text-right">${s.score === null ? '-' : `${s.score} / ${s.max}`}</td>
+                <td class="px-2 py-1.5 text-right">${s.score === null ? '-' : `${s.score} / ${s.max}`}${s.recorded != null ? `<div class="text-[10px] font-bold text-blue-700" title="Class record score: bonus points and extra points carried in from another assessment are included">Recorded: ${s.recorded}${s.recordedMax != null ? ` / ${s.recordedMax}` : ''}</div>` : ''}</td>
                 <td class="px-2 py-1.5 text-right font-bold">${fmt(s.percent, '%')}</td>
                 <td class="px-2 py-1.5 text-right">${s.minutes === null ? '-' : s.minutes + ' min'}</td>
                 <td class="px-2 py-1.5 min-w-[9rem]">${reviewCell(s)}</td>
@@ -1265,8 +1265,8 @@ export const CourseExam = {
         const d = CourseExam.resultsData;
         if (!d) return;
         const cell = csvCell;
-        const lines = [['Student', 'Student number', 'Status', 'Score', 'Max', 'Percent', 'Minutes', 'Times away', 'Seconds away', 'Photos', 'Review', 'Review notes'].join(',')]
-            .concat(d.students.map(s => [s.name, s.studentNumber, s.status, s.score ?? '', s.max ?? '', s.percent ?? '', s.minutes ?? '', s.awayCount ?? '', s.awaySeconds ?? '', s.photos ?? '', (s.review && s.review.level) || '', ((s.review && s.review.reasons) || []).join('; ')].map(cell).join(',')));
+        const lines = [['Student', 'Student number', 'Status', 'Score', 'Max', 'Percent', 'Minutes', 'Times away', 'Seconds away', 'Photos', 'Review', 'Review notes', 'Recorded score'].join(',')]
+            .concat(d.students.map(s => [s.name, s.studentNumber, s.status, s.score ?? '', s.max ?? '', s.percent ?? '', s.minutes ?? '', s.awayCount ?? '', s.awaySeconds ?? '', s.photos ?? '', (s.review && s.review.level) || '', ((s.review && s.review.reasons) || []).join('; '), s.recorded ?? ''].map(cell).join(',')));
         const name = (d.title || 'exam').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'exam';
         downloadCsv(`${name}_results.csv`, lines.join('\r\n'));
     },

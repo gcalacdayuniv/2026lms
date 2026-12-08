@@ -333,6 +333,22 @@ const rvS2 = (rv.students || []).find(x => x.studentId === 'S2');
 ok('results count times away and give review hints', rvS2 && rvS2.awayCount >= 2 && rvS2.review.level !== 'none' && rvS2.review.reasons.length > 0 && rv.reviewCount >= 1, JSON.stringify(rvS2));
 ok('results say how many can continue', rv.continuable >= 1, String(rv.continuable));
 ok('students cannot continue everyone', (await call('POST', '/api/exam-continue-all', { token: devC.j.token, body: { classExamId: ceId } })).s === 403);
+{
+  // Exam Results: the score that reaches the class record (bonus points) is shown next to the exam's own score
+  const cx = sql.prepare("select Assessment_ID a, Course_ID c from Class_Exams where Class_Exam_ID = ?").get(ceId);
+  const done = (rv.students || []).find(x => x.status === 'Completed' && x.score !== null);
+  if (cx && cx.a && done) {
+    sql.prepare('update Assessments set Max_Score = 10 where Assessment_ID = ?').run(cx.a);
+    await call('GET', '/api/assessment-bonus?assessmentId=' + cx.a, { token: L1 });
+    sql.prepare("insert into Assessment_Bonus(Assessment_ID,Slot,Label,Points,Students) values(?,?,?,?,?)").run(cx.a, 1, '', 1, JSON.stringify([done.studentId]));
+    const rb = (await call('GET', '/api/exam-results?classExamId=' + ceId, { token: L1 })).j;
+    const bs = rb.students.find(x => x.studentId === done.studentId), others = rb.students.filter(x => x.studentId !== done.studentId);
+    const rec = sql.prepare("select Score s, (select Max_Score from Assessments where Assessment_ID = ?) m from Assessment_Scores where Assessment_ID = ? and Student_ID = ?").get(cx.a, cx.a, done.studentId);
+    ok('exam results: a bonus shows as Recorded next to the exam score, summary unchanged', rec && bs.score === done.score && (rec.s + 1 > rec.m ? bs.recorded === rec.m : bs.recorded === rec.s + 1) && rb.summary.average === rv.summary.average, JSON.stringify([bs, rec]));
+    ok('exam results: students without a bonus show no Recorded', others.every(x => x.recorded === undefined), JSON.stringify(others.map(x => [x.studentId, x.recorded])));
+    sql.prepare("delete from Assessment_Bonus where Assessment_ID = ?").run(cx.a);
+  } else ok('exam results: recorded test has a completed student and an assessment', false, JSON.stringify([cx, done]));
+}
 ok('another lecturer cannot continue everyone', (await call('POST', '/api/exam-continue-all', { token: l2.j.token, body: { classExamId: ceId } })).s === 403);
 const all = await call('POST', '/api/exam-continue-all', { token: L1, body: { classExamId: ceId } });
 ok('lecturer lets all auto-submitted continue', all.s === 200 && all.j.count >= 1 && sql.prepare("select Status s from Exam_Assignments where Student_ID='S2' and Class_Exam_ID=?").get(ceId).s === 'Pending', JSON.stringify(all.j));

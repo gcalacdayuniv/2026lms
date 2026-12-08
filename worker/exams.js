@@ -8,6 +8,7 @@ import { ASSESSMENT_TERMS, ASSESSMENT_CATEGORIES } from './constants.js';
 import { DATE_RE } from './attendance.js';
 import { ensureExamSecurity, secureApplies } from './exam-photos.js';
 import { scannedResults } from './exam-scan-results.js';
+import { effectiveForCourse } from './scores.js';
 import { ensureSessions, finishAttempt, sweepAway, reviewOf } from './exam-session.js';
 import { questionPoints, examMaxPoints, essayIndexes, scoreExam, studentQuestion, questionStats, scoreSummary, itemAnalysis, finalScoreOf, reviewQuestion } from './grading.js';
 
@@ -671,6 +672,17 @@ export async function handleExams(request, env, path, url, corsHeaders) {
         if (scanOnly.length) {
             scanOnly.forEach(s => students.push(scanRow(s)));
             students.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        }
+
+        // The score that reaches the class record (bonus points + extra points carried in from another assessment), when it differs
+        // from the exam's own score: shown as "Recorded" next to it. The summary above stays the exam's own result.
+        if (ce.Assessment_ID) {
+            const { eff, max } = await effectiveForCourse(env, ce.Course_ID);
+            const recMax = max.get(ce.Assessment_ID);
+            for (const st of students) {
+                const rec = eff.get(`${ce.Assessment_ID}|${st.studentId}`);
+                if (st.score !== null && rec !== undefined && Math.abs(rec - Number(st.score)) > 1e-9) { st.recorded = rec; st.recordedMax = recMax ?? null; }
+            }
         }
 
         const summary = scoreSummary(done.map(r => ({ score: Number(r.Final_Score) || 0, max: Number(r.Max_Score) || 0 }))
