@@ -15,7 +15,7 @@ const MAX_CHUNK_BODY_BYTES = 4 * 1024 * 1024;
 // Largest total base64 size accepted across all pieces (25 MB file).
 const MAX_TOTAL_BASE64_CHARS = 36 * 1024 * 1024;
 
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt']);
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt']);
 const TERMS = ['MidTerm', 'FinalTerm'];
 const TYPES = ['file', 'url'];
 const MIME_RE = /^[A-Za-z0-9][\w.+-]*\/[A-Za-z0-9][\w.+-]*$/;
@@ -59,10 +59,10 @@ function validateMeta(meta) {
     }
     const ext = filename.includes('.') ? filename.split('.').pop().toLowerCase() : '';
     if (!ALLOWED_EXTENSIONS.has(ext)) {
-        throw new UploadError('File type not allowed. Use PDF, Word or PowerPoint files.');
+        throw new UploadError('File type not allowed. Use PDF, Word, PowerPoint or Excel files.');
     }
     if (type === 'url' && ext !== 'txt') throw new UploadError('Invalid link submission.');
-    if (type === 'file' && ext === 'txt') throw new UploadError('File type not allowed. Use PDF, Word or PowerPoint files.');
+    if (type === 'file' && ext === 'txt') throw new UploadError('File type not allowed. Use PDF, Word, PowerPoint or Excel files.');
 
     if (mimeType != null && mimeType !== '' && (typeof mimeType !== 'string' || mimeType.length > 100 || !MIME_RE.test(mimeType))) {
         throw new UploadError('Invalid file type.');

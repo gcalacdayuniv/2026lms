@@ -1189,3 +1189,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **What:** in Manage Exams > Results, the Students table shows **Recorded: X / M** (blue, under the exam score) when the score in the class record differs from the exam's own score: bonus points and extra points carried in from another assessment, capped at the assessment max. The tiles, average, spread and question analysis stay the exam's own result. The CSV export has a **Recorded score** column.
 - **Code:** `effectiveForCourse` in worker/scores.js (same `effectiveScores` as the summaries), used by `GET /api/exam-results` (worker/exams.js, fields `recorded`, `recordedMax` only when different and the exam has an assessment); js/course-exam.js.
 - **Tests:** worker.test.mjs (bonus shows Recorded, others none, summary unchanged). **Deploy:** Worker + site files (sw v222). No table or secret change.
+
+## Spreadsheet uploads
+- **What:** the upload form (student and lecturer) also accepts Excel and CSV files: `.xls`, `.xlsx`, `.csv`, besides PDF, Word and PowerPoint. Allowed list: `ALLOWED_EXTENSIONS` in worker/uploads.js; file picker `accept` in js/components-dashboard.js. Other types (e.g. .exe) are still refused.
+- **Tests:** worker.test.mjs (xlsx/xls/csv accepted, .exe refused). **Deploy:** Worker + site files (sw v223); no Apps Script change (Drive stores any mime type).

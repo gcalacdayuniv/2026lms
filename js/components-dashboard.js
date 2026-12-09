@@ -541,7 +541,7 @@ const DashboardUI = {
                     </div>
                     <div id="fileInputContainer">
                         <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Upload File</label>
-                        <input type="file" id="submitFileInput" required accept=".pdf,.doc,.docx,.ppt,.pptx" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 outline-none bg-gray-50 text-sm">
+                        <input type="file" id="submitFileInput" required accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 outline-none bg-gray-50 text-sm">
                     </div>
                     <div id="urlInputContainer" class="hidden">
                         <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Link URL</label>

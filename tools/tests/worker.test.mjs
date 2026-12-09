@@ -664,6 +664,9 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('lecturer uploads for a student with a group member', g.s === 201, JSON.stringify(g));
   ok('group upload saved for the student and the member', rows('S1').length === 1 && rows('S2').length === 1);
   ok('lecturer upload is not marked as such in the description', !rows('S1')[0].d.includes('lecturer') && rows('S2')[0].d.includes('[Included Members:'));
+  for (const [fn, mt] of [['sheet.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], ['old.xls', 'application/vnd.ms-excel'], ['data.csv', 'text/csv']])
+    ok('spreadsheet upload allowed: ' + fn, (await up(L1, { filename: fn, mimeType: mt, title: 'Sheet ' + fn })).s === 201);
+  ok('an unknown file type is still refused', (await up(L1, { filename: 'run.exe', mimeType: 'application/octet-stream', title: 'Bad' })).s === 400);
   ok('another lecturer cannot upload for this class', (await up(l2.j.token, {})).s === 403);
   ok('lecturer cannot upload for a student not enrolled', (await up(L1, { studentId: 'S3' })).s === 403);
   sql.exec("update Enrollments set Group_Name='G2' where Student_ID='S2'");
