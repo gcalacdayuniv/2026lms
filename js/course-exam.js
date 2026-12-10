@@ -12,10 +12,10 @@ import { ExamReview } from './exam-review.js';
 import { showPrintPreview } from './print-preview.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { csvCell, downloadCsv } from './download-utils.js';
-import { scannableItems, buildSets, buildSetsHtml } from './exam-sets.js';
+import { scannableItems, buildSets, buildSetsHtml, MAX_SETS } from './exam-sets.js';
 import { buildScanSets } from './scan-items.js';
 import { buildScanPaperHtml } from './scan-paper.js';
-import { getSetCount, saveSetCount, printExamAnswerSheet } from './sheet-print.js';
+import { getSetCount, printExamAnswerSheet } from './sheet-print.js';
 import { MAX_CHOICES } from './omr-sheet.js';
 import { ExamSecure } from './exam-secure.js';
 import { ExamPhotoReview } from './exam-photo-review.js';
@@ -382,7 +382,6 @@ export const CourseExam = {
     },
 
     handleChanges: async (e) => {
-        if (e.target.id === 'printExamSets') { CourseExam.fillPrintSets(); return; }
         if (e.target.classList && e.target.classList.contains('list-secure-sel')) {
             const sel = e.target;
             try {
@@ -1555,13 +1554,10 @@ export const CourseExam = {
                         <button type="button" id="closePrintExamBtn" aria-label="Close" class="text-gray-400 hover:text-gray-800"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
                     <label for="printExamPaper" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Paper size (questions, keys, answer sheet)</label>
                     <select id="printExamPaper" class="w-full px-2 py-2 border border-gray-300 rounded-md text-sm bg-white mb-3"><option value="a4">A4</option><option value="letter">Letter</option><option value="legal">Legal</option></select>
-                    <label for="printExamSets" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Sets</label>
-                    <select id="printExamSets" class="w-full px-2 py-2 border border-gray-300 rounded-md text-sm bg-white mb-3">
-                        <option value="1">1 set</option><option value="2">2 sets (A-B)</option><option value="3">3 sets (A-C)</option>
-                        <option value="4">4 sets (A-D)</option><option value="5">5 sets (A-E)</option><option value="6">6 sets (A-F)</option>
+                    <label for="printExamSet" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Set to print</label>
+                    <select id="printExamSet" class="w-full px-2 py-2 border border-gray-300 rounded-md text-sm bg-white mb-3">
+                        <option value="-1">No set (one paper)</option>${[...'ABCDEF'].map((l, k) => `<option value="${k}">Set ${l}</option>`).join('')}
                     </select>
-                    <div id="printExamSetWrap" class="hidden"><label for="printExamSet" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Print set</label>
-                    <select id="printExamSet" class="w-full px-2 py-2 border border-gray-300 rounded-md text-sm bg-white mb-3"></select></div>
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="printExamPapersBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-md text-sm font-bold"><i class="fa-solid fa-print mr-1" aria-hidden="true"></i>Questions</button>
                         <button type="button" id="printExamKeysBtn" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-md text-sm font-bold"><i class="fa-solid fa-key mr-1" aria-hidden="true"></i>Answer keys</button>
@@ -1572,7 +1568,7 @@ export const CourseExam = {
                         <div class="flex items-end gap-2">
                             <button type="button" id="printExamSheetBtn" class="flex-1 bg-gray-800 hover:bg-gray-900 text-white px-3 py-2 rounded-md text-sm font-bold"><i class="fa-solid fa-table-cells mr-1" aria-hidden="true"></i>Answer sheet (bubbles)</button>
                         </div>
-                        <p class="text-[11px] text-gray-500 mt-2">Students shade this sheet; scan it from Scan Answer Sheets. It shows SET circles when there are 2 or more sets.</p>
+                        <p class="text-[11px] text-gray-500 mt-2">Students shade this sheet; scan it from Scan Answer Sheets. <span id="printExamSheetNote"></span></p>
                     </div>
                 </div>`;
             document.body.appendChild(m);
@@ -1583,10 +1579,12 @@ export const CourseExam = {
         let total = 0;
         try { total = JSON.parse((ex && ex.ExamData) || '[]').length; } catch (err) { total = 0; }
         CourseExam.printScannable = items.length > 0;
-        document.getElementById('printExamSets').value = String(getSetCount(examId, 4));
+        const setCount = getSetCount(examId, 4);
+        document.getElementById('printExamSet').value = setCount > 1 ? '0' : '-1';
+        const note = document.getElementById('printExamSheetNote');
+        if (note) note.textContent = setCount > 1 ? `The sheet has SET circles A-${'ABCDEF'[setCount - 1]} (change this in Scanner setup).` : 'The sheet has no SET circles (set the number of sets in Scanner setup).';
         document.getElementById('printExamSheetWrap').classList.toggle('hidden', !items.length);
         bindPaperSelect(document.getElementById('printExamPaper'));
-        CourseExam.fillPrintSets();
         m.classList.remove('hidden');
     },
 
@@ -1602,11 +1600,13 @@ export const CourseExam = {
         try { rows = JSON.parse(ex.ExamData || '[]'); } catch (e) { rows = []; }
         const questions = fromExamData(rows);
         if (!questions.length) { UI.warning('This exam has no questions to print.'); return; }
-        const count = Number((document.getElementById('printExamSets') || {}).value) || 1;
-        saveSetCount(examId, count);
+        // One picker: "No set" prints the exam as written without a SET label; a letter prints that set (labelled). Every set is built
+        // from the exam ID + its letter only, so set A-D are the same whatever number of sets the Scanner setup has.
+        const pick = Number((document.getElementById('printExamSet') || {}).value);
+        const count = pick >= 0 ? MAX_SETS : 1;
+        const set = pick >= 0 ? Math.min(MAX_SETS - 1, pick) : 0;
         const paperSize = (document.getElementById('printExamPaper') || {}).value || 'a4';
         savePaper(paperSize);
-        const set = Math.min(count - 1, Math.max(0, Number((document.getElementById('printExamSet') || {}).value) || 0));
         const title = String(ex.Title || '');
         // First title line = the course line saved with the exam; exams without one use the name of the class open now.
         const courseId = window.location.hash.startsWith('#class-') ? window.location.hash.replace('#class-', '') : '';
@@ -1649,24 +1649,11 @@ export const CourseExam = {
     printSheet: async (examId) => {
         const ex = CourseExam.exams.find(e => e.Exam_ID === examId);
         if (!ex) return;
-        const count = Number((document.getElementById('printExamSets') || {}).value) || 1;
-        saveSetCount(examId, count);
+        const count = getSetCount(examId, 4);   // the sheet's SET circles follow the Scanner setup
         const paper = (document.getElementById('printExamPaper') || {}).value || 'a4';
         const copies = Number((document.getElementById('printExamCopies') || {}).value) === 2 ? 2 : 1;
         const err = await printExamAnswerSheet(ex, { sets: count, paper, copies, course: String(ex.Course || '').trim() || await CourseExam.classCourseTitle() });
         if (err) UI.warning(err);
-    },
-
-    // The "Print set" list follows the number of sets: 2 sets = A-B, 3 sets = A-C ...
-    fillPrintSets: () => {
-        const count = Number((document.getElementById('printExamSets') || {}).value) || 1;
-        const sel = document.getElementById('printExamSet');
-        const wrap = document.getElementById('printExamSetWrap');
-        if (!sel || !wrap) return;
-        const keep = sel.value;
-        sel.innerHTML = Array.from({ length: count }, (_, k) => `<option value="${k}">Set ${'ABCDEF'[k]}</option>`).join('');
-        if (Number(keep) < count) sel.value = keep;
-        wrap.classList.toggle('hidden', count < 2);
     },
 
     archiveExam: async (examId, archived) => {

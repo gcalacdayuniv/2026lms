@@ -463,13 +463,17 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         const data = JSON.stringify([[1, 'Q1', ['a', 'b'], 0, '', false, 'mc', false]]);
         CourseExam.exams = [{ Exam_ID: 'PX1', Title: 'Print test', Course: 'IT101', ExamData: data }];
         CourseExam.openPrintDialog('PX1');
+        const oneSet = !document.getElementById('printExamSets') && document.getElementById('printExamSet').options.length === 7 && document.getElementById('printExamSet').getBoundingClientRect().height >= 36;
+        document.getElementById('printExamSet').value = '2';   // Set C
         await CourseExam.printExam('PX1', false);
         await new Promise(r => setTimeout(r, 500));
+        const setLabel = /Set C/i.test((document.getElementById('printPreviewOverlay') || {}).textContent || '');
         const inPreview = !!document.getElementById('printPreviewOverlay');
         document.getElementById('closePrintPreviewBtn')?.click();
         const dlg = document.getElementById('printExamModal');
-        return { inPreview, back: !!dlg && !dlg.classList.contains('hidden') && !document.getElementById('printPreviewOverlay'), id: CourseExam.printingId };
+        return { oneSet, setLabel, inPreview, back: !!dlg && !dlg.classList.contains('hidden') && !document.getElementById('printPreviewOverlay'), id: CourseExam.printingId };
     });
+    if (!pe.oneSet || !pe.setLabel) errors.push('Print exam needs one Set picker that prints the chosen set: ' + JSON.stringify(pe));
     if (!pe.inPreview || !pe.back || pe.id !== 'PX1') errors.push('Back from print preview did not return to Print exam: ' + JSON.stringify(pe));
     await page.evaluate(() => document.getElementById('closePrintExamBtn')?.click());
 

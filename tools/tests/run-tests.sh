@@ -18,6 +18,7 @@ echo "== 3/4 Worker tests"
 node tools/tests/worker.test.mjs
 node tools/tests/participation.test.mjs
 node tools/tests/class-grade-calc.test.mjs
+node tools/tests/exam-sets-count.test.mjs
 echo "== 4/4 tailwind.css up to date"
 sh tools/build-css.sh --check
 for a in "$@"; do
