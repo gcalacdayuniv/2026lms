@@ -437,3 +437,22 @@ input#pgClock.pg-clock { font-size: 4.25rem !important; line-height: 1 !importan
 @media (orientation: landscape) and (max-height: 600px) {
     #toastHost { top: 50% !important; bottom: auto !important; left: 50% !important; right: auto !important; transform: translate(-50%, -50%); width: min(28rem, calc(100vw - 8rem)); }
 }
+
+/* Sending reminders: a paper plane glides across the sky while emails go out (js/requirement-reminder.js). */
+.rp-sky { position: relative; height: 72px; overflow: hidden; border-radius: 16px; background: linear-gradient(180deg, #dbeafe, #eff6ff); }
+html[data-theme="dark"] .rp-sky { background: linear-gradient(180deg, #1e3a8a, #172554); }
+.rp-sky .rp-cloud { position: absolute; width: 44px; height: 14px; border-radius: 999px; background: rgba(255,255,255,.85); animation: rp-cloud 5s linear infinite; }
+html[data-theme="dark"] .rp-sky .rp-cloud { background: rgba(255,255,255,.18); }
+.rp-sky .rp-cloud.c1 { top: 14px; right: -50px; }
+.rp-sky .rp-cloud.c2 { top: 46px; right: -50px; width: 30px; height: 10px; animation-duration: 3.4s; animation-delay: -1.5s; }
+.rp-sky .rp-trail { position: absolute; left: 0; right: 0; top: 50%; border-top: 3px dotted rgba(37,99,235,.35); }
+.rp-sky .rp-plane { position: absolute; left: 0; top: 50%; margin-top: -16px; font-size: 28px; color: #2563eb; animation: rp-fly 2.6s ease-in-out infinite; filter: drop-shadow(0 3px 2px rgba(0,0,0,.2)); }
+html[data-theme="dark"] .rp-sky .rp-plane { color: #93c5fd; }
+@keyframes rp-fly { 0% { transform: translate(-40px, 8px) rotate(-8deg); opacity: 0; } 15% { opacity: 1; } 50% { transform: translate(150px, -10px) rotate(4deg); } 85% { opacity: 1; } 100% { transform: translate(340px, 6px) rotate(-6deg); opacity: 0; } }
+@keyframes rp-cloud { from { transform: translateX(0); } to { transform: translateX(-420px); } }
+.rp-bar-live > div { position: relative; min-width: 6px; overflow: hidden; }
+.rp-bar-live > div::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: translateX(-100%); animation: rp-shimmer 1.4s ease-in-out infinite; }
+@keyframes rp-shimmer { to { transform: translateX(100%); } }
+.rp-pulse { animation: rp-pulse 1.6s ease-in-out infinite; }
+@keyframes rp-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .rp-sky .rp-plane { animation: none; left: 50%; margin-left: -14px; } .rp-sky .rp-cloud, .rp-bar-live > div::after, .rp-pulse { animation: none; } }

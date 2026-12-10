@@ -91,10 +91,10 @@ export const RequirementReminder = {
             const o = UI.overlay({
                 id: 'reminderProgress', label: 'Sending reminder emails', z: 420, padClass: 'p-4',
                 panelClass: 'bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 text-center', onClose: () => { if (!finished) stopped = true; },
-                html: `<div id="rpIcon" class="mx-auto mb-3 w-14 h-14 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></div>
+                html: `<div id="rpIcon" class="rp-sky mb-3" aria-hidden="true"><span class="rp-cloud c1"></span><span class="rp-cloud c2"></span><div class="rp-trail"></div><i class="fa-solid fa-paper-plane rp-plane"></i></div>
                     <h3 id="rpTitle" class="text-lg font-black text-gray-900">Sending reminders</h3>
                     <p id="rpPct" class="text-4xl font-black text-blue-600 mt-2" aria-hidden="true">0%</p>
-                    <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden mt-3" role="progressbar" aria-label="Emails sent" aria-valuemin="0" aria-valuemax="${people}" aria-valuenow="0" id="rpBar"><div id="rpFill" class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width:0%"></div></div>
+                    <div class="rp-bar-live w-full bg-gray-200 rounded-full h-3 overflow-hidden mt-3" role="progressbar" aria-label="Emails sent" aria-valuemin="0" aria-valuemax="${people}" aria-valuenow="0" id="rpBar"><div id="rpFill" class="bg-blue-600 h-3 rounded-full transition-all duration-500" style="width:0%"></div></div>
                     <p id="rpText" class="text-sm font-bold text-gray-700 mt-3" aria-live="polite">0 of ${people} sent</p>
                     <p id="rpHint" class="text-xs text-gray-500 mt-1">Please keep this screen open.</p>
                     <button type="button" id="rpBtn" data-overlay-close class="mt-5 w-full min-h-[44px] rounded-md border border-gray-300 text-sm font-bold text-gray-700 hover:bg-gray-50">Stop</button>`
@@ -113,7 +113,7 @@ export const RequirementReminder = {
                 const tone = kind === 'ok' ? ['bg-green-100', 'text-green-600', 'fa-circle-check', 'bg-green-600'] : ['bg-amber-100', 'text-amber-600', 'fa-triangle-exclamation', 'bg-amber-500'];
                 icon.className = `mx-auto mb-3 w-14 h-14 rounded-full ${tone[0]} ${tone[1]} flex items-center justify-center text-2xl`;
                 icon.innerHTML = `<i class="fa-solid ${tone[2]}" aria-hidden="true"></i>`;
-                fill.classList.remove('bg-blue-600'); fill.classList.add(tone[3]);
+                q('#rpBar').classList.remove('rp-bar-live'); fill.classList.remove('bg-blue-600'); fill.classList.add(tone[3]);
                 q('#rpPct').classList.remove('text-blue-600'); q('#rpPct').classList.add(tone[1]);
                 q('#rpTitle').textContent = title; q('#rpHint').textContent = hint;
                 const btn = q('#rpBtn'); btn.textContent = 'Close'; btn.className = 'mt-5 w-full min-h-[44px] rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700';
