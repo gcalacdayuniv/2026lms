@@ -1220,3 +1220,6 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - **What:** the Print exam dialog has one **Set to print** picker: *No set (one paper)* or Set A-F. The "number of sets" select is gone from Print. A chosen set prints with its "SET X" label; "No set" prints the exam as written with no label. The number of sets is kept in **Scanner setup** only (`scnSetCount`, set bubbles on the answer sheet: a sheet for 4 sets has no E bubble). The Answer sheet button in Print uses that saved count (note under the button: "The sheet has SET circles A-D (change this in Scanner setup)").
 - **Why it is safe:** every set is built from the exam ID + its letter only, so sets A-D are identical whatever the count (tools/tests/exam-sets-count.test.mjs checks keys for count 4 vs 6, scanner sets and paper sets). Print now builds with 6 when a set is chosen.
 - **Files:** js/course-exam.js (dialog, `printExam`, `printSheet`; `fillPrintSets` removed). **Tests:** exam-sets-count.test.mjs, phone-check.cjs (one picker, prints Set C). **Deploy:** site files only (sw v228).
+
+## Email button label (v229)
+- The class reminder button said "Email (BCC)", left over from the first design. Emails go one per student (no BCC), so it now says **Email**. Label in js/upload-requirements.js; docs and map wording corrected. **Deploy:** site files only (sw v229).

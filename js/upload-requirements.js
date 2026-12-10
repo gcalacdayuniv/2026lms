@@ -56,7 +56,7 @@ export const Requirements = {
                 <p class="text-xs font-bold text-blue-900 mb-1.5">Remind the class about everything not yet submitted</p>
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" data-rq-copy class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-copy mr-1" aria-hidden="true"></i>Copy message</button>
-                    <button type="button" data-rq-mail class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-envelope mr-1" aria-hidden="true"></i>Email (BCC)</button>
+                    <button type="button" data-rq-mail class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-envelope mr-1" aria-hidden="true"></i>Email</button>
                 </div></div>` : ''}
             ${rows.length ? `<ul class="space-y-3">${rows.map(Requirements.cardHtml).join('')}</ul>`
                 : emptyState({ icon: 'fa-regular fa-clipboard', title: 'No requirements yet', hint: 'Add what each group or student must submit, with a deadline, to see who has not submitted.', compact: true })}`;

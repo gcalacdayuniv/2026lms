@@ -168,7 +168,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!rq.card || !rq.passed || rq.selected !== 'true' || !rq.upHidden) errors.push('requirements tab wrong: ' + JSON.stringify(rq));
     await look('requirements list');
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(500);
-    // Reminder for the whole class: copy message (groups by name, students by name), one confirmed BCC email run.
+    // Reminder for the whole class: copy message (groups by name, students by name), one confirmed email run.
     await page.click('[data-rq-back]'); await page.waitForTimeout(500);
     await page.evaluate(() => { window.__copied = ''; window.__failWrite = false; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; }, write: async (items) => { if (window.__failWrite) throw new Error('refused'); window.__copied = await (await items[0].getType('text/plain')).text(); } }, configurable: true }); });
     let mailBody = null; page.on('request', rq => { if (rq.url().includes('/api/class-reminder-email')) mailBody = rq.postData(); });
