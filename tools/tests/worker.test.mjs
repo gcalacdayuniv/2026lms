@@ -1193,6 +1193,34 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('a negative score is refused', neg.s === 400, String(neg.s));
   const stu = await call('GET', '/api/practical-grades?courseId=C1', { token: await signToken(env, 'S1') });
   ok('a student cannot read practical grades', stu.s === 403, String(stu.s));
+  // Send to Record Scores later, and delete (one student, then the whole activity)
+  {
+    const asm = sql.prepare("select Assessment_ID a from Assessments where Course_ID = 'C1' limit 1").get();
+    if (!asm) ok('practical copy/delete: the class has an assessment', false);
+    else {
+      sql.exec("delete from Practical_Grades where Activity = 'Late Copy'");
+      await call('POST', '/api/practical-grade-save', { token: L1, body: body({ activity: 'Late Copy', maxScore: 20, entries: [{ studentId: 'S1', score: 12 }, { studentId: 'S2', score: 9 }] }) });
+      const sc = (id) => { const r = sql.prepare('select Score s from Assessment_Scores where Assessment_ID = ? and Student_ID = ?').get(asm.a, id); return r ? r.s : null; };
+      sql.prepare('delete from Assessment_Scores where Assessment_ID = ? and Student_ID in (?, ?)').run(asm.a, 'S1', 'S2');
+      ok('saved without a link: Record Scores has nothing yet', sc('S1') === null);
+      const cp = await call('POST', '/api/practical-copy-scores', { token: L1, body: { courseId: 'C1', activity: 'Late Copy', assessmentId: asm.a } });
+      ok('send to Record Scores copies every grade of the activity', cp.s === 200 && cp.j.copied === 2 && sc('S1') === 12 && sc('S2') === 9, JSON.stringify([cp.j, sc('S1'), sc('S2')]));
+      ok('the grades remember their assessment', sql.prepare("select count(*) n from Practical_Grades where Activity = 'Late Copy' and Assessment_ID = ?").get(asm.a).n === 2);
+      ok('another lecturer cannot copy or delete', (await call('POST', '/api/practical-copy-scores', { token: l2.j.token, body: { courseId: 'C1', activity: 'Late Copy', assessmentId: asm.a } })).s === 403 && (await call('POST', '/api/practical-grade-delete', { token: l2.j.token, body: { courseId: 'C1', activity: 'Late Copy' } })).s === 403);
+      ok('an assessment of another class is refused', (await call('POST', '/api/practical-copy-scores', { token: L1, body: { courseId: 'C1', activity: 'Late Copy', assessmentId: 'nope' } })).s === 400);
+      sql.prepare('update Assessment_Scores set Score = 11 where Assessment_ID = ? and Student_ID = ?').run(asm.a, 'S2');   // changed by hand after copying
+      const d1 = await call('POST', '/api/practical-grade-delete', { token: L1, body: { courseId: 'C1', activity: 'Late Copy', studentIds: ['S1'], removeScores: true } });
+      ok('delete one student: the grade and its unchanged score go', d1.s === 200 && d1.j.deleted === 1 && d1.j.scoresRemoved === 1 && sc('S1') === null && sc('S2') === 11, JSON.stringify([d1.j, sc('S1'), sc('S2')]));
+      const left = sql.prepare("select count(*) n from Practical_Grades where Activity = 'Late Copy'").get().n;
+      ok('the other student grade stays', left === 1);
+      const d2 = await call('POST', '/api/practical-grade-delete', { token: L1, body: { courseId: 'C1', activity: 'Late Copy', removeScores: true } });
+      ok('delete the activity: a hand-changed score is kept', d2.s === 200 && d2.j.deleted === 1 && d2.j.scoresRemoved === 1 && sc('S2') === 11 && sql.prepare("select count(*) n from Practical_Grades where Activity = 'Late Copy'").get().n === 0, JSON.stringify([d2.j, sc('S2')]));
+      ok('deleting a missing grade says so', (await call('POST', '/api/practical-grade-delete', { token: L1, body: { courseId: 'C1', activity: 'Late Copy' } })).s === 404);
+      const keep = await call('POST', '/api/practical-grade-save', { token: L1, body: body({ activity: 'Keep Scores', maxScore: 20, entries: [{ studentId: 'S1', score: 7 }] }) });
+      await call('POST', '/api/practical-grade-delete', { token: L1, body: { courseId: 'C1', activity: 'Keep Scores', removeScores: false } });
+      ok('delete without removeScores leaves Record Scores alone', keep.s === 200 && sql.prepare("select count(*) n from Practical_Grades where Activity = 'Keep Scores'").get().n === 0);
+    }
+  }
 }
 
 // ---- Student Today card: what is on today for the student's own classes

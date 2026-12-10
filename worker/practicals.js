@@ -15,7 +15,7 @@ const secs = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n)
 
 export async function handlePracticals(request, env, path, url, corsHeaders) {
     const TEMPLATE_PATHS = ['/api/practical-templates', '/api/practical-template-save', '/api/practical-template-delete'];
-    if (path !== '/api/practical-grades' && path !== '/api/practical-grade-save' && !TEMPLATE_PATHS.includes(path)) return null;
+    if (!['/api/practical-grades', '/api/practical-grade-save', '/api/practical-copy-scores', '/api/practical-grade-delete'].includes(path) && !TEMPLATE_PATHS.includes(path)) return null;
     await ensurePracticals(env);
 
     if (TEMPLATE_PATHS.includes(path)) {
@@ -129,6 +129,51 @@ export async function handlePracticals(request, env, path, url, corsHeaders) {
         }
         await env.DB.batch(st);
         return reply(corsHeaders, 200, { success: true, saved: rows.length, copied: assessmentId ? rows.filter(r => r.score !== null).length : 0 });
+    }
+
+    // Send the saved grades of one activity to an assessment in Record Scores (for grades saved without the link).
+    if (request.method === 'POST' && path === '/api/practical-copy-scores') {
+        const b = await request.json();
+        const courseId = clean(b.courseId, 80), activity = clean(b.activity, 80), assessmentId = clean(b.assessmentId, 80);
+        if (!courseId || !activity || !assessmentId) return reply(corsHeaders, 400, { error: 'Choose the activity and the assessment.' });
+        const ok = await env.DB.prepare('SELECT 1 AS ok FROM Assessments WHERE Assessment_ID = ? AND Course_ID = ?').bind(assessmentId, courseId).first();
+        if (!ok) return reply(corsHeaders, 400, { error: 'That assessment is not in this class.' });
+        const rows = ((await env.DB.prepare('SELECT Student_ID, Score FROM Practical_Grades WHERE Course_ID = ? AND Activity = ? AND Score IS NOT NULL').bind(courseId, activity).all()).results) || [];
+        if (!rows.length) return reply(corsHeaders, 400, { error: 'This activity has no grades to copy.' });
+        const st = [];
+        for (const r of rows) {
+            st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(assessmentId, r.Student_ID));
+            st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), assessmentId, r.Student_ID, r.Score));
+        }
+        st.push(env.DB.prepare('UPDATE Practical_Grades SET Assessment_ID = ? WHERE Course_ID = ? AND Activity = ?').bind(assessmentId, courseId, activity));
+        await env.DB.batch(st);
+        return reply(corsHeaders, 200, { success: true, copied: rows.length });
+    }
+
+    // Delete the saved grade of some students of an activity, or the whole activity (no studentIds). removeScores also takes the
+    // copied score out of Record Scores, but only where it still equals the activity's grade (a score changed by hand stays).
+    if (request.method === 'POST' && path === '/api/practical-grade-delete') {
+        const b = await request.json();
+        const courseId = clean(b.courseId, 80), activity = clean(b.activity, 80);
+        if (!courseId || !activity) return reply(corsHeaders, 400, { error: 'Choose the activity to delete.' });
+        const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(x => String(x)))].slice(0, 500) : null;
+        if (ids && !ids.length) return reply(corsHeaders, 400, { error: 'Choose who to delete.' });
+        const where = `Course_ID = ? AND Activity = ?${ids ? ` AND Student_ID IN (${ids.map(() => '?').join(',')})` : ''}`;
+        const args = ids ? [courseId, activity, ...ids] : [courseId, activity];
+        const rows = ((await env.DB.prepare(`SELECT Student_ID, Score, Assessment_ID FROM Practical_Grades WHERE ${where}`).bind(...args).all()).results) || [];
+        if (!rows.length) return reply(corsHeaders, 404, { error: 'That grade was not found.' });
+        const st = [];
+        let removed = 0;
+        if (b.removeScores) {
+            for (const r of rows) {
+                if (!r.Assessment_ID || r.Score === null || r.Score === undefined) continue;
+                st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ? AND Score = ?').bind(r.Assessment_ID, r.Student_ID, r.Score));
+                removed++;
+            }
+        }
+        st.push(env.DB.prepare(`DELETE FROM Practical_Grades WHERE ${where}`).bind(...args));
+        await env.DB.batch(st);
+        return reply(corsHeaders, 200, { success: true, deleted: rows.length, scoresRemoved: removed });
     }
     return null;
 }

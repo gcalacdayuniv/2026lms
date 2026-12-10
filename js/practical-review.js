@@ -55,6 +55,10 @@ export const PracticalReview = {
                     <select id="prvActivity" class="flex-1 min-w-0 border border-gray-300 rounded-md px-3 py-2 text-base bg-white"><option>Loading...</option></select>
                     <button type="button" id="prvExport" class="min-h-[44px] px-3 rounded-md bg-emerald-700 text-white text-sm font-bold whitespace-nowrap hover:bg-emerald-800"><i class="fa-solid fa-file-excel mr-1" aria-hidden="true"></i>Excel</button>
                 </div>
+                <div id="prvActions" class="hidden flex gap-2 mb-3">
+                    <button type="button" id="prvCopy" class="flex-1 min-h-[44px] px-3 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Send to Record Scores</button>
+                    <button type="button" id="prvDelAct" class="flex-1 min-h-[44px] px-3 rounded-md bg-red-50 text-red-700 border border-red-200 text-sm font-bold"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete activity</button>
+                </div>
                 <div id="prvFilters" class="hidden grid grid-cols-2 gap-2 mb-3">
                     <div><label for="prvDate" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Date</label>
                         <select id="prvDate" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"></select></div>
@@ -110,6 +114,7 @@ export const PracticalReview = {
         const s = PracticalReview.s, box = $('prvList'); if (!s || !box) return;
         const act = $('prvActivity').value, all = s.grades.filter(g => g.Activity === act);
         PracticalReview.paintFilters(all);
+        $('prvActions').classList.toggle('hidden', !all.length);
         const day = $('prvDate').value, grp = $('prvGroup').value, q = ($('prvSearch').value || '').trim().toLowerCase();
         const list = all.filter(g => (!day || dayOf(g.Updated_At) === day)
             && (!grp || (grp === '__solo' ? !g.Group_Name : g.Group_Name === grp))
@@ -135,8 +140,9 @@ export const PracticalReview = {
                     ${parts.length ? `<ul class="mt-2 space-y-1.5">${parts.map(p => `<li><div class="flex justify-between text-sm"><span class="font-medium text-gray-700">${escapeHtml(p.name)}</span><span class="font-bold tabular-nums">${num(p.score)} / ${num(p.max)}</span></div>
                         <div class="h-1.5 rounded bg-gray-100 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.max(0, Math.min(100, Number(p.max) ? p.score / p.max * 100 : 0))}%"></div></div></li>`).join('')}</ul>` : ''}
                     ${g.Notes && !parts.length ? `<p class="mt-2 text-sm text-gray-700 whitespace-pre-wrap">${escapeHtml(g.Notes)}</p>` : (g.Notes && g.Notes.split('\n').slice(1).join('\n') ? `<p class="mt-2 text-sm text-gray-700 whitespace-pre-wrap">${escapeHtml(g.Notes.split('\n').slice(1).join('\n'))}</p>` : '')}
-                    <div class="mt-2 flex items-center justify-between gap-2"><p class="text-xs text-gray-500">${escapeHtml(when(g.Updated_At))}${g.Timer_Seconds ? ` · time used ${fmt(g.Elapsed_Seconds || 0)} of ${fmt(g.Timer_Seconds)}` : ''}${g.Assessment_ID ? ' · copied to Record Scores' : ''}</p>
-                        <button type="button" data-prv-edit="${idx}" class="min-h-[44px] px-4 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button></div>
+                    <div class="mt-2 flex items-center justify-between gap-2"><p class="text-xs text-gray-500">${escapeHtml(when(g.Updated_At))}${g.Timer_Seconds ? ` · time used ${fmt(g.Elapsed_Seconds || 0)} of ${fmt(g.Timer_Seconds)}` : ''}${g.Assessment_ID ? ' · copied to Record Scores' : ' · not in Record Scores'}</p>
+                        <div class="flex gap-2 shrink-0"><button type="button" data-prv-del="${idx}" aria-label="Delete this grade" class="min-h-[44px] min-w-[44px] px-3 rounded-md bg-red-50 text-red-700 border border-red-200 text-sm font-bold"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                        <button type="button" data-prv-edit="${idx}" class="min-h-[44px] px-4 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-sm font-bold"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button></div></div>
                 </article>`;
             }).join('');
     },
@@ -154,6 +160,51 @@ export const PracticalReview = {
         if (btn) btn.disabled = false;
     },
 
+    // Delete one card (its students) or the whole activity. When the grade was copied to Record Scores, ask whether to take that score out too.
+    remove: async (rows, whole) => {
+        const s = PracticalReview.s; if (!s || !rows.length) return;
+        const act = rows[0].Activity, linked = rows.some(r => r.Assessment_ID && r.Score != null);
+        const who = whole ? `the whole activity "${act}" (${rows.length} grade${rows.length === 1 ? '' : 's'})` : (rows.length === 1 ? (rows[0].Name || rows[0].Student_ID) + "'s grade" : `the grade of ${rows.length} students`);
+        const okDel = await UI.confirm({ title: 'Delete grade?', message: `Delete ${who}? This cannot be undone.`, confirmText: 'Delete', danger: true });
+        if (!okDel) return;
+        let removeScores = false;
+        if (linked) removeScores = await UI.confirm({ title: 'Also remove it from Record Scores?', message: 'The copied score is removed only where it was not changed after copying.', confirmText: 'Remove it too', cancelText: 'Keep the score' });
+        try {
+            const r = await apiFetch('/api/practical-grade-delete', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, activity: act, studentIds: whole ? undefined : rows.map(x => x.Student_ID), removeScores }) });
+            UI.success(`Deleted ${r.deleted} grade${r.deleted === 1 ? '' : 's'}${r.scoresRemoved ? ` and ${r.scoresRemoved} score${r.scoresRemoved === 1 ? '' : 's'} in Record Scores` : ''}.`);
+            await PracticalReview.load();
+        } catch (e) { UI.error((e && e.message) || 'Could not delete.'); }
+    },
+
+    // Send every grade of the chosen activity to an assessment in Record Scores.
+    sendToScores: async () => {
+        const s = PracticalReview.s, act = $('prvActivity') && $('prvActivity').value; if (!s || !act) return;
+        let list = [];
+        try { list = (await apiFetch(`/api/assessments?courseId=${encodeURIComponent(s.courseId)}`)).assessments || []; } catch (e) { UI.error((e && e.message) || 'Could not load the assessments.'); return; }
+        if (!list.length) { UI.error('This class has no assessment yet. Create one in Record Scores first.'); return; }
+        const last = (s.grades.find(g => g.Activity === act && g.Assessment_ID) || {}).Assessment_ID || PracticalGrade.linkFor(s.courseId, act);
+        const o = UI.overlay({
+            id: 'prvCopyModal', label: 'Send to Record Scores', z: 420, padClass: 'p-4', panelClass: 'bg-white rounded-2xl shadow-xl w-full max-w-sm p-5',
+            html: `<h3 class="text-base font-black text-gray-900 mb-1">Send to Record Scores</h3>
+                <p class="text-sm text-gray-600 mb-3">Every grade of "${escapeHtml(act)}" replaces that student's score in the assessment you choose.</p>
+                <label for="prvCopyTo" class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Assessment</label>
+                <select id="prvCopyTo" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white mb-4">${list.map(a => `<option value="${escapeHtml(a.Assessment_ID)}" ${a.Assessment_ID === last ? 'selected' : ''}>${escapeHtml(a.Title || 'Untitled')} (${escapeHtml(String(a.Term || ''))}, ${a.Max_Score} pts)</option>`).join('')}</select>
+                <div class="flex gap-2"><button type="button" data-overlay-close class="min-h-[44px] px-4 rounded-md bg-gray-100 text-gray-700 font-bold">Cancel</button>
+                <button type="button" id="prvCopyGo" class="flex-1 min-h-[44px] rounded-md bg-blue-600 text-white font-bold hover:bg-blue-700">Send</button></div>`
+        });
+        const go = o.panel.querySelector('#prvCopyGo');
+        go.addEventListener('click', async () => {
+            go.disabled = true;
+            try {
+                const assessmentId = o.panel.querySelector('#prvCopyTo').value;
+                const r = await apiFetch('/api/practical-copy-scores', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, activity: act, assessmentId }) });
+                PracticalGrade.rememberLink(s.courseId, act, assessmentId);
+                o.close(); UI.success(`Sent ${r.copied} score${r.copied === 1 ? '' : 's'} to Record Scores.`);
+                await PracticalReview.load();
+            } catch (e) { go.disabled = false; UI.error((e && e.message) || 'Could not send the scores.'); }
+        });
+    },
+
     // Reopen a saved card in the grading screen with its criteria and scores; saving replaces the old grade.
     edit: (idx) => {
         const s = PracticalReview.s, c = s && s.shown && s.shown[idx]; if (!c) return;
@@ -168,6 +219,9 @@ export const PracticalReview = {
     init: () => {
         document.addEventListener('click', (e) => {
             if (e.target.closest('#prvExport')) { PracticalReview.exportXlsx(); return; }
+            if (e.target.closest('#prvCopy')) { PracticalReview.sendToScores(); return; }
+            if (e.target.closest('#prvDelAct')) { const s = PracticalReview.s, a = $('prvActivity') && $('prvActivity').value; if (s && a) PracticalReview.remove(s.grades.filter(g => g.Activity === a), true); return; }
+            const dl = e.target.closest('[data-prv-del]'); if (dl) { const c = PracticalReview.s && PracticalReview.s.shown && PracticalReview.s.shown[Number(dl.dataset.prvDel)]; if (c) PracticalReview.remove(c.rows, false); return; }
             const ed = e.target.closest('[data-prv-edit]'); if (ed) { PracticalReview.edit(Number(ed.dataset.prvEdit)); return; }
             if (e.target.closest('#openPracticalReviewBtn, #gcReview')) PracticalReview.open(window.location.hash.replace('#class-', ''));
         });

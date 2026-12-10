@@ -17,6 +17,9 @@ const DEFAULT_CRITERIA = [{ name: 'Content', max: 10 }, { name: 'Delivery', max:
 // Activity and Record Scores link are remembered for the day, so the next group starts with the same setup.
 const dayKey = (courseId) => `practical_day_${courseId}`;
 const readDay = (courseId) => { try { const v = JSON.parse(localStorage.getItem(dayKey(courseId))); return v && v.d === getLocalDateString() ? v : {}; } catch (e) { return {}; } };
+// Which assessment an activity was copied to, remembered per class and activity name (not only for the day).
+const linkKey = (courseId) => `practical_links_${courseId}`;
+const norm = (a) => String(a || '').trim().toLowerCase();
 const store = {
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
@@ -129,9 +132,12 @@ export const PracticalGrade = {
                     <button type="button" data-pg-mode="each" class="pg-mode flex-1 min-h-[44px] rounded-md border text-sm font-bold">Grade each member</button></div>` : ''}
                 <div id="pgGrades"></div>
 
-                <div class="sticky bottom-0 bg-white pt-3 pb-2 mt-4 border-t border-gray-200 flex gap-2">
+                <div class="sticky bottom-0 bg-white pt-3 pb-2 mt-4 border-t border-gray-200">
+                <p id="pgLinkLine" class="text-xs font-bold mb-2" aria-live="polite"></p>
+                <div class="flex gap-2">
                     <button type="button" data-overlay-close class="min-h-[48px] px-4 rounded-lg bg-gray-100 text-gray-700 font-bold hover:bg-gray-200">Close</button>
                     <button type="button" id="pgSave" class="flex-1 min-h-[48px] rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700"><i class="fa-solid fa-floppy-disk mr-1" aria-hidden="true"></i>Save grade</button>
+                </div>
                 </div>
             </div>`
         });
@@ -156,21 +162,35 @@ export const PracticalGrade = {
         const s = PracticalGrade.s; if (!s) return;
         try {
             const r = await apiFetch(`/api/assessments?courseId=${encodeURIComponent(s.courseId)}`);
-            s.assessments = r.assessments || [];
+            s.assessments = r.assessments || []; s.assessLoaded = true;
             const sel = $('pgAssessment'); if (!sel || PracticalGrade.s !== s) return;
-            const last = (s.edit ? s.edit.assessmentId : s.day.assessment) || '';
+            const last = (s.edit ? s.edit.assessmentId : (s.day.assessment || PracticalGrade.linkFor(s.courseId, ($('pgActivity') || {}).value))) || '';
             sel.innerHTML = '<option value="">Do not copy to Record Scores</option>' + s.assessments.map(a =>
                 `<option value="${escapeHtml(a.Assessment_ID)}" ${a.Assessment_ID === last ? 'selected' : ''}>${escapeHtml(a.Title || 'Untitled')} (${escapeHtml(String(a.Term || ''))}, ${a.Max_Score} pts)</option>`).join('');
             PracticalGrade.paintLinkNote();
         } catch (err) { /* the grade can still be saved without copying it */ }
     },
     paintLinkNote: () => PracticalGrade.paintSetupNote(),
+    linkFor: (courseId, activity) => { try { return (JSON.parse(store.get(linkKey(courseId)) || '{}') || {})[norm(activity)] || ''; } catch (e) { return ''; } },
+    rememberLink: (courseId, activity, assessmentId) => {
+        if (!norm(activity)) return;
+        let m = {}; try { m = JSON.parse(store.get(linkKey(courseId)) || '{}') || {}; } catch (e) { m = {}; }
+        if (assessmentId) m[norm(activity)] = assessmentId; else delete m[norm(activity)];
+        store.set(linkKey(courseId), JSON.stringify(m));
+    },
     // One line for the closed Setup box: activity, total points, link, number of criteria.
     paintSetupNote: () => {
         const s = PracticalGrade.s, n = $('pgSetupNote'); if (!s || !n) return;
         const act = ($('pgActivity') || {}).value || '', sel = $('pgAssessment'), o = sel && sel.options[sel.selectedIndex];
         const link = sel && sel.value && o ? 'linked to ' + o.textContent.replace(/ \(.*$/, '') : 'not linked';
         n.textContent = `${act.trim() || 'name the activity'} · ${s.criteria.length ? PracticalGrade.total() + ' pts' : 'one grade'} · ${link}`;
+        // The same fact where Save is, so a grade is not saved without Record Scores by mistake.
+        const line = $('pgLinkLine');
+        if (line) {
+            const linked = sel && sel.value && o;
+            line.className = `text-xs font-bold mb-2 ${linked ? 'text-green-700' : 'text-amber-700'}`;
+            line.textContent = linked ? `Will also be saved in Record Scores: ${o.textContent.replace(/ \(.*$/, '')}` : 'Not copied to Record Scores. Open Setup above to choose where it goes.';
+        }
     },
     rememberDay: () => {
         const s = PracticalGrade.s; if (!s || !$('pgActivity')) return;
@@ -382,14 +402,16 @@ export const PracticalGrade = {
             ? s.targets.map((t, i) => ({ studentId: t.User_ID, score: per[i].score, notes: per[i].notes, parts: per[i].parts }))
             : s.targets.map(t => ({ studentId: t.User_ID, score: g.score, notes: g.notes, parts: g.parts }));
         if (!entries.some(e => e.score !== '' && e.score != null)) { fail('Enter a grade first.'); return; }
-        const max = $('pgMax').value, assessmentId = $('pgAssessment').value;
         const btn = $('pgSave'); btn.disabled = true;
+        // The assessment list loads in the background: wait for it, so a quick save does not skip Record Scores.
+        if (!s.assessLoaded) await PracticalGrade.loadAssessments();
+        const max = $('pgMax').value, assessmentId = $('pgAssessment').value;
         try {
             const r = await apiFetch('/api/practical-grade-save', {
                 method: 'POST',
                 body: JSON.stringify({ courseId: s.courseId, activity, maxScore: max, timerSeconds: s.total, elapsedSeconds: PracticalGrade.elapsed(), setId: s.setId, groupName: s.groupName, assessmentId, entries })
             });
-            store.set(key(s.courseId, 'max'), max); PracticalGrade.rememberDay();
+            store.set(key(s.courseId, 'max'), max); PracticalGrade.rememberDay(); PracticalGrade.rememberLink(s.courseId, activity, assessmentId);
             PracticalGrade.saveCriteria();
             UI.success(`Saved ${r.saved} grade${r.saved === 1 ? '' : 's'}${r.copied ? ` and copied ${r.copied} to Record Scores` : ''}.`);
             document.dispatchEvent(new CustomEvent('practical-saved', { detail: { courseId: s.courseId, copied: r.copied } }));
@@ -442,6 +464,10 @@ export const PracticalGrade = {
         });
         document.addEventListener('change', (e) => {
             if (e.target.dataset && e.target.dataset.pgSel !== undefined) { PracticalGrade.pickScore(e.target); return; }
+            if (e.target.id === 'pgActivity' && PracticalGrade.s && $('pgAssessment') && !$('pgAssessment').value) {
+                const l = PracticalGrade.linkFor(PracticalGrade.s.courseId, e.target.value);
+                if (l && [...$('pgAssessment').options].some(o => o.value === l)) $('pgAssessment').value = l;
+            }
             if (e.target.id === 'pgActivity' || e.target.id === 'pgAssessment') { PracticalGrade.rememberDay(); PracticalGrade.paintSetupNote(); }
             if (e.target.id === 'pgTpl' && e.target.value !== '') { PracticalGrade.loadTemplate(e.target.value); return; }
             if (e.target.id === 'pgClock' && PracticalGrade.s && !PracticalGrade.s.running) {

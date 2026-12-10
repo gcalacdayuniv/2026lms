@@ -520,6 +520,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => { const a = document.getElementById('pgActivity'); a.value = 'Practical 1'; a.dispatchEvent(new Event('input', { bubbles: true })); });
     const tot = await page.evaluate(() => ({ t: document.getElementById('pgT-*').textContent, max: document.getElementById('pgMax').value }));
     if (tot.t !== '20' || tot.max !== '25') errors.push('criteria total wrong: ' + JSON.stringify(tot));
+    const linkLine = await page.evaluate(() => (document.getElementById('pgLinkLine') || {}).textContent || '');
+    if (!/Record Scores/.test(linkLine)) errors.push('grading screen shows no Record Scores line next to Save: ' + linkLine);
     await page.evaluate(() => document.getElementById('pgSave').click()); await page.waitForTimeout(600);
     const pgErr = await page.evaluate(() => document.getElementById('pgError')?.textContent); if (pgErr) errors.push('pgError: ' + pgErr);
     let body = null; try { body = JSON.parse(posted); } catch (e) { /* not sent */ }
@@ -531,6 +533,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const rev = await page.evaluate(() => { const t = document.getElementById('prvList')?.textContent || ''; return { has: t.includes('Content') && t.includes('8 / 10') && t.includes('Teamwork') && t.includes('Group 1'), one: document.querySelectorAll('#prvList article').length }; });
     if (!(await page.evaluate(() => !!document.getElementById('prvExport')))) errors.push('Saved grades has no Excel button');
     if (!rev.has || rev.one !== 1) errors.push('review did not show the saved criteria in one group card: ' + JSON.stringify(rev));
+    const dels = await page.evaluate(() => ({ card: !!document.querySelector('[data-prv-del]'), act: !!document.getElementById('prvDelAct'), copy: !!document.getElementById('prvCopy'), h: Math.round((document.querySelector('[data-prv-del]') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height) }));
+    if (!dels.card || !dels.act || !dels.copy || dels.h < 44) errors.push('Saved grades is missing Delete / Send to Record Scores buttons: ' + JSON.stringify(dels));
     // Keyboard hints: whole-number fields get the numeric pad, fractions the decimal pad, search boxes a Search key.
     const kb = await page.evaluate(async () => {
         const { keyboardHints } = await import('/js/app-feel.js');
