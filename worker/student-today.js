@@ -67,9 +67,23 @@ export async function handleStudentToday(request, env, path, url, corsHeaders) {
     }
 
     // Same score as the summaries: bonus points and extra points carried over from another assessment.
-    if (gradeRows.length || earlierRows.length) {
+    if (ids.length) {
         const eff = await effectiveForStudent(env, ids, studentId);
         for (const r of [...gradeRows, ...earlierRows]) { const k = `${r.Assessment_ID}|${studentId}`; if (eff.has(k)) r.Score = eff.get(k); }
+        // A score that exists only because extra points were carried in from another assessment (no row of its own): list it too.
+        const have = new Set([...gradeRows, ...earlierRows].map(r => r.Assessment_ID));
+        const extra = [...eff.keys()].filter(k => k.endsWith(`|${studentId}`)).map(k => k.slice(0, k.length - studentId.length - 1)).filter(id => !have.has(id));
+        if (extra.length) {
+            const early = new Date(new Date(`${date}T12:00:00Z`).getTime() - EARLIER_DAYS * 86400000).toISOString().slice(0, 10);
+            const q = await env.DB.prepare(`SELECT Assessment_ID, Course_ID, Term, Category, Title, Max_Score, Date FROM Assessments WHERE Assessment_ID IN (${extra.map(() => '?').join(',')}) AND Date >= ?`).bind(...extra.slice(0, 200), early).all();
+            for (const r of (q.results || [])) {
+                const row = { ...r, Score: eff.get(`${r.Assessment_ID}|${studentId}`) };
+                if (r.Date >= since) gradeRows.push(row); else earlierRows.push(row);
+            }
+            const byDate = (a, b) => String(b.Date).localeCompare(String(a.Date));
+            gradeRows.sort(byDate); earlierRows.sort(byDate);
+            gradeRows = gradeRows.slice(0, GRADE_MAX); earlierRows = earlierRows.slice(0, EARLIER_MAX);
+        }
     }
 
     const classes = [];

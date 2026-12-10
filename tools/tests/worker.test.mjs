@@ -1243,6 +1243,17 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   sql.exec(`update Courses set Final_End=NULL where Course_ID='TD1'`);
   ok('term period over: the class is gone from the student bell, still there while the term runs', !tOver.j.classes.some(c => c.courseId === 'TD1') && tIn.j.classes.some(c => c.courseId === 'TD1'), JSON.stringify([tOver.j.classes.map(c => c.courseId), tIn.j.classes.map(c => c.courseId)]));
   ok('term period over: the class is gone from the lecturer bell, still there while the term runs', !lOver.j.classes.some(c => c.courseId === 'TD1') && lIn.j.classes.some(c => c.courseId === 'TD1'), JSON.stringify([lOver.j.classes.map(c => c.courseId), lIn.j.classes.map(c => c.courseId)]));
+  // A score that exists only through carried-over extra points shows in the student bell too
+  {
+    const mk = async (title, max) => (await call('POST', '/api/assessments', { token: L1, body: { courseId: 'TD1', term: 'MidTerm', category: 'Written', title, maxScore: max, date: today } })).j.assessmentId;
+    const CA = await mk('Bell Carry A', 10), CB = await mk('Bell Carry B', 20);
+    await call('POST', '/api/assessment-scores', { token: L1, body: { assessmentId: CA, scores: [{ studentId: 'S1', score: 14 }] } });
+    await call('POST', '/api/assessment-carry', { token: L1, body: { courseId: 'TD1', assessmentId: CA, carryTo: CB } });
+    const tc = await call('GET', '/api/student-today?studentId=S1', { token: s1 });
+    const gb = (tc.j.alerts.grades || []).find(g => g.id === CB);
+    ok('the bell lists a score that only came from carried-over extra points', tc.s === 200 && gb && gb.score === 4, JSON.stringify(tc.j.alerts.grades));
+    sql.exec("delete from Assessment_Scores where Assessment_ID in (select Assessment_ID from Assessments where Title like 'Bell Carry%'); delete from Assessments where Title like 'Bell Carry%'");
+  }
   const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'TD2', contents: 'Bonds and Yields\nSecond line stays private', questions: 'secret question' } });
   const topicId = tp.j.topicId || (tp.j.topic && tp.j.topic.topicId);
   await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'TD2', date: today, topicIds: [topicId] } });

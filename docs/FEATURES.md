@@ -1206,3 +1206,7 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Reminder progress window: animation (v226)
 - The sending window shows a small sky: a paper plane glides across it on a loop with drifting clouds and a dotted flight line, and the bar has a moving shine, so it never looks frozen (even at 0%). When done, the sky turns into the green check (or amber warning) and the animation stops. `prefers-reduced-motion`: the plane stays still. Styles: the `.rp-*` block at the end of styles.css; markup in js/requirement-reminder.js. **Deploy:** site files only (sw v226).
+
+## Student bell: scores that exist only through carried-over points
+- **What:** a student's bell (New grades and Seen earlier) now also lists an assessment where the student has no score of their own but received extra points carried in from another assessment (`Carry_To`). Before, the list came only from students' own score rows, so such a score was missing from the bell although the summary showed it. Same windows (recent / earlier), same sort and limits; the score is the capped effective score.
+- **Code:** worker/student-today.js (after `effectiveForStudent`). **Tests:** worker.test.mjs. **Deploy:** Worker only; no site files. With Exam Results (Recorded score) this closes the known gaps about bonus / carry-over display.
