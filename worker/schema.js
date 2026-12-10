@@ -289,7 +289,7 @@ export async function ensureCoreIndexes(env) {
 // Room = the classroom the class meets in. Added to an existing Courses table the first time it is needed.
 export const ensureCourseRoom = once(async (env) => {
     // Archived = 1: the lecturer put the class away (hidden from the main list, nothing deleted).
-    for (const col of ["Room TEXT", "Archived INTEGER", "AcademicYear TEXT", "Semester TEXT"]) {
+    for (const col of ["Room TEXT", "Archived INTEGER", "AcademicYear TEXT", "Semester TEXT", "Part_Base INTEGER", "Part_Max INTEGER"]) {
         try {
             await env.DB.prepare(`ALTER TABLE Courses ADD COLUMN ${col}`).run();
         } catch (err) {

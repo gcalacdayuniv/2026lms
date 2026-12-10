@@ -5,7 +5,7 @@ import { escapeHtml } from './html-utils.js';
 import { apiFetch, apiPost } from './globals.js';
 import { CourseScores } from './course-scores.js';
 import { UI } from './ui-feedback.js';
-import { termPoints } from './participation.js';
+import { termPoints, ruleOf } from './participation.js';
 import { parseLocalDate, getWeekdayName, matchesScheduleDay } from './date-utils.js';
 import { AttendanceOutbox } from './attendance-outbox.js';
 import { Skeleton } from './skeletons.js';
@@ -752,7 +752,7 @@ export const CourseAttendance = {
                 else if (r.Status === 'Absent') absent++;
 
             });
-            totalParticipationPts = termPoints(termRecords, baseClassDays);
+            totalParticipationPts = termPoints(termRecords, baseClassDays, ruleOf(course));
 
             classDays = baseClassDays - excused;
             if (classDays < 0) classDays = 0;

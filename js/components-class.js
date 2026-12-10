@@ -4,6 +4,7 @@ import { getLoadableAvatarSrc } from './components-utils.js';
 import { ExamUI } from './components-exam.js';
 import { ScannerUI } from './components-scanner.js';
 import { Skeleton } from './skeletons.js';
+import { ruleOf } from './participation.js';
 import { getLocalDateString } from './date-utils.js';
 import { escapeHtml, safeUrl } from './html-utils.js';
 import { renderSubmitDocumentModal } from './components-dashboard.js';
@@ -1106,7 +1107,7 @@ export const ClassComponents = {
                             <span class="truncate max-w-full"><i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>${escapeHtml(course.ScheduleDay)} | ${escapeHtml(course.TimePeriod)}</span>
                             <span class="flex items-center max-w-full min-w-0">
                                 <i class="fa-solid fa-door-open mr-1" aria-hidden="true"></i><span id="classRoomText" class="truncate" data-room="${escapeHtml(course.Room || '')}">${course.Room ? escapeHtml(course.Room) : '<span class="italic text-blue-200">No room</span>'}</span>
-                                <button type="button" id="editRoomBtn" data-course-id="${escapeHtml(course.Course_ID)}" data-code="${escapeHtml(course.CourseCode || '')}" data-title="${escapeHtml(course.CourseTitle || '')}" data-day="${escapeHtml(course.ScheduleDay || '')}" data-time="${escapeHtml(course.TimePeriod || '')}" data-room="${escapeHtml(course.Room || '')}" data-target-course="${escapeHtml(course.Target_Course || '')}" data-target-year="${escapeHtml(course.Target_Year || '')}" data-target-section="${escapeHtml(course.Target_Section || '')}" data-academic-year="${escapeHtml(course.AcademicYear || '')}" data-semester="${escapeHtml(course.Semester || '')}" class="ml-1 w-7 h-7 inline-flex items-center justify-center rounded-md text-white hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-white flex-shrink-0" aria-label="Edit class details" title="Edit class details"><i class="fa-solid fa-pen text-[11px]" aria-hidden="true"></i></button>
+                                <button type="button" id="editRoomBtn" data-course-id="${escapeHtml(course.Course_ID)}" data-code="${escapeHtml(course.CourseCode || '')}" data-title="${escapeHtml(course.CourseTitle || '')}" data-day="${escapeHtml(course.ScheduleDay || '')}" data-time="${escapeHtml(course.TimePeriod || '')}" data-room="${escapeHtml(course.Room || '')}" data-target-course="${escapeHtml(course.Target_Course || '')}" data-target-year="${escapeHtml(course.Target_Year || '')}" data-target-section="${escapeHtml(course.Target_Section || '')}" data-academic-year="${escapeHtml(course.AcademicYear || '')}" data-semester="${escapeHtml(course.Semester || '')}" data-part-base="${escapeHtml(String(ruleOf(course).base))}" data-part-max="${escapeHtml(String(ruleOf(course).max))}" class="ml-1 w-7 h-7 inline-flex items-center justify-center rounded-md text-white hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-white flex-shrink-0" aria-label="Edit class details" title="Edit class details"><i class="fa-solid fa-pen text-[11px]" aria-hidden="true"></i></button>
                             </span>
                         </div>
                     </div>

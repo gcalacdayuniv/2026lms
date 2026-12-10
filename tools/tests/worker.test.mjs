@@ -647,6 +647,21 @@ for (const p of pathOnly) {
 }
 ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && lost.length === 0, 'not found: ' + lost.join(', '));
 
+// ---- Participation rule per class (Edit Class Details)
+{
+  const body = (o = {}) => ({ courseId: 'C1', lecturerId: 'L1', courseCode: 'C1', courseTitle: 'Course One', scheduleDay: 'Monday', timePeriod: '9:00 AM - 10:00 AM', ...o });
+  const good = await call('POST', '/api/update-course', { token: L1, body: body({ partBase: 3, partMax: 5 }) });
+  const row = sql.prepare("select Part_Base b, Part_Max m from Courses where Course_ID = 'C1'").get();
+  ok('participation rule saved for the class', good.s === 200 && row.b === 3 && row.m === 5 && good.j.course.Part_Base === 3, JSON.stringify([good.s, row, good.j]));
+  const keep = await call('POST', '/api/update-course', { token: L1, body: body() });
+  ok('saving without the rule keeps it', keep.s === 200 && sql.prepare("select Part_Base b from Courses where Course_ID = 'C1'").get().b === 3, JSON.stringify(keep));
+  ok('max below base refused', (await call('POST', '/api/update-course', { token: L1, body: body({ partBase: 4, partMax: 2 }) })).s === 400);
+  ok('non-whole or huge numbers refused', (await call('POST', '/api/update-course', { token: L1, body: body({ partBase: 1.5, partMax: 4 }) })).s === 400 && (await call('POST', '/api/update-course', { token: L1, body: body({ partBase: 2, partMax: 99 }) })).s === 400);
+  ok('another lecturer cannot change the rule', (await call('POST', '/api/update-course', { token: l2.j.token, body: body({ partBase: 1, partMax: 1 }) })).s !== 200 && sql.prepare("select Part_Base b from Courses where Course_ID = 'C1'").get().b === 3);
+  const cl = (await call('GET', '/api/courses?lecturerId=L1', { token: L1 })).j;
+  sql.exec("update Courses set Part_Base = NULL, Part_Max = NULL where Course_ID = 'C1'");
+}
+
 // ---- Uploads: a lecturer may upload for a student of their own class (with group members); a student only for themselves
 {
   const realFetch = globalThis.fetch;

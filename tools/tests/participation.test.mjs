@@ -1,4 +1,4 @@
-import { dayPoints, termPoints } from '../../js/participation.js';
+import { dayPoints, termPoints, ruleOf } from '../../js/participation.js';
 let bad = 0;
 const eq = (name, got, want) => { if (got !== want) { bad++; console.log('FAIL', name, 'got', got, 'want', want); } };
 eq('present default', dayPoints('Present', 0), 2);
@@ -11,5 +11,13 @@ const recs = [{ Status: 'Present', Performance_Points: 9 }, { Status: 'Present',
 eq('sum of days', termPoints(recs, 10), 10);
 eq('total capped at 4 x days', termPoints(recs, 2), 8);
 eq('unknown days no cap', termPoints(recs, 0), 10);
+const r3 = ruleOf({ Part_Base: 3, Part_Max: 5 });
+eq('class rule base', dayPoints('Present', 0, r3), 3);
+eq('class rule max', dayPoints('Present', 9, r3), 5);
+eq('class rule total cap', termPoints(recs, 2, r3), 10);
+eq('rule default when empty', JSON.stringify(ruleOf({})), '{"base":2,"max":4}');
+eq('rule null columns', JSON.stringify(ruleOf({ Part_Base: null, Part_Max: null })), '{"base":2,"max":4}');
+eq('max never below base', ruleOf({ Part_Base: 5, Part_Max: 3 }).max, 5);
+eq('zero base allowed', dayPoints('Present', 0, ruleOf({ Part_Base: 0, Part_Max: 3 })), 0);
 if (bad) process.exit(1);
 console.log('participation tests ok');

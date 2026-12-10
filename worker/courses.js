@@ -90,7 +90,8 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
         const newId = crypto.randomUUID();
         const stmts = [env.DB.prepare(
             `INSERT INTO Courses (Course_ID, CourseCode, CourseTitle, ScheduleDay, TimePeriod, Lecturer_ID, Target_Course, Target_Year, Target_Section, Room, AcademicYear, Semester) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).bind(newId, src.CourseCode, src.CourseTitle, src.ScheduleDay, src.TimePeriod, src.Lecturer_ID, src.Target_Course || "", src.Target_Year || "", src.Target_Section || "", src.Room || "", term.academicYear, term.semester)];
+        ).bind(newId, src.CourseCode, src.CourseTitle, src.ScheduleDay, src.TimePeriod, src.Lecturer_ID, src.Target_Course || "", src.Target_Year || "", src.Target_Section || "", src.Room || "", term.academicYear, term.semester),
+            env.DB.prepare("UPDATE Courses SET Part_Base = ?, Part_Max = ? WHERE Course_ID = ?").bind(src.Part_Base ?? null, src.Part_Max ?? null, newId)];
         const links = (await env.DB.prepare(
             `SELECT ce.Exam_ID, ce.Term, ce.Category, ce.Time_Limit, a.Title, a.Max_Score
              FROM Class_Exams ce LEFT JOIN Assessments a ON a.Assessment_ID = ce.Assessment_ID WHERE ce.Course_ID = ?`
@@ -144,6 +145,19 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
             ty: body.targetYear === undefined ? (course.Target_Year || "") : clean(body.targetYear, 20),
             ts: body.targetSection === undefined ? (course.Target_Section || "") : clean(body.targetSection, 20)
         };
+        // Participation rule of this class: points for a Present / Late day and the most one day can give (whole numbers 0-20).
+        // Left out = unchanged (null in the table means the default 2 and 4).
+        let partBase = null, partMax = null, partSet = false;
+        if (body.partBase !== undefined || body.partMax !== undefined) {
+            const pb = Number(body.partBase), pm = Number(body.partMax);
+            if (!Number.isInteger(pb) || !Number.isInteger(pm) || pb < 0 || pm < 0 || pb > 20 || pm > 20) {
+                return new Response(JSON.stringify({ error: "Participation points must be whole numbers from 0 to 20." }), { status: 400, headers: corsHeaders });
+            }
+            if (pm < pb) {
+                return new Response(JSON.stringify({ error: "The most points in one day cannot be less than the points per class." }), { status: 400, headers: corsHeaders });
+            }
+            partBase = pb; partMax = pm; partSet = true;
+        }
         if (!d.code || !d.title || !d.time) {
             return new Response(JSON.stringify({ error: "Course code, title and time are required." }), { status: 400, headers: corsHeaders });
         }
@@ -158,10 +172,12 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
             `UPDATE Courses SET CourseCode = ?, CourseTitle = ?, ScheduleDay = ?, TimePeriod = ?, Room = ?,
                 Target_Course = ?, Target_Year = ?, Target_Section = ?, AcademicYear = ?, Semester = ? WHERE Course_ID = ?`
         ).bind(d.code, d.title, d.day, d.time, d.room, d.tc, d.ty, d.ts, term.academicYear, term.semester, body.courseId).run();
+        if (partSet) await env.DB.prepare("UPDATE Courses SET Part_Base = ?, Part_Max = ? WHERE Course_ID = ?").bind(partBase, partMax, body.courseId).run();
         return new Response(JSON.stringify({ success: true, course: {
             CourseCode: d.code, CourseTitle: d.title, ScheduleDay: d.day, TimePeriod: d.time, Room: d.room,
             Target_Course: d.tc, Target_Year: d.ty, Target_Section: d.ts,
-            AcademicYear: term.academicYear, Semester: term.semester
+            AcademicYear: term.academicYear, Semester: term.semester,
+            ...(partSet ? { Part_Base: partBase, Part_Max: partMax } : {})
         } }), { status: 200, headers: corsHeaders });
     }
 

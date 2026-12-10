@@ -4,6 +4,7 @@
 import { CLASS_GRADE_TEMPLATE_B64 } from './class-grade-template.js';
 import { downloadBlob } from './download-utils.js';
 import { onBase, GRADE_BASE } from './grade-base.js';
+import { ruleOf } from './participation.js';
 
 const EXCELJS_URLS = [
     'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
@@ -125,8 +126,8 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
         t.extras = [];
         if (attMax > 0) t.extras.push({ label: 'Attendance', max: attMax, col: t.perf + t.extras.length, value: (r) => (r.attendance && r.attendance[term] ? r.attendance[term].score : null) });
         else warnings.push(`${termName}: no class days found (check the term dates in course settings), so Attendance was left out.`);
-        // Participation: up to 4 points per class day (2 by default for Present / Late), so that is the perfect score.
-        const partMax = attMax > 0 ? attMax * 4 : topPoints;
+        // Participation: up to the class's most points per day (default 4; 2 by default for Present / Late), so that is the perfect score.
+        const partMax = attMax > 0 ? attMax * ruleOf(course).max : topPoints;
         if (partMax > 0) t.extras.push({ label: 'Participation', max: partMax, col: t.perf + t.extras.length, value: (r) => (r.attendance && r.attendance[term] ? r.attendance[term].points : null) });
         const perfSlots = SLOTS - t.extras.length;
 

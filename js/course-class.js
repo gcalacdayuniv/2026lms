@@ -7,7 +7,7 @@ import { CoursePending } from './course-pending.js';
 import { UI } from './ui-feedback.js';
 import { Skeleton } from './skeletons.js';
 import { escapeHtml, safeUrl, fileViewUrl } from './html-utils.js';
-import { dayPoints } from './participation.js';
+import { dayPoints, ruleOf } from './participation.js';
 import { showPrintPreview } from './print-preview.js';
 import { classIdentityBlock, fillClassCourseOptions } from './class-identity.js';
 import { emptyState } from './empty-state.js';
@@ -243,7 +243,7 @@ export const CourseClass = {
             else if (r.Status === 'Excused') { statusColor = 'text-purple-600 font-bold'; attScore = 0; }
             else if (r.Status === 'Absent') { statusColor = 'text-red-600 font-bold'; attScore = 0; }
 
-            const displayScore = metric === 'attendance' ? attScore : dayPoints(r.Status, r.Performance_Points);
+            const displayScore = metric === 'attendance' ? attScore : dayPoints(r.Status, r.Performance_Points, ruleOf(CourseClass.currentCourse));
 
             return `
                 <tr class="hover:bg-gray-50 transition">
@@ -601,6 +601,14 @@ const openEditClass = async (btn) => {
                     <div><label class="${LABEL}" for="ecTime">Time Period</label><input type="text" id="ecTime" required maxlength="60" class="${FIELD}" value="${escapeHtml(d.time)}" placeholder="9:00 AM - 12:00 PM"></div>
                 </div>
                 <div><label class="${LABEL}" for="ecRoom">Classroom <span class="font-normal normal-case text-gray-400">(optional)</span></label><input type="text" id="ecRoom" maxlength="60" class="${FIELD}" value="${escapeHtml(d.room)}"></div>
+                <div class="rounded-md border border-purple-200 bg-purple-50 p-3">
+                    <p class="text-xs font-bold text-purple-800 uppercase tracking-wider mb-2">Participation points</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="${LABEL}" for="ecPartBase">Per class attended</label><input type="number" id="ecPartBase" inputmode="numeric" min="0" max="20" step="1" required class="${FIELD}" value="${escapeHtml(d.partBase || '2')}"></div>
+                        <div><label class="${LABEL}" for="ecPartMax">Most in one day</label><input type="number" id="ecPartMax" inputmode="numeric" min="0" max="20" step="1" required class="${FIELD}" value="${escapeHtml(d.partMax || '4')}"></div>
+                    </div>
+                    <p class="text-[11px] text-purple-700 mt-2">Present or Late earns the first number. Points you add in class count up to the second number. Applies to every day of this class.</p>
+                </div>
                 ${classIdentityBlock({ course: 'ecTargetCourse', year: 'ecTargetYear', section: 'ecTargetSection' }, { course: d.targetCourse, year: d.targetYear, section: d.targetSection }, { field: FIELD, label: LABEL })}
                 <button type="submit" id="ecSaveBtn" data-course-id="${escapeHtml(d.courseId)}" class="w-full bg-blue-600 text-white py-2.5 px-4 rounded-md hover:bg-blue-700 shadow-sm font-bold transition-colors">Save changes</button>
             </form>` });
@@ -622,7 +630,8 @@ const saveEditClass = async (form) => {
                 courseId, lecturerId: AppState.user.User_ID,
                 courseCode: v('ecCode'), courseTitle: v('ecTitle'), scheduleDay: document.getElementById('ecDay').value, timePeriod: v('ecTime'),
                 room: v('ecRoom'), targetCourse: v('ecTargetCourse'), targetYear: v('ecTargetYear'), targetSection: v('ecTargetSection'),
-                academicYear: v('ecAY'), semester: document.getElementById('ecSemester').value
+                academicYear: v('ecAY'), semester: document.getElementById('ecSemester').value,
+                partBase: v('ecPartBase'), partMax: v('ecPartMax')
             })
         });
         try { localStorage.removeItem(classCacheKey(courseId)); } catch (e) { /* storage blocked */ }
