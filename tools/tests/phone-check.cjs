@@ -190,6 +190,22 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => [...document.querySelectorAll('[role="alertdialog"] button')].find(b => /^Send$/.test(b.textContent.trim()))?.click()); await page.waitForTimeout(500);
     const prog = await page.evaluate(() => ({ title: document.getElementById('rpTitle')?.textContent || '', pct: document.getElementById('rpPct')?.textContent || '', btn: Math.round(document.getElementById('rpBtn')?.getBoundingClientRect().height || 0) }));
     await look('reminder progress done');
+    // Class Grade screen (Summary of the Excel file + PLV 1-5), sortable
+    await page.evaluate(async () => {
+        const { openClassGradeView } = await import('/js/class-grade-view.js');
+        const as = (id, term, cat, max, score) => ({ Assessment_ID: id, Term: term, Category: cat, Title: id, Max_Score: max, Date: '2026-01-01', Score: score });
+        openClassGradeView({}, [
+            { student: { Student_ID: 'A', Name: 'Reyes, Ana' }, assessments: [as('w', 'MidTerm', 'Written', 50, 45), as('e', 'MidTerm', 'MajorExam', 100, 90)], attendance: {} },
+            { student: { Student_ID: 'B', Name: 'Abad, Ben', account_status: 'Dropped' }, assessments: [as('w', 'MidTerm', 'Written', 50, 10), as('e', 'MidTerm', 'MajorExam', 100, 40)], attendance: {} }
+        ]);
+    });
+    await page.waitForTimeout(300);
+    const cg = await page.evaluate(() => { const t = document.querySelector('#classGradeView table'); return { rows: t ? t.querySelectorAll('tbody tr').length : 0, first: t ? t.querySelector('tbody tr td:nth-child(2)').textContent.trim() : '', sortH: Math.round((document.querySelector('[data-gv-sort]') || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height) }; });
+    await page.evaluate(() => { const e = document.getElementById('gvSort'); e.value = 'grade'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(150);
+    const cg2 = await page.evaluate(() => document.querySelector('#classGradeView tbody tr td:nth-child(2)').textContent.trim());
+    await look('class grade view');
+    await page.evaluate(() => document.querySelector('#classGradeView [data-overlay-close]').click()); await page.waitForTimeout(250);
+    if (cg.rows !== 2 || !/^Abad/.test(cg.first) || !/^Reyes/.test(cg2) || cg.sortH < 44) errors.push('class grade view wrong: ' + JSON.stringify([cg, cg2]));
     await page.evaluate(() => document.getElementById('rpBtn')?.click()); await page.waitForTimeout(300);
     if (prog.title !== 'All reminders sent' || prog.pct !== '100%' || prog.btn < 44 || await page.evaluate(() => !!document.getElementById('reminderProgress'))) errors.push('reminder progress window wrong: ' + JSON.stringify(prog));
     let mailReq = null; try { mailReq = JSON.parse(mailBody); } catch (e) { /* none */ }

@@ -325,6 +325,9 @@ const ClassUI = {
                     <button type="button" id="csExportCsvBtn" disabled class="bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-bold shadow-sm transition flex items-center justify-center">
                         <i class="fa-solid fa-file-csv mr-2"></i> Export CSV
                     </button>
+                    <button type="button" id="csGradeViewBtn" disabled class="bg-white hover:bg-emerald-50 disabled:opacity-50 text-emerald-800 border border-emerald-700 px-4 py-2 rounded-md text-sm font-bold shadow-sm transition flex items-center justify-center min-h-[44px]">
+                        <i class="fa-solid fa-ranking-star mr-2" aria-hidden="true"></i> Class Grade (view)
+                    </button>
                     <button type="button" id="csExportGradeBtn" disabled class="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-bold shadow-sm transition flex items-center justify-center min-h-[44px]">
                         <i class="fa-solid fa-file-excel mr-2" aria-hidden="true"></i> <span id="csExportGradeLabel">Class Grade (.xlsx)</span>
                     </button>

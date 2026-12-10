@@ -46,6 +46,10 @@ export const CourseSummary = {
             CourseSummary.exportCsv();
         }
 
+        if (e.target.closest('#csGradeViewBtn')) {
+            CourseSummary.viewGrade();
+        }
+
         if (e.target.closest('#csExportGradeBtn')) {
             CourseSummary.exportGrade();
         }
@@ -101,6 +105,7 @@ export const CourseSummary = {
         content.classList.add('hidden');
         exportBtn.disabled = true;
         document.getElementById('csExportGradeBtn').disabled = true;
+        const gv = document.getElementById('csGradeViewBtn'); if (gv) gv.disabled = true;
         loadingText.textContent = 'Loading class list...';
 
         try {
@@ -160,6 +165,7 @@ export const CourseSummary = {
             content.classList.remove('hidden');
             exportBtn.disabled = false;
             document.getElementById('csExportGradeBtn').disabled = false;
+            const gvb = document.getElementById('csGradeViewBtn'); if (gvb) gvb.disabled = false;
             CourseSummary.render();
         } catch (err) {
             loading.classList.add('hidden');
@@ -361,6 +367,23 @@ export const CourseSummary = {
         }).join('');
     },
 
+    // The class rows with attendance and participation per term, as the Class Grade file and screen need them.
+    gradeRows: () => CourseSummary.rows.map(row => {
+        const attendance = {};
+        [['MidTerm', 'midterm'], ['FinalTerm', 'finalterm']].forEach(([term, key]) => {
+            const s = CourseSummary.computeTerm(row.records || [], key);
+            attendance[term] = { score: s.present + s.late * 0.5 + s.excused, max: s.classDays + s.excused, points: s.points };
+        });
+        return { ...row, attendance };
+    }),
+
+    // The Summary of the Class Grade file on screen: Midterm, Final term, Final grade and the PLV 1-5 conversion, sortable.
+    viewGrade: async () => {
+        if (!CourseSummary.rows.length) return;
+        const { openClassGradeView } = await import('./class-grade-view.js');
+        openClassGradeView(CourseSummary.course, CourseSummary.gradeRows());
+    },
+
     // Downloads the CLASS GRADE workbook (midterm, final term and summary blocks) for every student in the class.
     exportGrade: async () => {
         const btn = document.getElementById('csExportGradeBtn');
@@ -372,14 +395,7 @@ export const CourseSummary = {
             const { exportClassGrade } = await import('./class-grade-export.js');   // loaded only when used
             // Attendance and participation per term: attendance = present + half of late + excused, out of the term's class days
             // (excused days count as attended so they never lower a student's rating).
-            const rows = CourseSummary.rows.map(row => {
-                const attendance = {};
-                [['MidTerm', 'midterm'], ['FinalTerm', 'finalterm']].forEach(([term, key]) => {
-                    const s = CourseSummary.computeTerm(row.records || [], key);
-                    attendance[term] = { score: s.present + s.late * 0.5 + s.excused, max: s.classDays + s.excused, points: s.points };
-                });
-                return { ...row, attendance };
-            });
+            const rows = CourseSummary.gradeRows();
             const { warnings } = await exportClassGrade(CourseSummary.course, rows);
             UI.success('Class grade downloaded');
             warnings.forEach(w => UI.warning(w, 8000));

@@ -5,6 +5,7 @@ import { CLASS_GRADE_TEMPLATE_B64 } from './class-grade-template.js';
 import { downloadBlob } from './download-utils.js';
 import { onBase, GRADE_BASE } from './grade-base.js';
 import { ruleOf } from './participation.js';
+import { planTerm, num } from './class-grade-calc.js';
 
 const EXCELJS_URLS = [
     'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
@@ -12,7 +13,7 @@ const EXCELJS_URLS = [
 ];
 
 // Template columns (1-based). Each term has a written block (9 outputs), a performance block (9 outputs) and a major exam.
-const SLOTS = 9;
+const SLOTS = 9;   // same as class-grade-calc.js
 const PERF_EXTRAS = 2; // the first two performance slots hold Attendance and Participation
 const TERMS = {
     MidTerm: {
@@ -26,8 +27,6 @@ const TERMS = {
         exam: 63                             // BK
     }
 };
-const WRITTEN_CATEGORIES = ['Written', 'Narrative', 'Individual'];
-const PERFORMANCE_CATEGORIES = ['Performance', 'Report'];
 const FIRST_ROW = 6;
 const TEMPLATE_LAST_ROW = 9;
 const LAST_COL = 73; // BU
@@ -40,35 +39,12 @@ const colLetter = (n) => {
 
 const safeName = (v) => String(v || '').replace(/[\\/:*?"<>|\[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-const num = (v) => {
-    if (v === null || v === undefined || v === '') return null;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-};
-
 const decodeBase64 = (b64) => {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
 };
-
-const byDate = (a, b) => String(a.Date || '').localeCompare(String(b.Date || ''));
-
-// Which assessments go in which block, per term, in date order.
-function planTerm(rows, term) {
-    const seen = new Map();
-    for (const row of rows) {
-        for (const a of row.assessments || []) {
-            if (a.Term === term && !seen.has(a.Assessment_ID)) seen.set(a.Assessment_ID, a);
-        }
-    }
-    const all = [...seen.values()].sort(byDate);
-    const written = all.filter(a => WRITTEN_CATEGORIES.includes(a.Category));
-    const perf = all.filter(a => PERFORMANCE_CATEGORIES.includes(a.Category));
-    const exams = all.filter(a => a.Category === 'MajorExam');
-    return { written, perf, exams };
-}
 
 export function courseLabels(course) {
     const c = course || {};
