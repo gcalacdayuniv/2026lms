@@ -1249,3 +1249,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 **Tests:** worker.test.mjs "requirement Record Score" (create, copy, later link, bad max, other lecturer); phone-check opens the form (44px).
 **Deploy:** Worker + site files (v232). No Apps Script or secret change.
+
+## Record Scores for all requirements
+
+**What:** The Requirements tab has **Create Record Scores for all (N)** (shown while some requirement has no Record Score). One maximum score is asked; every requirement without one gets a Record Score named after it, applied to its linked uploads (same rules as "Requirement creates its own Record Score"; requirements that already have one are left alone).
+
+**How:** front end only, one `POST /api/requirement-record-scores` per requirement (button shows progress; if one fails it says how many were made and the rest can be done by opening it again).
+**Tests:** phone-check opens the form (44px). **Deploy:** site files (v233). Worker unchanged.

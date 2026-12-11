@@ -52,6 +52,7 @@ export const Requirements = {
                 <p class="text-sm font-bold text-gray-700">${rows.length} requirement${rows.length === 1 ? '' : 's'}</p>
                 <button type="button" data-rq-new class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>New requirement</button>
             </div>
+            ${rows.some(r => !r.Assessment_ID) ? `<button type="button" data-rq-scoreall class="mb-3 w-full min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Create Record Scores for all (${rows.filter(r => !r.Assessment_ID).length})</button>` : ''}
             ${rows.some(r => (r.counts || {}).missing > 0) ? `<div class="mb-3 p-2 bg-blue-50 border border-blue-100 rounded-lg">
                 <p class="text-xs font-bold text-blue-900 mb-1.5">Remind the class about everything not yet submitted</p>
                 <div class="grid grid-cols-2 gap-2">
@@ -198,6 +199,40 @@ export const Requirements = {
         });
     },
 
+    // One Record Score for every requirement that has none yet (same maximum score, title = requirement title).
+    scoreAll: () => {
+        const todo = st.list.filter(r => !r.Assessment_ID);
+        if (!todo.length) return;
+        const o = UI.overlay({
+            id: 'requirementScoreAllModal', label: 'Create Record Scores for all requirements', z: 205, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
+            panelClass: 'bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-xl shadow-xl p-4 max-h-[92vh] overflow-y-auto',
+            html: `<div class="flex items-center justify-between mb-2"><h3 class="text-lg font-black text-gray-900">Record Scores for all</h3>
+                <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+                <p class="text-xs text-gray-700 mb-3">Creates a Record Score for each of the ${todo.length} requirement${todo.length === 1 ? '' : 's'} without one (title, term and category from the requirement) and applies it to the uploads linked to it. Requirements that already have one are left alone.</p>
+                <div id="raError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
+                <label for="raMax" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Maximum score for each</label>
+                <input id="raMax" type="number" inputmode="decimal" min="1" step="any" value="20" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base">
+                <button type="button" id="raApply" class="mt-4 w-full min-h-[44px] rounded-md bg-green-700 text-white text-sm font-bold hover:bg-green-800">Create and apply</button>`
+        });
+        $('raApply').addEventListener('click', async () => {
+            const er = $('raError'), btn = $('raApply'), max = $('raMax').value; er.classList.add('hidden');
+            if (!(parseFloat(max) > 0)) { er.textContent = 'Enter a maximum score above 0.'; er.classList.remove('hidden'); return; }
+            btn.disabled = true; let done = 0;
+            try {
+                for (const r of todo) {
+                    btn.textContent = `Creating ${done + 1} of ${todo.length}...`;
+                    await apiFetch('/api/requirement-record-scores', { method: 'POST', body: JSON.stringify({ courseId: st.courseId, requirementId: r.Requirement_ID, title: r.Title, maxScore: max }) });
+                    done++;
+                }
+                o.close(); UI.success(`${done} Record Score${done === 1 ? '' : 's'} created and applied.`);
+            } catch (e) {
+                er.textContent = done ? `Created ${done} of ${todo.length}, then it stopped: ${e.message || 'could not save'}. Open this again for the rest.` : (e.message || 'Could not create.'); er.classList.remove('hidden');
+                btn.disabled = false; btn.textContent = 'Create and apply';
+            }
+            if (done) { document.dispatchEvent(new CustomEvent('uploads-changed')); await Requirements.refresh(); Requirements.repaint(); }
+        });
+    },
+
     repaint: () => { const h = $('ugReqPane'); if (h && !h.classList.contains('hidden')) Requirements.paint(h); },
 
     // Link (or unlink with null) an upload; a second upload for the same group or student asks first.
@@ -222,6 +257,7 @@ export const Requirements = {
             if (e.target.closest('[data-rq-back]')) { st.view = null; st.detail = null; await Requirements.refresh(); Requirements.paint(host); return; }
             if (e.target.closest('[data-rq-copy]')) { RequirementReminder.copyChat(st.courseId); return; }
             if (e.target.closest('[data-rq-mail]')) { RequirementReminder.email(st.courseId); return; }
+            if (e.target.closest('[data-rq-scoreall]')) { Requirements.scoreAll(); return; }
             const sc = e.target.closest('[data-rq-score]'); if (sc) { Requirements.scoreForm(Requirements.byId(sc.dataset.rqScore) || (st.detail && st.detail.requirement)); return; }
             const ed = e.target.closest('[data-rq-edit]'); if (ed) { Requirements.form(Requirements.byId(ed.dataset.rqEdit) || (st.detail && st.detail.requirement)); return; }
             const del = e.target.closest('[data-rq-delete]');
