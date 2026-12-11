@@ -219,6 +219,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await look('requirement detail');
     let rqSaved = null; page.on('request', rq2 => { if (rq2.url().includes('/api/requirement-save')) rqSaved = rq2.postData(); });
     await page.click('[data-rq-back]'); await page.waitForTimeout(400);
+    await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(400);
+    await page.click('[data-rq-score]'); await page.waitForTimeout(400);
+    const rsBox = await page.evaluate(() => ({ open: !!document.getElementById('requirementScoreModal'), apply: document.getElementById('rsApply')?.getBoundingClientRect().height >= 44, max: !!document.getElementById('rsMax') }));
+    if (!rsBox.open || !rsBox.apply || !rsBox.max) errors.push('requirement Record Score form wrong: ' + JSON.stringify(rsBox));
+    await look('requirement record score form');
+    await page.click('#requirementScoreModal [data-overlay-close]'); await page.waitForTimeout(300);
+    await page.click('[data-rq-back]'); await page.waitForTimeout(400);
     await page.click('[data-rq-new]'); await page.waitForTimeout(500); await look('requirement form');
     await page.fill('#rqTitle', 'Narrative 2'); await page.selectOption('#rqCategory', 'Narrative'); await page.fill('#rqDeadline', '2026-12-20T17:00'); await page.selectOption('#rqSet', 'individual'); await page.check('#rqNotify');
     await page.click('#rqSave'); await page.waitForTimeout(700);

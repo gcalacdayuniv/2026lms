@@ -1356,6 +1356,20 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('the same assessment for two boxes is refused', (await gr({ submissionId: 'TLG1', gradeReport: 1, assessments: { Grade_Narrative: 'TLA1', Grade_Report: 'TLA1' } })).s === 400);
   await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeReport: 5, assessments: { Grade_Report: '' } });
   ok('empty id unlinks that box (scores already copied stay)', sc('TLA2', 'S1')[0] === 16 && (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLG1').Assess_Report === null);
+  // Requirement -> Record Score: create the assessment and apply it to every linked upload.
+  const rq = await call('POST', '/api/requirement-save', { token: L1, body: { courseId: 'TL1', title: 'Case report', term: 'MidTerm', category: 'Report', deadline: '', setId: 'individual' } });
+  const rqId = rq.j.requirementId || (await call('GET', '/api/requirements?courseId=TL1', { token: L1 })).j.requirements.find(x => x.Title === 'Case report').Requirement_ID;
+  sql.exec(`update Submissions set Requirement_ID = '${rqId}' where Submission_ID in ('TLG1','TLG2')`);
+  await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeReport: 14 });
+  const rs1 = await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, title: 'Case report', maxScore: 20 } });
+  ok('requirement Record Score: created with the requirement term + category', rs1.s === 200 && rs1.j.created && sql.prepare('select Term, Category, Max_Score from Assessments where Assessment_ID = ?').get(rs1.j.assessmentId).Category === 'Report');
+  ok('requirement Record Score: linked uploads get the link and existing grades are copied', sql.prepare("select count(*) n from Submissions where Requirement_ID = ? and Assess_Report = ?").get(rqId, rs1.j.assessmentId).n === 2 && sc(rs1.j.assessmentId, 'S1')[0] === 14 && sc(rs1.j.assessmentId, 'S2')[0] === 14, JSON.stringify(rs1.j));
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values ('TLG9','TL1','S1','MidTerm','Later','file','https://f/later','2026-11-30 05:00:00')`);
+  await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'TLG9', requirementId: rqId, force: true } });
+  ok('requirement Record Score: an upload linked later gets the assessment', sql.prepare("select Assess_Report a from Submissions where Submission_ID = 'TLG9'").get().a === rs1.j.assessmentId);
+  ok('requirement Record Score: needs a max score for a new one', (await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, title: 'X', maxScore: 0 } })).s === 400);
+  ok('requirement Record Score: another lecturer is refused', (await call('POST', '/api/requirement-record-scores', { token: l2.j.token, body: { courseId: 'TL1', requirementId: rqId, title: 'X', maxScore: 5 } })).s === 403);
+  sql.exec(`delete from Submissions where Submission_ID = 'TLG9'; update Submissions set Requirement_ID = null where Submission_ID in ('TLG1','TLG2'); delete from Assessment_Scores where Assessment_ID = '${rs1.j.assessmentId}'; delete from Assessments where Assessment_ID = '${rs1.j.assessmentId}'; delete from Submission_Requirements where Requirement_ID = '${rqId}'`);
   sql.exec("delete from Assessment_Scores where Assessment_ID in ('TLA1','TLA2'); delete from Assessments where Assessment_ID in ('TLA1','TLA2','TLAX')");
 }
 

@@ -442,6 +442,7 @@ export const UploadGrading = {
             if (e.target.matches && e.target.matches('[data-ug-link]')) { UploadGrading.linkTo(e.target.dataset.ugLink, e.target.value, e.target); return; }
             if (['ugStatus', 'ugTerm', 'ugReq', 'ugGroup', 'ugSort'].includes(e.target.id)) { if (UploadGrading.s) UploadGrading.s.saved.clear(); UploadGrading.paint(); }
         });
+        document.addEventListener('uploads-changed', async () => { if (UploadGrading.s) { await UploadGrading.loadAssess(); UploadGrading.load(); } });
         document.addEventListener('input', (e) => { if (e.target.id === 'ugSearch') UploadGrading.paint(); });
         // Enter in a grade box saves that row
         document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-ug]')) { e.preventDefault(); e.target.closest('[data-ug-row]')?.querySelector('[data-ug-save]')?.click(); } });

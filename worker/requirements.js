@@ -9,6 +9,7 @@
 //   POST /api/requirement-delete  { courseId, requirementId }   (its uploads become "not linked")
 //   GET  /api/class-reminder?courseId  -> every requirement of the class that still has someone who has not submitted, with who, and the email plan
 //   POST /api/class-reminder-email { courseId } -> one email per student listing everything that student has not submitted (no reply notice), sent by the mail script
+//   POST /api/requirement-record-scores { courseId, requirementId, assessmentId? | title, maxScore }  (create or pick the Record Scores assessment for this requirement and apply it to every linked upload)
 //   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
 // Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
 import { ensureGroupTables, ensureRequirements } from './schema.js';
@@ -232,7 +233,7 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         if (!courseId || !studentId) return json({ error: 'Missing courseId or studentId' }, 400, corsHeaders);
         return json({ success: true, requirements: await studentRequirementChoices(env, courseId, studentId) }, 200, corsHeaders);
     }
-    const mine = ['/api/class-reminder', '/api/class-reminder-email', '/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission'];
+    const mine = ['/api/class-reminder', '/api/class-reminder-email', '/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission', '/api/requirement-record-scores'];
     if (!mine.includes(path)) return null;
     await ensureGroupTables(env);
     await ensureRequirements(env);
@@ -353,7 +354,50 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         // every member's row of a group upload moves together (same class, file and title)
         if (sub.File_URL) await env.DB.prepare('UPDATE Submissions SET Requirement_ID = ? WHERE Course_ID = ? AND File_URL = ? AND Title = ?').bind(reqId, courseId, sub.File_URL, sub.Title).run();
         else await env.DB.prepare('UPDATE Submissions SET Requirement_ID = ? WHERE Submission_ID = ?').bind(reqId, sub.Submission_ID).run();
+        // A requirement that already has a Record Scores assessment passes it to the upload (box = the requirement's category).
+        if (reqId) {
+            const r2 = await getReq(reqId);
+            if (r2 && r2.Assessment_ID && CATEGORIES.includes(r2.Category)) {
+                const col = 'Assess_' + r2.Category;
+                if (sub.File_URL) await env.DB.prepare(`UPDATE Submissions SET ${col} = ? WHERE Course_ID = ? AND File_URL = ? AND Title = ?`).bind(r2.Assessment_ID, courseId, sub.File_URL, sub.Title).run();
+                else await env.DB.prepare(`UPDATE Submissions SET ${col} = ? WHERE Submission_ID = ?`).bind(r2.Assessment_ID, sub.Submission_ID).run();
+            }
+        }
         return json({ success: true }, 200, corsHeaders);
+    }
+
+    // Create (or pick) the Record Scores assessment of a requirement and apply it to every upload linked to it.
+    // Grades already given are copied now; later grades follow when the upload is saved, and uploads linked later get the link.
+    if (request.method === 'POST' && path === '/api/requirement-record-scores') {
+        const r = await getReq(body.requirementId);
+        if (!r) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+        if (!CATEGORIES.includes(r.Category)) return json({ error: 'Invalid category.' }, 400, corsHeaders);
+        let assessmentId = String(body.assessmentId || '').trim();
+        let created = false;
+        if (assessmentId) {
+            const a = await env.DB.prepare('SELECT Assessment_ID FROM Assessments WHERE Assessment_ID = ? AND Course_ID = ?').bind(assessmentId, courseId).first();
+            if (!a) return json({ error: 'That assessment is not in this class.' }, 400, corsHeaders);
+        } else {
+            const title = String(body.title || r.Title || '').trim().slice(0, 150), max = parseFloat(body.maxScore);
+            if (!title) return json({ error: 'Give the Record Score a title.' }, 400, corsHeaders);
+            if (!(max > 0) || max > 1000) return json({ error: 'Maximum score must be greater than 0.' }, 400, corsHeaders);
+            assessmentId = crypto.randomUUID(); created = true;
+            await env.DB.prepare('INSERT INTO Assessments (Assessment_ID, Course_ID, Term, Category, Title, Max_Score, Date) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(assessmentId, courseId, r.Term, r.Category, title, max, null).run();
+        }
+        const col = 'Assess_' + r.Category, gradeCol = 'Grade_' + r.Category;
+        await env.DB.prepare('UPDATE Submission_Requirements SET Assessment_ID = ? WHERE Requirement_ID = ? AND Course_ID = ?').bind(assessmentId, r.Requirement_ID, courseId).run();
+        await env.DB.prepare(`UPDATE Submissions SET ${col} = ? WHERE Course_ID = ? AND Requirement_ID = ?`).bind(assessmentId, courseId, r.Requirement_ID).run();
+        const rows = ((await env.DB.prepare(`SELECT Student_ID, ${gradeCol} AS G FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ?`).bind(courseId, r.Requirement_ID).all()).results) || [];
+        const st = []; const seen = new Set(); let copied = 0;
+        for (const x of rows) {
+            if (!x.Student_ID || seen.has(x.Student_ID) || x.G === null || x.G === undefined || !Number.isFinite(Number(x.G))) continue;
+            seen.add(x.Student_ID);
+            st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(assessmentId, x.Student_ID));
+            st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), assessmentId, x.Student_ID, Number(x.G)));
+            copied++;
+        }
+        if (st.length) await env.DB.batch(st);
+        return json({ success: true, assessmentId, created, uploads: new Set(rows.map(x => x.Student_ID)).size, copied }, 200, corsHeaders);
     }
     return null;
 }

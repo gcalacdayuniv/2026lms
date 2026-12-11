@@ -326,6 +326,8 @@ export const ensureRequirements = once(async (env) => {
     try { await env.DB.prepare("ALTER TABLE Submissions ADD COLUMN Requirement_ID TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     // Assessment_ID: the Record Scores assessment an upload's grade is copied to (set when the lecturer grades it).
     try { await env.DB.prepare("ALTER TABLE Submissions ADD COLUMN Assessment_ID TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    // Requirement -> Record Scores: uploads linked to the requirement count for this assessment (in the box named by the requirement's category).
+    try { await env.DB.prepare("ALTER TABLE Submission_Requirements ADD COLUMN Assessment_ID TEXT").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     // One Record Scores assessment per grade box (Narrative / Individual / Report). Assessment_ID above is no longer used.
     for (const col of ['Assess_Narrative', 'Assess_Individual', 'Assess_Report']) {
         try { await env.DB.prepare(`ALTER TABLE Submissions ADD COLUMN ${col} TEXT`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }

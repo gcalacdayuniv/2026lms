@@ -1237,3 +1237,15 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 **Tests:** worker.test.mjs "Upload grade -> Record Scores"; phone-check checks the boxes (44px).
 **Deploy:** Worker + site files (v231). No Apps Script or secret change.
+
+## Requirement creates its own Record Score
+
+**What:** On a requirement's detail screen (Submissions > Requirements) the **Record Score** button creates a Record Scores assessment for the requirement (title, maximum score; term and category come from the requirement) or picks an existing one, and applies it to every upload linked to that requirement.
+
+**Rules:**
+- `POST /api/requirement-record-scores {courseId, requirementId, assessmentId? | title, maxScore}`: lecturer-only, class and assessment ownership checked. The requirement's category (Narrative / Individual / Report) is the grade box that counts, so every linked upload gets `Assess_<Category>` set to the assessment and its existing grade in that box is copied (DELETE + INSERT per student; empty grades copy nothing).
+- Saved on `Submission_Requirements.Assessment_ID` (lazy column). `link-submission` passes it to uploads linked later. Later grading follows the per-box "Also record in" rule.
+- After applying, the Uploads tab reloads (`uploads-changed` event) so its boxes show the new link.
+
+**Tests:** worker.test.mjs "requirement Record Score" (create, copy, later link, bad max, other lecturer); phone-check opens the form (44px).
+**Deploy:** Worker + site files (v232). No Apps Script or secret change.

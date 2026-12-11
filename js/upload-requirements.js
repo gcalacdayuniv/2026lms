@@ -99,6 +99,7 @@ export const Requirements = {
                 ${d.orphans ? `<p class="text-xs text-gray-700 mt-1">${d.orphans} linked upload${d.orphans === 1 ? '' : 's'} from students outside this set are not counted.</p>` : ''}
                 <div class="flex gap-2 mt-2">
                     <button type="button" data-rq-edit="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
+                    <button type="button" data-rq-score="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Record Score</button>
                     <button type="button" data-rq-delete="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-red-200 bg-white text-sm font-bold text-red-700 hover:bg-red-50"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete</button>
                 </div>
             </div>
@@ -163,6 +164,40 @@ export const Requirements = {
         });
     },
 
+    // Create (or pick) the Record Scores assessment for this requirement and apply it to every upload linked to it.
+    scoreForm: async (r) => {
+        let list = [];
+        try { list = (await apiFetch(`/api/assessments?courseId=${encodeURIComponent(st.courseId)}`)).assessments || []; } catch (e) { /* new one only */ }
+        const o = UI.overlay({
+            id: 'requirementScoreModal', label: 'Record Score for this requirement', z: 205, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
+            panelClass: 'bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-xl shadow-xl p-4 max-h-[92vh] overflow-y-auto',
+            html: `<div class="flex items-center justify-between mb-2"><h3 class="text-lg font-black text-gray-900">Record Score</h3>
+                <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+                <p class="text-xs text-gray-700 mb-3">Every upload linked to "${esc(r.Title)}" will count in this Record Score through its ${esc(r.Category)} grade. Grades already given are copied now; new uploads you link later follow.</p>
+                <div id="rsError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
+                <label for="rsPick" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Record Score</label>
+                <select id="rsPick" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">Create a new one</option>${list.map(a => `<option value="${esc(a.Assessment_ID)}"${a.Assessment_ID === r.Assessment_ID ? ' selected' : ''}>${esc(a.Title || 'Untitled')} (${esc(String(a.Term || ''))}, ${esc(String(a.Max_Score))} pts)</option>`).join('')}</select>
+                <div id="rsNew" class="mt-3 ${r.Assessment_ID ? 'hidden' : ''}">
+                    <label for="rsTitle" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Title</label>
+                    <input id="rsTitle" type="text" maxlength="150" value="${esc(r.Title)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base">
+                    <label for="rsMax" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mt-2 mb-1">Maximum score</label>
+                    <input id="rsMax" type="number" inputmode="decimal" min="1" step="any" value="20" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base">
+                    <p class="text-[11px] text-gray-600 mt-1">${esc(TERM_LABEL[r.Term] || r.Term)} · ${esc(r.Category)}, same as the requirement.</p>
+                </div>
+                <button type="button" id="rsApply" class="mt-4 w-full min-h-[44px] rounded-md bg-green-700 text-white text-sm font-bold hover:bg-green-800">Apply to all uploads</button>`
+        });
+        $('rsPick').addEventListener('change', () => $('rsNew').classList.toggle('hidden', !!$('rsPick').value));
+        $('rsApply').addEventListener('click', async () => {
+            const er = $('rsError'), btn = $('rsApply'); er.classList.add('hidden'); btn.disabled = true;
+            try {
+                const d = await apiFetch('/api/requirement-record-scores', { method: 'POST', body: JSON.stringify({ courseId: st.courseId, requirementId: r.Requirement_ID, assessmentId: $('rsPick').value || undefined, title: $('rsTitle').value.trim(), maxScore: $('rsMax').value }) });
+                o.close(); UI.success(`${d.created ? 'Record Score created. ' : ''}${d.uploads} student${d.uploads === 1 ? '' : 's'} linked, ${d.copied} grade${d.copied === 1 ? '' : 's'} copied.`);
+                document.dispatchEvent(new CustomEvent('uploads-changed'));   // the Uploads tab reloads its links
+                await Requirements.refresh(); Requirements.repaint();
+            } catch (e) { er.textContent = e.message || 'Could not apply.'; er.classList.remove('hidden'); btn.disabled = false; }
+        });
+    },
+
     repaint: () => { const h = $('ugReqPane'); if (h && !h.classList.contains('hidden')) Requirements.paint(h); },
 
     // Link (or unlink with null) an upload; a second upload for the same group or student asks first.
@@ -187,6 +222,7 @@ export const Requirements = {
             if (e.target.closest('[data-rq-back]')) { st.view = null; st.detail = null; await Requirements.refresh(); Requirements.paint(host); return; }
             if (e.target.closest('[data-rq-copy]')) { RequirementReminder.copyChat(st.courseId); return; }
             if (e.target.closest('[data-rq-mail]')) { RequirementReminder.email(st.courseId); return; }
+            const sc = e.target.closest('[data-rq-score]'); if (sc) { Requirements.scoreForm(Requirements.byId(sc.dataset.rqScore) || (st.detail && st.detail.requirement)); return; }
             const ed = e.target.closest('[data-rq-edit]'); if (ed) { Requirements.form(Requirements.byId(ed.dataset.rqEdit) || (st.detail && st.detail.requirement)); return; }
             const del = e.target.closest('[data-rq-delete]');
             if (del) {
