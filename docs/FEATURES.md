@@ -1264,17 +1264,14 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 **Rules:** `POST /api/requirement-record-scores {courseId, requirementId, boxes}`; `boxes` = `{Narrative|Individual|Report: {assessmentId} | {title, maxScore} | null}`; `null` stops counting that box (copied scores stay), a box left out is unchanged; the same Record Score for two boxes is 400. New ones take the requirement's term and the box as category. Stored in `Submission_Requirements.Assess_Narrative/Individual/Report` (the older `Assessment_ID` counts for the requirement's own category; the old body `{assessmentId | title, maxScore}` still means that box and is used by "Create Record Scores for all"). `link-submission` gives later uploads every counted box (`requirementLinks`).
 **Tests:** worker.test.mjs "requirement boxes"; phone-check (3 boxes, 44px). **Deploy:** Worker + site files (v234).
 
-## Class Grade: participation out of 100, attendance 10% of Performance
+## Class Grade: attendance and participation out of 100
 
-**What:** Participation counts out of 100 like any quiz (points / the most the class could give x 100), so it no longer adds a large raw total to the Performance sum and dilutes the average. Attendance is its own block worth **10% of the Performance part**; participation plus the Performance and Report outputs make the other 90%. Term weights stay 30% written / 30% performance / 40% major exam.
+**What:** Attendance and participation count out of 100 like any quiz (attendance = score / class days x 100; participation = points / the most the class could give x 100), so neither adds a large raw total to the Performance sum and dilutes the average. They are the first two items of the Performance part, followed by the Performance and Report outputs; each is one item of 100.
 
 **Rules:**
-- Performance part = `(activities block) x 0.9 + (attendance block) x 0.1`, each block = sum / perfect x 60 + 40. Activities = participation (perfect 100) + Performance/Report outputs (100 each); attendance block = score / class days (perfect = class days).
-- No activity (no participation, no Performance/Report output) = one full-credit 100 in the activities block; no class days = no attendance block and the plain activities block.
-- Same in the Class Grade screen (`js/class-grade-calc.js`, `ATT_SHARE`, `partOn100`) and the Excel export (participation slot holds the 0-100 value, the performance output cell (Z / BH) has the 90/10 formula). Checked once by recalculating a generated export in LibreOffice: its Midterm, Final Term and Grade matched the screen for three students.
-- Record Scores, Class Summary and the student views are unchanged (raw scores).
+- Performance block = sum / perfect x 60 + 40 with perfect = 100 per item (attendance, participation, each Performance/Report output). Term weights stay 30% written / 30% performance / 40% major exam.
+- No attendance data (no class days) = no attendance item; no participation = no participation item; no activity at all in a term that has other assessments = one full-credit 100.
+- Same in the Class Grade screen (`js/class-grade-calc.js`: `attOn100`, `partOn100`) and the Excel export (the Attendance and Participation slots hold the 0-100 value with a perfect score of 100; the template's own performance formulas are unchanged). Checked by recalculating a generated export in LibreOffice: its Midterm, Final Term and Grade matched the screen.
+- Record Scores, Class Summary and the student views are unchanged (raw scores). A 10% attendance share was tried first and dropped.
 
-**Tests:** tools/tests/class-grade-calc.test.mjs (90/10 split, participation on 100, full marks = 100).
-**Deploy:** site files (v235). Worker unchanged.
-
-**Update (same day): attendance out of 100 too.** The Attendance slot in the Excel file now holds score / class days x 100 with a perfect score of 100 (`attOn100`), like participation and every other output. The numbers are unchanged (the 10% block uses the same ratio); only the sheet reads on the same 100 scale. Site files (v236).
+**Tests:** tools/tests/class-grade-calc.test.mjs. **Deploy:** site files (v237). Worker unchanged.

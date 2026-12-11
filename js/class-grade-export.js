@@ -5,7 +5,7 @@ import { CLASS_GRADE_TEMPLATE_B64 } from './class-grade-template.js';
 import { downloadBlob } from './download-utils.js';
 import { onBase, GRADE_BASE } from './grade-base.js';
 import { ruleOf } from './participation.js';
-import { planTerm, num, partOn100, attOn100, ATT_SHARE } from './class-grade-calc.js';
+import { planTerm, num, partOn100, attOn100 } from './class-grade-calc.js';
 
 const EXCELJS_URLS = [
     'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
@@ -35,13 +35,6 @@ const colLetter = (n) => {
     let s = '';
     while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
     return s;
-};
-
-// Performance output of one student: attendance is 10% (its own block), everything else 90%. Without attendance: the plain block.
-const perfFormula = (t, r) => {
-    const A = colLetter(t.perf), first = colLetter(t.perf + 1), last = colLetter(t.perf + SLOTS - 1), total = colLetter(t.perfTotal);
-    if (!t.hasAtt) return `IFERROR((${total}${r}/${total}$5),0)*60+40`;
-    return `(IFERROR(SUM(${first}${r}:${last}${r})/SUM(${first}$5:${last}$5),0)*60+40)*${1 - ATT_SHARE}+(IFERROR(${A}${r}/${A}$5,0)*60+40)*${ATT_SHARE}`;
 };
 
 const safeName = (v) => String(v || '').replace(/[\\/:*?"<>|\[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -152,7 +145,7 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
                 warnings.push(`${termName} ${what}: no activity yet, counted as full credit.`);
             };
             if (!plan.written.length) give(t.written, 'No activity', 'written outputs');
-            if (!plan.perf.length && !t.hasPart) give(t.perf + t.extras.length, 'No activity', 'performance outputs');
+            if (!plan.perf.length && !t.extras.length) give(t.perf + t.extras.length, 'No activity', 'performance outputs');
             if (!plan.exams.length) give(t.exam, null, 'major exam');
         }
     }
@@ -202,7 +195,7 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
         ws.getCell(r, 13).value = { formula: `IFERROR((L${r}/L$5),0)*60+40` };
         ws.getCell(r, 14).value = { formula: `M${r}*N$4` };
         ws.getCell(r, 25).value = { formula: `SUM(P${r}:X${r})` };
-        ws.getCell(r, 26).value = { formula: perfFormula(TERMS.MidTerm, r) };
+        ws.getCell(r, 26).value = { formula: `IFERROR((Y${r}/Y$5),0)*60+40` };
         ws.getCell(r, 27).value = { formula: `Z${r}*AA$4` };
         ws.getCell(r, 30).value = { formula: `IFERROR((AC${r}/AC$5),0)*60+40` };
         ws.getCell(r, 31).value = { formula: `AD${r}*AE$4` };
@@ -213,7 +206,7 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
         ws.getCell(r, 47).value = { formula: `IFERROR((AT${r}/AT$5),0)*60+40` };
         ws.getCell(r, 48).value = { formula: `AU${r}*AV$4` };
         ws.getCell(r, 59).value = { formula: `SUM(AX${r}:BF${r})` };
-        ws.getCell(r, 60).value = { formula: perfFormula(TERMS.FinalTerm, r) };
+        ws.getCell(r, 60).value = { formula: `IFERROR((BG${r}/BG$5),0)*60+40` };
         ws.getCell(r, 61).value = { formula: `BH${r}*BI$4` };
         ws.getCell(r, 64).value = { formula: `IFERROR((BK${r}/BK$5),0)*60+40` };
         ws.getCell(r, 65).value = { formula: `IFERROR(BL${r}*BM$4,0)` };

@@ -30,14 +30,14 @@ const g2 = computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows2);
 eq('perfect attendance: perf block 100, written 40 (no written outputs)', g2[0].midterm, 40 * 0.3 + 100 * 0.3 + 40 * 0.4);
 eq('half attendance', g2[1].midterm, 40 * 0.3 + 70 * 0.3 + 40 * 0.4);
 
-// Attendance is 10% of the performance part, participation counts out of 100 like a quiz (not diluted by the point totals).
+// Attendance and participation count out of 100 like a quiz, each one item of the performance part (not diluted by raw point totals).
 const q = (id, sc) => ({ Assessment_ID: id, Term: 'MidTerm', Category: 'Performance', Title: id, Date: '2026-01-01', Max_Score: 100, Score: sc });
 const rows3 = [{ student: { Student_ID: 'S1', Name: 'A' }, assessments: [q('p1', 100)], attendance: { MidTerm: { score: 5, max: 10, points: 25 } } }];
 const g3 = computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows3);
-// activities: participation 50/100 + quiz 100 = 150 of 200 -> 0.75*60+40 = 85; attendance block 70; performance = 85*0.9 + 70*0.1 = 83.5
-eq('performance = 90% activities (participation out of 100) + 10% attendance', g3[0].midterm, 100 * 0.3 + 83.5 * 0.3 + 100 * 0.4)   // no written/exam activity = full credit;
+// attendance 50 + participation 50 + quiz 100 = 200 of 300 -> 0.6667*60+40 = 80 (no written/exam activity = full credit)
+eq('performance = attendance + participation + quiz, each out of 100', g3[0].midterm, 100 * 0.3 + 80 * 0.3 + 100 * 0.4);
 const rows4 = [{ student: { Student_ID: 'S1', Name: 'A' }, assessments: [], attendance: { MidTerm: { score: 10, max: 10, points: 25 } } }];
-eq('attendance only counts a tenth of performance', computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows4)[0].midterm, 40 * 0.3 + (70 * 0.9 + 100 * 0.1) * 0.3 + 40 * 0.4);
+eq('attendance 100 + participation 50 = 150 of 200', computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows4)[0].midterm, 40 * 0.3 + 85 * 0.3 + 40 * 0.4);
 const rows5 = [{ student: { Student_ID: 'S1', Name: 'A' }, assessments: [q('p1', 100)], attendance: { MidTerm: { score: 10, max: 10, points: 50 } } }];
 eq('full marks everywhere: performance 100', computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows5)[0].midterm, 100);
 
