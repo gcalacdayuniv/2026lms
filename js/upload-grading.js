@@ -30,10 +30,10 @@ export const groupUploads = (rows) => {
     for (const r of rows || []) {
         const key = r.File_URL || r.Submission_ID;
         let g = by.get(key);
-        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', reqId: '', assessId: '', members: [] }; by.set(key, g); }
+        if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', reqId: '', assess: {}, members: [] }; by.set(key, g); }
         g.members.push({ id: r.Submission_ID, name: shortName(r.Name), group: String(r.Group_Name || '').trim(), grades: gradesOf(r) });
         if (!g.reqId && r.Requirement_ID) g.reqId = r.Requirement_ID;
-        if (!g.assessId && r.Assessment_ID) g.assessId = r.Assessment_ID;
+        GRADE_FIELDS.forEach(([k]) => { const v = r['Assess_' + k.replace('Grade_', '')]; if (v && !g.assess[k]) g.assess[k] = v; });
         if (String(r.Timestamp || '') > g.time) g.time = r.Timestamp;
     }
     for (const g of by.values()) {
@@ -102,8 +102,8 @@ export const UploadGrading = {
                     </div>
                     <p class="text-xs text-gray-700 mb-1">Same grade for every selected upload. Leave a box empty to keep each upload's own grade.</p>
                     <div class="grid grid-cols-3 gap-2">${UploadGrading.boxes('bulk', {})}</div>
-                    <label for="ugBulkAs" class="block text-[11px] font-bold text-gray-500 uppercase mt-2">Also record in</label>
-                    <select id="ugBulkAs" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="__keep">Keep each upload's own link</option></select>
+                    <p class="text-[11px] font-bold text-gray-500 uppercase mt-2">Also record in</p>
+                    ${GRADE_FIELDS.map(([k, n]) => `<label for="ugBulkAs-${k}" class="block text-xs text-gray-700 mt-1">${n}</label><select id="ugBulkAs-${k}" data-ug-bulkas="${k}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="__keep">Keep each upload's own link</option></select>`).join('')}
                     <button type="button" id="ugBulkApply" class="mt-2 w-full min-h-[44px] rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-50">Apply to selected</button>
                 </div>
                 </div>
@@ -127,11 +127,17 @@ export const UploadGrading = {
             if (UploadGrading.s !== s) return;
             s.assess = r.assessments || [];
             document.querySelectorAll('select[data-ug-as]').forEach(sel => {
-                const g = s.items.find(x => x.key === sel.dataset.ugAs); sel.innerHTML = UploadGrading.assessOptions(g ? g.assessId : '');
+                const g = s.items.find(x => x.key === sel.dataset.ugAs); sel.innerHTML = UploadGrading.assessOptions(g ? g.assess[sel.dataset.ugF] || '' : '');
             });
-            const b = $('ugBulkAs'); if (b) b.innerHTML = UploadGrading.assessOptions('__keep', true);
+            document.querySelectorAll('select[data-ug-bulkas]').forEach(b => { b.innerHTML = UploadGrading.assessOptions('__keep', true); });
         } catch (e) { /* grading still works without the list */ }
     },
+    assessNote: (g) => {
+        const n = GRADE_FIELDS.filter(([k]) => g.assess[k]).length;
+        return n ? `Saving puts ${n === 1 ? 'that grade' : 'those grades'} in Record Scores${g.members.length > 1 ? ' for every member' : ''}. A box set to "Do not copy" is skipped.` : 'Pick an assessment for each grade you want counted in the Class Grade.';
+    },
+    // The three choices of a row as { Grade_Narrative: id|'' ... }; null when the list has not loaded.
+    readLinks: (row) => { const sels = [...row.querySelectorAll('select[data-ug-as]')]; return sels.length ? Object.fromEntries(sels.map(x => [x.dataset.ugF, x.value])) : null; },
     assessOptions: (cur, bulk) => `${bulk ? `<option value="__keep"${cur === '__keep' ? ' selected' : ''}>Keep each upload's own link</option>` : ''}<option value=""${cur === '' ? ' selected' : ''}>${bulk ? 'Not in Record Scores' : 'Do not copy to Record Scores'}</option>${((UploadGrading.s && UploadGrading.s.assess) || []).map(a => `<option value="${esc(a.Assessment_ID)}"${a.Assessment_ID === cur ? ' selected' : ''}>${esc(a.Title || 'Untitled')} (${esc(String(a.Term || ''))}, ${esc(String(a.Max_Score))} pts)</option>`).join('')}`,
 
     load: async () => {
@@ -240,9 +246,9 @@ export const UploadGrading = {
             <div class="mt-2 flex flex-wrap items-center gap-2"><div class="flex-1 min-w-[10rem]"><label for="ugLink-${esc(g.key)}" class="block text-[11px] font-bold text-gray-500 uppercase">Requirement</label>
                 <select id="ugLink-${esc(g.key)}" data-ug-link="${esc(g.key)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white">${UploadGrading.linkOptions(g.reqId)}</select></div>
                 <span data-ug-flags="${esc(g.key)}" class="flex flex-wrap gap-1.5">${UploadGrading.flagsHtml(g)}</span></div>
-            <div class="mt-2"><label for="ugAs-${esc(g.key)}" class="block text-[11px] font-bold text-gray-500 uppercase">Also record in</label>
-                <select id="ugAs-${esc(g.key)}" data-ug-as="${esc(g.key)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white">${UploadGrading.assessOptions(g.assessId)}</select>
-                <p data-ug-asnote="${esc(g.key)}" class="text-[11px] text-gray-600 mt-0.5">${g.assessId ? 'Saving puts the grade in Record Scores' + (group ? ' for every member' : '') + '.' : 'Pick an assessment to count this grade in the Class Grade.'}</p></div>
+            <div class="mt-2" data-ug-asbox><p class="text-[11px] font-bold text-gray-500 uppercase">Also record in Record Scores</p>
+                ${GRADE_FIELDS.map(([k, n]) => `<div class="flex items-center gap-2 mt-1"><label for="ugAs-${esc(g.key)}-${k}" class="w-20 shrink-0 text-xs font-bold text-gray-700">${n}</label><select id="ugAs-${esc(g.key)}-${k}" data-ug-as="${esc(g.key)}" data-ug-f="${k}" class="flex-1 min-w-0 min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white">${UploadGrading.assessOptions(g.assess[k] || '')}</select></div>`).join('')}
+                <p data-ug-asnote="${esc(g.key)}" class="text-[11px] text-gray-600 mt-1">${UploadGrading.assessNote(g)}</p></div>
             ${group ? `<button type="button" data-ug-split="${esc(g.key)}" aria-pressed="${split}" class="mt-2 min-h-[44px] px-3 rounded-md border border-purple-200 bg-purple-50 text-xs font-bold text-purple-800 hover:bg-purple-100"><i class="fa-solid ${split ? 'fa-user-group' : 'fa-user'} mr-1" aria-hidden="true"></i>${split ? 'Same grade for all members' : 'Grade each member separately'}</button>` : ''}
             ${gradeArea}
             <div class="flex items-center justify-between gap-2 mt-2">
@@ -316,8 +322,8 @@ export const UploadGrading = {
         const s = UploadGrading.s; const g = s && s.items.find(x => x.key === key); if (!g) return;
         const row = btn.closest('[data-ug-row]');
         const read = (scope) => Object.fromEntries(GRADE_FIELDS.map(([k]) => { const v = scope.querySelector(`[data-ug="${k}"]`).value.trim(); return [k, v === '' ? null : parseFloat(v)]; }));
-        const asSel = row.querySelector('select[data-ug-as]'); const assessmentId = asSel ? asSel.value : null;   // null: list not loaded, leave the link alone
-        const post = (submissionId, fileUrl, gr) => apiFetch('/api/grade-submission', { method: 'POST', body: JSON.stringify({ submissionId, fileUrl, gradeNarrative: gr.Grade_Narrative, gradeIndividual: gr.Grade_Individual, gradeReport: gr.Grade_Report, ...(assessmentId === null ? {} : { assessmentId }) }) });
+        const assessments = UploadGrading.readLinks(row);   // null: list not loaded, leave the links alone
+        const post = (submissionId, fileUrl, gr) => apiFetch('/api/grade-submission', { method: 'POST', body: JSON.stringify({ submissionId, fileUrl, gradeNarrative: gr.Grade_Narrative, gradeIndividual: gr.Grade_Individual, gradeReport: gr.Grade_Report, ...(assessments ? { assessments } : {}) }) });
         const valid = (gr) => Object.values(gr).every(v => v === null || Number.isFinite(v));
         const split = g.members.length > 1 && s.split.has(key);
 
@@ -339,8 +345,8 @@ export const UploadGrading = {
                 done++;
             }
             g.mixed = g.members.some(m => !same(m.grades, g.members[0].grades)); g.grades = g.mixed ? {} : { ...g.members[0].grades };
-            if (assessmentId !== null) g.assessId = assessmentId;
-            const note = row.querySelector('[data-ug-asnote]'); if (note) note.textContent = g.assessId ? 'Saved in Record Scores' + (g.members.length > 1 ? ' for every member' : '') + '.' : 'Not in Record Scores.';
+            if (assessments) g.assess = { ...assessments };
+            const note = row.querySelector('[data-ug-asnote]'); if (note) note.textContent = UploadGrading.assessNote(g);
             s.saved.add(key); g.typed = null;
             const st = row.querySelector('[data-ug-state]'); const all = gradedG(g);
             st.className = `text-xs font-bold ${all ? 'text-green-700' : 'text-gray-600'}`;
@@ -388,19 +394,19 @@ export const UploadGrading = {
         const picked = s.items.filter(g => s.picked.has(g.key));
         const what = set.map(([k, v]) => `${k.replace('Grade_', '')} ${v}`).join(', ');
         if (!await UI.confirm({ title: 'Apply grades', message: `Give ${what} to ${picked.length} upload${picked.length === 1 ? '' : 's'}? Existing grades in those boxes are replaced.`, confirmText: 'Apply' })) return;
-        let link = null;   // the assessment to copy to for the upload being applied (null: leave the link alone)
-        const post = (submissionId, fileUrl, gr) => apiFetch('/api/grade-submission', { method: 'POST', body: JSON.stringify({ submissionId, fileUrl, gradeNarrative: gr.Grade_Narrative ?? null, gradeIndividual: gr.Grade_Individual ?? null, gradeReport: gr.Grade_Report ?? null, ...(link === null ? {} : { assessmentId: link }) }) });
-        const bulkAs = ($('ugBulkAs') || { value: '__keep' }).value;
+        let link = null;   // the assessments to copy to for the upload being applied
+        const post = (submissionId, fileUrl, gr) => apiFetch('/api/grade-submission', { method: 'POST', body: JSON.stringify({ submissionId, fileUrl, gradeNarrative: gr.Grade_Narrative ?? null, gradeIndividual: gr.Grade_Individual ?? null, gradeReport: gr.Grade_Report ?? null, ...(link ? { assessments: link } : {}) }) });
+        const bulkAs = Object.fromEntries(GRADE_FIELDS.map(([k]) => [k, ($('ugBulkAs-' + k) || { value: '__keep' }).value]));
         const ap = $('ugBulkApply'); ap.disabled = true; const old = ap.textContent; ap.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
         let done = 0;
         try {
             for (const g of picked) {
-                link = bulkAs === '__keep' ? (g.assessId || null) : bulkAs;
+                link = Object.fromEntries(GRADE_FIELDS.map(([k]) => [k, bulkAs[k] === '__keep' ? (g.assess[k] || '') : bulkAs[k]]));
                 // typed boxes replace; boxes left empty keep what the upload (or each member) already has
                 if (g.mixed) { for (const m of g.members) { const gr = { ...m.grades, ...Object.fromEntries(set) }; await post(m.id, null, gr); m.grades = gr; } }
                 else { const gr = { ...g.grades, ...Object.fromEntries(set) }; await post(g.id, g.fileUrl || null, gr); g.members.forEach(m => { m.grades = { ...gr }; }); g.grades = { ...gr }; }
                 g.mixed = g.members.some(m => !same(m.grades, g.members[0].grades)); if (!g.mixed) g.grades = { ...g.members[0].grades };
-                if (bulkAs !== '__keep') g.assessId = bulkAs;
+                g.assess = { ...link };
                 s.saved.add(g.key); done++;
             }
             LecturerToday.refresh();

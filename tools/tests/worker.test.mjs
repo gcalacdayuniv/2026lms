@@ -1338,23 +1338,25 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('grade by file: every member gets it', gm.filter(x => x.Submission_ID.startsWith('TLG')).every(x => x.Grade_Report === 9));
   ok('member grade: another lecturer cannot grade a member', (await call('POST', '/api/grade-submission', { token: l2.j.token, body: { submissionId: 'TLG2', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 1 } })).s === 403);
   ok('grading an upload removes it from the lecturer bell', g.s === 200 && !(after.j.waiting || []).some(x => x.courseId === 'TL1'), JSON.stringify(after.j.waiting));
-  // Upload grade -> Record Scores: the chosen assessment gets the grade for the student (a group upload: every member).
-  sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Title,Term,Category,Max_Score) values ('TLA1','TL1','Report 1','MidTerm','Report',20),('TLAX','TL2X','Other class','MidTerm','Report',20)`);
-  const cp = await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: null, gradeIndividual: null, gradeReport: 15, assessmentId: 'TLA1' } });
-  const rs = (id) => sql.prepare("select Score from Assessment_Scores where Assessment_ID = 'TLA1' and Student_ID = ?").all(id).map(r => r.Score);
-  ok('upload grade copies into Record Scores for every group member', cp.s === 200 && cp.j.copied === 2 && rs('S1')[0] === 15 && rs('S2')[0] === 15, JSON.stringify(cp.j));
-  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: 2, gradeIndividual: null, gradeReport: 16, assessmentId: 'TLA1' } });
-  ok('regrading replaces the copied score (sum of the boxes, no duplicate rows)', rs('S1').length === 1 && rs('S1')[0] === 18);
-  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG2', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 11, assessmentId: 'TLA1' } });
-  ok('a member grade copies only that member', rs('S2')[0] === 11 && rs('S1')[0] === 18);
+  // Upload grade -> Record Scores: each grade box goes to its own assessment (a group upload: every member).
+  sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Title,Term,Category,Max_Score) values ('TLA1','TL1','Narrative 1','MidTerm','Narrative',20),('TLA2','TL1','Report 1','MidTerm','Report',20),('TLAX','TL2X','Other class','MidTerm','Report',20)`);
+  const sc = (a, id) => sql.prepare('select Score from Assessment_Scores where Assessment_ID = ? and Student_ID = ?').all(a, id).map(r => r.Score);
+  const gr = (body) => call('POST', '/api/grade-submission', { token: L1, body: { gradeNarrative: null, gradeIndividual: null, gradeReport: null, ...body } });
+  const cp = await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: 2, gradeReport: 16, assessments: { Grade_Narrative: 'TLA1', Grade_Individual: '', Grade_Report: 'TLA2' } });
+  ok('each grade box copies to its own assessment, for every group member', cp.s === 200 && cp.j.copied === 4 && sc('TLA1', 'S1')[0] === 2 && sc('TLA2', 'S1')[0] === 16 && sc('TLA1', 'S2')[0] === 2 && sc('TLA2', 'S2')[0] === 16, JSON.stringify(cp.j));
+  await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: 3, gradeReport: 16, assessments: { Grade_Narrative: 'TLA1', Grade_Individual: '', Grade_Report: 'TLA2' } });
+  ok('regrading replaces the copied score (no duplicate rows)', sc('TLA1', 'S1').length === 1 && sc('TLA1', 'S1')[0] === 3);
+  await gr({ submissionId: 'TLG2', gradeReport: 11, assessments: { Grade_Narrative: 'TLA1', Grade_Report: 'TLA2' } });
+  ok('a member grade copies only that member; an emptied box removes its copied score', sc('TLA2', 'S2')[0] === 11 && sc('TLA2', 'S1')[0] === 16 && sc('TLA1', 'S2').length === 0 && sc('TLA1', 'S1')[0] === 3);
   const lk = (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLG1');
-  ok('class submissions tell which assessment an upload counts for', lk.Assessment_ID === 'TLA1');
-  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: null, gradeIndividual: null, gradeReport: 3 } });
-  ok('no assessmentId keeps the link and copies nothing new', rs('S1')[0] === 18 && (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLG1').Assessment_ID === 'TLA1');
-  ok('assessment of another class is refused', (await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: null, gradeNarrative: null, gradeIndividual: null, gradeReport: 1, assessmentId: 'TLAX' } })).s >= 400);
-  await call('POST', '/api/grade-submission', { token: L1, body: { submissionId: 'TLG1', fileUrl: 'https://f/group', gradeNarrative: null, gradeIndividual: null, gradeReport: 3, assessmentId: '' } });
-  ok('empty assessmentId unlinks (scores already copied stay)', rs('S1')[0] === 18 && (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLG1').Assessment_ID === null);
-  sql.exec("delete from Assessment_Scores where Assessment_ID = 'TLA1'; delete from Assessments where Assessment_ID in ('TLA1','TLAX')");
+  ok('class submissions tell which assessment each box counts for', lk.Assess_Narrative === 'TLA1' && lk.Assess_Report === 'TLA2' && !lk.Assess_Individual);
+  await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeReport: 5 });
+  ok('no assessments keeps the links and copies nothing new', sc('TLA2', 'S1')[0] === 16);
+  ok('assessment of another class is refused', (await gr({ submissionId: 'TLG1', gradeReport: 1, assessments: { Grade_Report: 'TLAX' } })).s >= 400);
+  ok('the same assessment for two boxes is refused', (await gr({ submissionId: 'TLG1', gradeReport: 1, assessments: { Grade_Narrative: 'TLA1', Grade_Report: 'TLA1' } })).s === 400);
+  await gr({ submissionId: 'TLG1', fileUrl: 'https://f/group', gradeReport: 5, assessments: { Grade_Report: '' } });
+  ok('empty id unlinks that box (scores already copied stay)', sc('TLA2', 'S1')[0] === 16 && (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLG1').Assess_Report === null);
+  sql.exec("delete from Assessment_Scores where Assessment_ID in ('TLA1','TLA2'); delete from Assessments where Assessment_ID in ('TLA1','TLA2','TLAX')");
 }
 
 // ---- Submission requirements: who has not submitted, late, duplicates, linking

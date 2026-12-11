@@ -359,7 +359,7 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         await ensureRequirements(env);   // adds Submissions.Requirement_ID
         await ensureGroupTables(env);    // adds Enrollments.Group_Name
         const rows = await env.DB.prepare(
-            `SELECT s.Submission_ID, s.Student_ID, u.Name, en.Group_Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Assessment_ID, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
+            `SELECT s.Submission_ID, s.Student_ID, u.Name, en.Group_Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Assess_Narrative, s.Assess_Individual, s.Assess_Report, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
              FROM Submissions s LEFT JOIN Users u ON u.User_ID = s.Student_ID
              LEFT JOIN Enrollments en ON en.Course_ID = s.Course_ID AND en.Student_ID = s.Student_ID
              WHERE s.Course_ID = ? ORDER BY s.Timestamp DESC LIMIT 1000`
@@ -406,40 +406,50 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         const sub = await env.DB.prepare("SELECT Course_ID FROM Submissions WHERE Submission_ID = ?").bind(submissionId).first();
         if (!sub) return new Response(JSON.stringify({ error: "Submission not found" }), { status: 404, headers: corsHeaders });
 
-        // assessmentId: absent = leave the link as it is; "" = no Record Scores link; an id = copy the grade there.
-        const hasLink = Object.prototype.hasOwnProperty.call(body, 'assessmentId');
-        const assessmentId = hasLink ? String(body.assessmentId || '').trim().slice(0, 80) : '';
-        let assessment = null;
-        if (assessmentId) {
-            assessment = await env.DB.prepare("SELECT Assessment_ID FROM Assessments WHERE Assessment_ID = ? AND Course_ID = ?").bind(assessmentId, sub.Course_ID).first();
-            if (!assessment) return new Response(JSON.stringify({ error: "That assessment is not in this class." }), { status: 400, headers: corsHeaders });
+        // assessments: { Grade_Narrative, Grade_Individual, Grade_Report } -> assessment id. A box left out keeps its link;
+        // "" = no link (scores already copied stay); an id = copy that box's grade there.
+        const FIELDS = [['Grade_Narrative', 'Assess_Narrative'], ['Grade_Individual', 'Assess_Individual'], ['Grade_Report', 'Assess_Report']];
+        const given = body.assessments && typeof body.assessments === 'object' ? body.assessments : {};
+        const links = {};
+        for (const [g, col] of FIELDS) {
+            if (!Object.prototype.hasOwnProperty.call(given, g)) continue;
+            const id = String(given[g] || '').trim().slice(0, 80);
+            if (id) {
+                const a = await env.DB.prepare("SELECT Assessment_ID FROM Assessments WHERE Assessment_ID = ? AND Course_ID = ?").bind(id, sub.Course_ID).first();
+                if (!a) return new Response(JSON.stringify({ error: "That assessment is not in this class." }), { status: 400, headers: corsHeaders });
+            }
+            links[col] = id;
         }
+        const chosen = Object.values(links).filter(Boolean);
+        if (new Set(chosen).size !== chosen.length) return new Response(JSON.stringify({ error: "Choose a different assessment for each grade box." }), { status: 400, headers: corsHeaders });
 
         const where = fileUrl ? "File_URL = ? AND Course_ID = ?" : "Submission_ID = ?";
         const key = fileUrl ? [fileUrl, sub.Course_ID] : [submissionId];
         await env.DB.prepare(
             `UPDATE Submissions SET Grade_Narrative = ?, Grade_Individual = ?, Grade_Report = ? WHERE ${where}`
         ).bind(gradeNarrative ?? null, gradeIndividual ?? null, gradeReport ?? null, ...key).run();
-        if (hasLink) await env.DB.prepare(`UPDATE Submissions SET Assessment_ID = ? WHERE ${where}`).bind(assessmentId || null, ...key).run();
+        for (const [col, id] of Object.entries(links)) await env.DB.prepare(`UPDATE Submissions SET ${col} = ? WHERE ${where}`).bind(id || null, ...key).run();
 
-        // Copy the grade into Record Scores: the sum of the grade boxes filled in; no grade = the copied score is removed.
+        // Copy each linked box's grade into its assessment; an empty box removes the copied score.
         let copied = 0;
-        if (assessment) {
-            const rows = ((await env.DB.prepare(`SELECT Student_ID, Grade_Narrative, Grade_Individual, Grade_Report FROM Submissions WHERE ${where}`).bind(...key).all()).results) || [];
-            const st = [];
-            const seen = new Set();
-            for (const r of rows) {
-                if (!r.Student_ID || seen.has(r.Student_ID)) continue;
-                seen.add(r.Student_ID);
-                const parts = [r.Grade_Narrative, r.Grade_Individual, r.Grade_Report].filter(v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)));
-                st.push(env.DB.prepare("DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?").bind(assessmentId, r.Student_ID));
-                if (parts.length) {
-                    st.push(env.DB.prepare("INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), assessmentId, r.Student_ID, parts.reduce((a, v) => a + Number(v), 0)));
+        const rows = ((await env.DB.prepare(`SELECT Student_ID, Grade_Narrative, Grade_Individual, Grade_Report, Assess_Narrative, Assess_Individual, Assess_Report FROM Submissions WHERE ${where}`).bind(...key).all()).results) || [];
+        const st = [];
+        const seen = new Set();
+        for (const r of rows) {
+            if (!r.Student_ID || seen.has(r.Student_ID)) continue;
+            seen.add(r.Student_ID);
+            for (const [g, col] of FIELDS) {
+                const id = r[col];
+                if (!id || !Object.prototype.hasOwnProperty.call(given, g)) continue;   // only boxes sent in this save
+                const v = r[g];
+                st.push(env.DB.prepare("DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?").bind(id, r.Student_ID));
+                if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) {
+                    st.push(env.DB.prepare("INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), id, r.Student_ID, Number(v)));
                     copied++;
                 }
             }
-            if (st.length) await env.DB.batch(st);
         }
+        if (st.length) await env.DB.batch(st);
 
         return new Response(JSON.stringify({ success: true, message: "Grade saved successfully", copied }), { status: 200, headers: corsHeaders });
     }
