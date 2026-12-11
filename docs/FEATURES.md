@@ -1223,3 +1223,17 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 ## Email button label (v229)
 - The class reminder button said "Email (BCC)", left over from the first design. Emails go one per student (no BCC), so it now says **Email**. Label in js/upload-requirements.js; docs and map wording corrected. **Deploy:** site files only (sw v229).
+
+## Upload grades count in Record Scores (Class Grade)
+
+**What:** Grades given to uploaded files (Narrative / Individual / Report) were not read by Class Summary, Class Grade or the Excel export, which use Record Scores only. Each upload row on the Submissions screen now has **Also record in**: pick an assessment (e.g. "Report 1") and Save grades copies the grade into Record Scores.
+
+**Rules:**
+- `POST /api/grade-submission` takes optional `assessmentId`: absent = link unchanged; `""` = no link (scores already copied stay); an id = must be an assessment of the upload's class (else 400), copy the grade.
+- The copied score is the sum of the grade boxes filled in. Saving by file (group upload) copies to every member; a per-member save copies to that member only. No grade left = the copied score is removed. DELETE then INSERT per student, so no duplicate rows.
+- The link is stored in `Submissions.Assessment_ID` (lazy column in `ensureRequirements`) and returned by `GET /api/class-submissions`; later regrades of a linked upload update Record Scores again. A note under the box says whether the grade is in Record Scores.
+- "Select several" has an **Also record in** box too (default: keep each upload's own link).
+- Grading by file is now limited to the upload's own class (`File_URL` and `Course_ID`).
+
+**Tests:** worker.test.mjs "Upload grade -> Record Scores"; phone-check checks the boxes (44px).
+**Deploy:** Worker + site files (v230). No Apps Script or secret change.

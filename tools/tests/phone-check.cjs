@@ -125,6 +125,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.selectOption('#ugTerm', 'FinalTerm'); await page.waitForTimeout(200);
     if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 1) errors.push('Term filter should leave 1 file');
     await page.selectOption('#ugTerm', ''); await page.selectOption('#ugStatus', 'todo'); await page.waitForTimeout(200);
+    const asBox = await page.evaluate(() => { const e = document.querySelector('#uploadGradingModal select[data-ug-as]'), b = document.getElementById('ugBulkAs'); return { row: !!e && e.getBoundingClientRect().height >= 44, bulk: !!b }; });
+    if (!asBox.row || !asBox.bulk) errors.push('Also record in boxes missing or too small: ' + JSON.stringify(asBox));
     let gradeBody = null; page.on('request', rq => { if (rq.url().includes('/api/grade-submission')) gradeBody = rq.postData(); });
     await page.fill('#uploadGradingModal [data-ug="Grade_Report"]', '8.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(700);
     const ugSave = await page.evaluate(() => ({ state: document.querySelector('#uploadGradingModal [data-ug-state]').textContent, count: document.getElementById('ugCount').textContent, still: document.querySelectorAll('#uploadGradingModal [data-ug-row]').length }));
