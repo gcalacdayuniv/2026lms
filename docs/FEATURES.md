@@ -1275,3 +1275,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 - Record Scores, Class Summary and the student views are unchanged (raw scores). A 10% attendance share was tried first and dropped.
 
 **Tests:** tools/tests/class-grade-calc.test.mjs. **Deploy:** site files (v237). Worker unchanged.
+
+## App version shown on screen
+
+**What:** The running version (`APP_VERSION` in `js/version.js`, e.g. v238) is shown as "App version v238" on the sign-in screen and in the profile panel above Log Out (`#loginVersionLabel`, `#appVersionLabel`), so a lecturer or student can tell which files their phone is running. It is the version of the files loaded, so after a deploy it changes when the app reloads itself (`js/version-check.js`).
+**Tests:** phone-check reads the label. **Deploy:** site files (v238).
+
+phone-check now blocks service workers in its browser (the worker's own fetch bypassed the mocked server version, so its last step, the update banner, failed and the run exited 1 although nothing was wrong in the app) and prints problems found late in the run.

@@ -1,5 +1,6 @@
 // js/components-auth.js
 import { TERMS_KEY } from './terms-consent.js';
+import { versionLabel } from './version.js';
 
 // Ticked again on a device where the person already agreed to this version of the terms.
 const termsChecked = () => { try { return localStorage.getItem(TERMS_KEY) === '1' ? 'checked' : ''; } catch (e) { return ''; } };
@@ -46,6 +47,7 @@ export const AuthUI = {
                 <div class="mt-6 text-center">
                     <p class="text-sm text-gray-600">Don't have an account? <a href="#register" class="text-blue-600 font-medium hover:text-blue-500">Register here</a></p>
                 </div>
+                <p id="loginVersionLabel" class="mt-4 text-center text-xs text-gray-600">App version ${versionLabel()}</p>
             </div>
         </main>
         ${AuthUI.renderForgotModals()}

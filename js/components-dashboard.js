@@ -3,6 +3,7 @@ import { getLoadableAvatarSrc } from './components-utils.js';
 import { classIdentityBlock } from './class-identity.js';
 import { ExamUI } from './components-exam.js';
 import { escapeHtml, safeUrl } from './html-utils.js';
+import { versionLabel } from './version.js';
 
 const TERM_THEMES = {
     midterm: {
@@ -210,6 +211,7 @@ const DashboardUI = {
             </div>
 
             <div class="p-4 border-t border-gray-200 bg-white">
+                <p id="appVersionLabel" class="text-center text-xs text-gray-600 mb-3">App version ${versionLabel()}</p>
                 <button id="logoutBtn" class="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-bold text-white bg-red-600 hover:bg-red-700 focus:outline-none transition-colors">
                     <i class="fa-solid fa-power-off mr-2"></i> Log Out
                 </button>

@@ -67,7 +67,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
 const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*-?(bg|text|p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|min-w|min-h|max-w|max-h|border|rounded|shadow|gap|space-x|space-y|items|justify|font|overflow|z|top|left|right|bottom|inset|grid|col|row|opacity|flex|translate|scale|tracking|leading|ring|object|cursor|transition|duration)(-|$)/;
 (async () => {
     const browser = await chromium.launch();
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     if (process.env.DARK) await ctx.addInitScript(() => { try { localStorage.setItem('theme', 'dark'); } catch (e) { /* ignore */ } });   // DARK=1: run every check in dark mode
     await ctx.addInitScript(() => {
         window.__csp = [];
@@ -98,6 +98,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         }
     };
     await page.goto(`http://localhost:${PORT}/#dashboard`); await page.waitForTimeout(1500); await look('dashboard');
+    const ver = await page.evaluate(() => document.getElementById('appVersionLabel')?.textContent || '');
+    if (!/^App version v\d+$/.test(ver)) errors.push('app version label missing or wrong: ' + ver);
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');
     for (const id of ['openScoresModalBtn', 'openExamManagerBtn', 'openClassSummaryBtn', 'openCourseMenuBtn', 'openScannerBtn', 'openAddStudentModalBtn', 'openUploadGradingBtn']) {
         await page.evaluate((i) => document.getElementById(i)?.click(), id); await page.waitForTimeout(900); await look(id);
@@ -758,6 +760,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const reloaded = page.waitForEvent('load', { timeout: 25000 }).then(() => true, () => false);
     await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); ExamSecure.active = false; });
     if (!(await reloaded)) errors.push('the app did not reload after a new version was found');
+    if (errors.length) console.log('Problems found later in the run:\n  ' + [...new Set(errors)].join('\n  '));
     await browser.close(); srv.close();
     process.exit(violations.length || missingTw.length || overflow.length || errors.length ? 1 : 0);
 })();
