@@ -1276,3 +1276,5 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 **Tests:** tools/tests/class-grade-calc.test.mjs (90/10 split, participation on 100, full marks = 100).
 **Deploy:** site files (v235). Worker unchanged.
+
+**Update (same day): attendance out of 100 too.** The Attendance slot in the Excel file now holds score / class days x 100 with a perfect score of 100 (`attOn100`), like participation and every other output. The numbers are unchanged (the 10% block uses the same ratio); only the sheet reads on the same 100 scale. Site files (v236).

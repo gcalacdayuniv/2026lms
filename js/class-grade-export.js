@@ -5,7 +5,7 @@ import { CLASS_GRADE_TEMPLATE_B64 } from './class-grade-template.js';
 import { downloadBlob } from './download-utils.js';
 import { onBase, GRADE_BASE } from './grade-base.js';
 import { ruleOf } from './participation.js';
-import { planTerm, num, partOn100, ATT_SHARE } from './class-grade-calc.js';
+import { planTerm, num, partOn100, attOn100, ATT_SHARE } from './class-grade-calc.js';
 
 const EXCELJS_URLS = [
     'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
@@ -107,7 +107,7 @@ export async function buildClassGrade(ExcelJS, { course, rows, templateBytes }) 
         const attMax = Math.max(0, ...att.map(a => a.max));
         const topPoints = Math.max(0, ...att.map(a => a.points));
         t.extras = [];
-        if (attMax > 0) t.extras.push({ label: 'Attendance', max: attMax, col: t.perf + t.extras.length, value: (r) => (r.attendance && r.attendance[term] ? r.attendance[term].score : null) });
+        if (attMax > 0) t.extras.push({ label: 'Attendance', max: GRADE_BASE, col: t.perf + t.extras.length, value: (r) => (r.attendance && r.attendance[term] ? attOn100(r.attendance[term].score, attMax) : null) });   // out of 100 like every output
         else warnings.push(`${termName}: no class days found (check the term dates in course settings), so Attendance was left out.`);
         // Participation: up to the class's most points per day (default 4; 2 by default for Present / Late), so that is the perfect score.
         const partMax = attMax > 0 ? attMax * ruleOf(course).max : topPoints;

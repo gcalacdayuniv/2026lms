@@ -14,6 +14,8 @@ const WEIGHTS = { written: 0.3, perf: 0.3, exam: 0.4 };
 export const ATT_SHARE = 0.1;   // attendance's share of the performance part
 export const TERM_KEYS = ['MidTerm', 'FinalTerm'];
 // Participation points out of 100 (the most the class could give in the term = 100).
+// Attendance out of 100 (score / the class days of the term x 100).
+export const attOn100 = (score, days) => (days > 0 ? Math.min(GRADE_BASE, (Number(score) || 0) / days * GRADE_BASE) : 0);
 export const partOn100 = (points, partMax) => (partMax > 0 ? Math.min(GRADE_BASE, (Number(points) || 0) / partMax * GRADE_BASE) : 0);
 
 export const num = (v) => {
@@ -92,7 +94,7 @@ export function computeClassGrades(course, rows) {
             const p = plans[term], att = (row.attendance && row.attendance[term]) || { score: 0, max: 0, points: 0 };
             const w = p.written.reduce((s, a) => s + val(a), 0) + (p.fcW ? GRADE_BASE : 0);
             const pf = (p.hasPart ? partOn100(att.points, p.partMax) : 0) + p.perf.reduce((s, a) => s + val(a), 0) + (p.fcP ? GRADE_BASE : 0);
-            const perfBlock = p.hasAtt ? block(pf, perfect[term].perf) * (1 - ATT_SHARE) + block(Math.min(att.score, p.attMax), p.attMax) * ATT_SHARE : block(pf, perfect[term].perf);
+            const perfBlock = p.hasAtt ? block(pf, perfect[term].perf) * (1 - ATT_SHARE) + block(attOn100(att.score, p.attMax), GRADE_BASE) * ATT_SHARE : block(pf, perfect[term].perf);
             const ex = p.exams.reduce((s, a) => s + val(a), 0) + (p.fcE ? GRADE_BASE : 0);
             return block(w, perfect[term].written) * WEIGHTS.written + perfBlock * WEIGHTS.perf + block(ex, perfect[term].exam) * WEIGHTS.exam;
         };
