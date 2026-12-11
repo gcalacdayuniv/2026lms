@@ -1256,3 +1256,10 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 
 **How:** front end only, one `POST /api/requirement-record-scores` per requirement (button shows progress; if one fails it says how many were made and the rest can be done by opening it again).
 **Tests:** phone-check opens the form (44px). **Deploy:** site files (v233). Worker unchanged.
+
+## Requirement counts all three grade boxes
+
+**What:** The requirement's **Record Score** form now has a row per grade box (Narrative, Individual, Report). For each: Do not count, Create a new one (title + max), or pick an existing Record Score. Apply puts the links on every upload of the requirement and copies each box's grade into its own Record Score.
+
+**Rules:** `POST /api/requirement-record-scores {courseId, requirementId, boxes}`; `boxes` = `{Narrative|Individual|Report: {assessmentId} | {title, maxScore} | null}`; `null` stops counting that box (copied scores stay), a box left out is unchanged; the same Record Score for two boxes is 400. New ones take the requirement's term and the box as category. Stored in `Submission_Requirements.Assess_Narrative/Individual/Report` (the older `Assessment_ID` counts for the requirement's own category; the old body `{assessmentId | title, maxScore}` still means that box and is used by "Create Record Scores for all"). `link-submission` gives later uploads every counted box (`requirementLinks`).
+**Tests:** worker.test.mjs "requirement boxes"; phone-check (3 boxes, 44px). **Deploy:** Worker + site files (v234).

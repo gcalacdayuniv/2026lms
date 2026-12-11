@@ -52,7 +52,7 @@ export const Requirements = {
                 <p class="text-sm font-bold text-gray-700">${rows.length} requirement${rows.length === 1 ? '' : 's'}</p>
                 <button type="button" data-rq-new class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>New requirement</button>
             </div>
-            ${rows.some(r => !r.Assessment_ID) ? `<button type="button" data-rq-scoreall class="mb-3 w-full min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Create Record Scores for all (${rows.filter(r => !r.Assessment_ID).length})</button>` : ''}
+            ${rows.some(r => !Object.values(Requirements.linksOf(r)).some(Boolean)) ? `<button type="button" data-rq-scoreall class="mb-3 w-full min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Create Record Scores for all (${rows.filter(r => !Object.values(Requirements.linksOf(r)).some(Boolean)).length})</button>` : ''}
             ${rows.some(r => (r.counts || {}).missing > 0) ? `<div class="mb-3 p-2 bg-blue-50 border border-blue-100 rounded-lg">
                 <p class="text-xs font-bold text-blue-900 mb-1.5">Remind the class about everything not yet submitted</p>
                 <div class="grid grid-cols-2 gap-2">
@@ -165,34 +165,45 @@ export const Requirements = {
         });
     },
 
-    // Create (or pick) the Record Scores assessment for this requirement and apply it to every upload linked to it.
+    // Each grade box of the requirement (Narrative / Individual / Report) can count in its own Record Score:
+    // create a new one, pick an existing one, or do not count that box.
+    linksOf: (r) => Object.fromEntries(CATEGORIES.map(b => [b, r['Assess_' + b] || (r.Category === b ? r.Assessment_ID : '') || ''])),
     scoreForm: async (r) => {
         let list = [];
-        try { list = (await apiFetch(`/api/assessments?courseId=${encodeURIComponent(st.courseId)}`)).assessments || []; } catch (e) { /* new one only */ }
+        try { list = (await apiFetch(`/api/assessments?courseId=${encodeURIComponent(st.courseId)}`)).assessments || []; } catch (e) { /* new ones only */ }
+        const have = Requirements.linksOf(r);
+        const row = (b) => `<div class="mt-3 p-2 rounded-lg border border-gray-200 bg-gray-50" data-rs-box="${b}">
+                <label for="rsPick-${b}" class="block text-sm font-bold text-gray-900 mb-1">${b} grade</label>
+                <select id="rsPick-${b}" data-rs-pick="${b}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">Do not count</option><option value="__new"${!have[b] && r.Category === b ? ' selected' : ''}>Create a new one</option>${list.map(a => `<option value="${esc(a.Assessment_ID)}"${a.Assessment_ID === have[b] ? ' selected' : ''}>${esc(a.Title || 'Untitled')} (${esc(String(a.Term || ''))}, ${esc(String(a.Max_Score))} pts)</option>`).join('')}</select>
+                <div data-rs-new="${b}" class="${!have[b] && r.Category === b ? '' : 'hidden'} mt-2 grid grid-cols-3 gap-2">
+                    <div class="col-span-2"><label for="rsTitle-${b}" class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Title</label><input id="rsTitle-${b}" type="text" maxlength="150" value="${esc(r.Title)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base"></div>
+                    <div><label for="rsMax-${b}" class="block text-[11px] font-bold text-gray-500 uppercase mb-1">Max</label><input id="rsMax-${b}" type="number" inputmode="decimal" min="1" step="any" value="20" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base"></div>
+                </div></div>`;
         const o = UI.overlay({
-            id: 'requirementScoreModal', label: 'Record Score for this requirement', z: 205, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
+            id: 'requirementScoreModal', label: 'Record Scores for this requirement', z: 205, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',
             panelClass: 'bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-xl shadow-xl p-4 max-h-[92vh] overflow-y-auto',
-            html: `<div class="flex items-center justify-between mb-2"><h3 class="text-lg font-black text-gray-900">Record Score</h3>
+            html: `<div class="flex items-center justify-between mb-2"><h3 class="text-lg font-black text-gray-900">Record Scores</h3>
                 <button type="button" data-overlay-close aria-label="Close" class="min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:bg-gray-100 text-xl"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-                <p class="text-xs text-gray-700 mb-3">Every upload linked to "${esc(r.Title)}" will count in this Record Score through its ${esc(r.Category)} grade. Grades already given are copied now; new uploads you link later follow.</p>
-                <div id="rsError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mb-3"></div>
-                <label for="rsPick" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Record Score</label>
-                <select id="rsPick" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">Create a new one</option>${list.map(a => `<option value="${esc(a.Assessment_ID)}"${a.Assessment_ID === r.Assessment_ID ? ' selected' : ''}>${esc(a.Title || 'Untitled')} (${esc(String(a.Term || ''))}, ${esc(String(a.Max_Score))} pts)</option>`).join('')}</select>
-                <div id="rsNew" class="mt-3 ${r.Assessment_ID ? 'hidden' : ''}">
-                    <label for="rsTitle" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Title</label>
-                    <input id="rsTitle" type="text" maxlength="150" value="${esc(r.Title)}" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base">
-                    <label for="rsMax" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mt-2 mb-1">Maximum score</label>
-                    <input id="rsMax" type="number" inputmode="decimal" min="1" step="any" value="20" class="w-full min-h-[44px] border border-gray-300 rounded-md px-3 text-base">
-                    <p class="text-[11px] text-gray-600 mt-1">${esc(TERM_LABEL[r.Term] || r.Term)} · ${esc(r.Category)}, same as the requirement.</p>
-                </div>
+                <p class="text-xs text-gray-700">Uploads linked to "${esc(r.Title)}" count in these Record Scores, one for each grade box you use. Grades already given are copied now; uploads linked later follow.</p>
+                <div id="rsError" role="alert" class="hidden bg-red-100 text-red-700 p-2 rounded text-sm font-medium mt-3"></div>
+                ${CATEGORIES.map(row).join('')}
                 <button type="button" id="rsApply" class="mt-4 w-full min-h-[44px] rounded-md bg-green-700 text-white text-sm font-bold hover:bg-green-800">Apply to all uploads</button>`
         });
-        $('rsPick').addEventListener('change', () => $('rsNew').classList.toggle('hidden', !!$('rsPick').value));
+        o.panel.querySelectorAll('[data-rs-pick]').forEach(sel => sel.addEventListener('change', () => { o.panel.querySelector(`[data-rs-new="${sel.dataset.rsPick}"]`).classList.toggle('hidden', sel.value !== '__new'); }));
         $('rsApply').addEventListener('click', async () => {
-            const er = $('rsError'), btn = $('rsApply'); er.classList.add('hidden'); btn.disabled = true;
+            const er = $('rsError'), btn = $('rsApply'); er.classList.add('hidden');
+            const boxes = {};
+            for (const b of CATEGORIES) {
+                const v = $('rsPick-' + b).value;
+                if (v === '__new') boxes[b] = { title: $('rsTitle-' + b).value.trim(), maxScore: $('rsMax-' + b).value };
+                else if (v) boxes[b] = { assessmentId: v };
+                else if (have[b]) boxes[b] = null;   // was counted, now not
+            }
+            if (!Object.keys(boxes).length) { er.textContent = 'Choose a Record Score for at least one grade box.'; er.classList.remove('hidden'); return; }
+            btn.disabled = true;
             try {
-                const d = await apiFetch('/api/requirement-record-scores', { method: 'POST', body: JSON.stringify({ courseId: st.courseId, requirementId: r.Requirement_ID, assessmentId: $('rsPick').value || undefined, title: $('rsTitle').value.trim(), maxScore: $('rsMax').value }) });
-                o.close(); UI.success(`${d.created ? 'Record Score created. ' : ''}${d.uploads} student${d.uploads === 1 ? '' : 's'} linked, ${d.copied} grade${d.copied === 1 ? '' : 's'} copied.`);
+                const d = await apiFetch('/api/requirement-record-scores', { method: 'POST', body: JSON.stringify({ courseId: st.courseId, requirementId: r.Requirement_ID, boxes }) });
+                o.close(); UI.success(`${d.createdCount ? `${d.createdCount} Record Score${d.createdCount === 1 ? '' : 's'} created. ` : ''}${d.uploads} student${d.uploads === 1 ? '' : 's'} linked, ${d.copied} grade${d.copied === 1 ? '' : 's'} copied.`);
                 document.dispatchEvent(new CustomEvent('uploads-changed'));   // the Uploads tab reloads its links
                 await Requirements.refresh(); Requirements.repaint();
             } catch (e) { er.textContent = e.message || 'Could not apply.'; er.classList.remove('hidden'); btn.disabled = false; }
@@ -201,7 +212,7 @@ export const Requirements = {
 
     // One Record Score for every requirement that has none yet (same maximum score, title = requirement title).
     scoreAll: () => {
-        const todo = st.list.filter(r => !r.Assessment_ID);
+        const todo = st.list.filter(r => !Object.values(Requirements.linksOf(r)).some(Boolean));
         if (!todo.length) return;
         const o = UI.overlay({
             id: 'requirementScoreAllModal', label: 'Create Record Scores for all requirements', z: 205, padClass: 'p-0 sm:p-4', alignClass: 'items-end sm:items-center',

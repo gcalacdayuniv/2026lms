@@ -227,7 +227,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     } else errors.push('Create Record Scores for all button missing');
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(400);
     await page.click('[data-rq-score]'); await page.waitForTimeout(400);
-    const rsBox = await page.evaluate(() => ({ open: !!document.getElementById('requirementScoreModal'), apply: document.getElementById('rsApply')?.getBoundingClientRect().height >= 44, max: !!document.getElementById('rsMax') }));
+    const rsBox = await page.evaluate(() => ({ open: !!document.getElementById('requirementScoreModal'), apply: document.getElementById('rsApply')?.getBoundingClientRect().height >= 44, max: document.querySelectorAll('[data-rs-pick]').length === 3 }));
     if (!rsBox.open || !rsBox.apply || !rsBox.max) errors.push('requirement Record Score form wrong: ' + JSON.stringify(rsBox));
     await look('requirement record score form');
     await page.click('#requirementScoreModal [data-overlay-close]'); await page.waitForTimeout(300);

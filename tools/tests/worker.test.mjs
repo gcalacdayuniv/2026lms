@@ -1369,6 +1369,20 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   ok('requirement Record Score: an upload linked later gets the assessment', sql.prepare("select Assess_Report a from Submissions where Submission_ID = 'TLG9'").get().a === rs1.j.assessmentId);
   ok('requirement Record Score: needs a max score for a new one', (await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, title: 'X', maxScore: 0 } })).s === 400);
   ok('requirement Record Score: another lecturer is refused', (await call('POST', '/api/requirement-record-scores', { token: l2.j.token, body: { courseId: 'TL1', requirementId: rqId, title: 'X', maxScore: 5 } })).s === 403);
+  // A requirement can count all three grade boxes, each in its own Record Score.
+  sql.exec(`update Submissions set Grade_Narrative = 4, Grade_Individual = 6, Grade_Report = 14 where Submission_ID in ('TLG1','TLG2')`);
+  const rs3 = await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, boxes: { Narrative: { title: 'Case narrative', maxScore: 10 }, Individual: { title: 'Case individual', maxScore: 10 }, Report: { assessmentId: rs1.j.assessmentId } } } });
+  const l3 = rs3.j.links || {};
+  ok('requirement boxes: one Record Score per grade box, each with its own grade', rs3.s === 200 && rs3.j.createdCount === 2 && l3.Report === rs1.j.assessmentId && sc(l3.Narrative, 'S1')[0] === 4 && sc(l3.Individual, 'S2')[0] === 6 && sc(l3.Report, 'S1')[0] === 14, JSON.stringify(rs3.j));
+  ok('requirement boxes: new Record Scores take the box as category', sql.prepare('select Category c from Assessments where Assessment_ID = ?').get(l3.Narrative).c === 'Narrative' && sql.prepare('select Category c from Assessments where Assessment_ID = ?').get(l3.Individual).c === 'Individual');
+  ok('requirement boxes: uploads got all three links', sql.prepare("select Assess_Narrative n, Assess_Individual i, Assess_Report r from Submissions where Submission_ID = 'TLG1'").get().n === l3.Narrative);
+  ok('requirement boxes: same Record Score for two boxes is refused', (await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, boxes: { Narrative: { assessmentId: l3.Report } } } })).s === 400);
+  await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: rqId, boxes: { Individual: null } } });
+  ok('requirement boxes: null stops counting a box (copied scores stay)', sql.prepare("select Assess_Individual i from Submissions where Submission_ID = 'TLG1'").get().i === null && sc(l3.Individual, 'S2')[0] === 6);
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values ('TLG8','TL1','S1','MidTerm','Later2','file','https://f/later2','2026-11-30 06:00:00')`);
+  await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'TLG8', requirementId: rqId, force: true } });
+  ok('requirement boxes: an upload linked later gets the counted boxes only', sql.prepare("select Assess_Narrative n, Assess_Individual i, Assess_Report r from Submissions where Submission_ID = 'TLG8'").get().n === l3.Narrative);
+  sql.exec(`delete from Submissions where Submission_ID = 'TLG8'; delete from Assessment_Scores where Assessment_ID in ('${l3.Narrative}','${l3.Individual}'); delete from Assessments where Assessment_ID in ('${l3.Narrative}','${l3.Individual}')`);
   sql.exec(`delete from Submissions where Submission_ID = 'TLG9'; update Submissions set Requirement_ID = null where Submission_ID in ('TLG1','TLG2'); delete from Assessment_Scores where Assessment_ID = '${rs1.j.assessmentId}'; delete from Assessments where Assessment_ID = '${rs1.j.assessmentId}'; delete from Submission_Requirements where Requirement_ID = '${rqId}'`);
   sql.exec("delete from Assessment_Scores where Assessment_ID in ('TLA1','TLA2'); delete from Assessments where Assessment_ID in ('TLA1','TLA2','TLAX')");
 }
