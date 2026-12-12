@@ -13,6 +13,7 @@
 //   POST /api/link-submission     { courseId, submissionId, requirementId|null, force? }  (a group upload links every member's row)
 // Lecturer-only (not in auth.js RULES): courseId is checked by the gate and again here against the requirement and the lecturer.
 import { ensureGroupTables, ensureRequirements } from './schema.js';
+import { replaceScoreStatements } from './scores.js';
 import { setRows, setBelongs, REPORTING } from './groups.js';
 import { sectionLabel } from './shared.js';
 import { callMail, mailConfigured, mailAccounts, mailQuota } from './gas.js';
@@ -425,8 +426,7 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
                 const v = x['Grade_' + box];
                 if (!x.Student_ID || seen.has(x.Student_ID) || v === null || v === undefined || !Number.isFinite(Number(v))) continue;
                 seen.add(x.Student_ID);
-                st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(id, x.Student_ID));
-                st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), id, x.Student_ID, Number(v)));
+                st.push(...replaceScoreStatements(env, id, x.Student_ID, Number(v)));
                 copied++;
             }
             if (st.length) await env.DB.batch(st);

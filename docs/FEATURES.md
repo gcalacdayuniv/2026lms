@@ -1290,3 +1290,7 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 **Rules:** `POST /api/requirement-close {courseId, requirementId, closed}` (`Submission_Requirements.Closed`, lazy column; the requirements list returns it). `POST /api/submission-no-grade {submissionId, fileUrl?, noGrade}` (`Submissions.No_Grade`, lazy column; `class-submissions` returns it; scoped to the upload's own class; lecturer-only through the submission ownership gate). Select-several skips uploads that are not for grading. `lecturer-today` counts waiting uploads with `COALESCE(No_Grade, 0) = 0`.
 **Tests:** worker.test.mjs "closed requirement" / "upload not for grading" (bell, list, reminder, ownership); phone-check (Close button, Not for grading button + filter, 44px).
 **Deploy:** Worker + site files (v239). No Apps Script or secret change.
+
+## Refactor: one helper for "set one student's score"
+
+`replaceScoreStatements(env, assessmentId, studentId, score)` in `worker/scores.js` (delete the student's row, insert the new one; null = delete only) replaces six copies of the same two statements in uploads, requirements, activity grades (practicals), scan sheets and exam sessions. No behaviour change; the existing Worker tests cover every caller. Worker only (no deploy of site files).

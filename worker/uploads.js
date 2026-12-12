@@ -6,6 +6,7 @@ import { callGas } from './gas.js';
 import { groupNameIn, REPORTING } from './groups.js';
 import { ensureRequirements, ensureGroupTables } from './schema.js';
 import { sectionLabel } from './shared.js';
+import { replaceScoreStatements } from './scores.js';
 import { requirementProblem } from './requirements.js';
 
 // A 25 MB file is about 33.4 MB of base64 text. Leave a little room for the wrapper.
@@ -456,9 +457,9 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
                 const id = r[col];
                 if (!id || !Object.prototype.hasOwnProperty.call(given, g)) continue;   // only boxes sent in this save
                 const v = r[g];
-                st.push(env.DB.prepare("DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?").bind(id, r.Student_ID));
-                if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) {
-                    st.push(env.DB.prepare("INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), id, r.Student_ID, Number(v)));
+                const has = v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+                st.push(...replaceScoreStatements(env, id, r.Student_ID, has ? Number(v) : null));
+                if (has) {
                     copied++;
                 }
             }

@@ -2,6 +2,7 @@
 // Scanned answer sheets (OMR): saving, reviewing, correcting, photos and deleting scan sessions.
 
 import { gradeScanSet } from './scan-grade.js';
+import { replaceScoreStatements } from './scores.js';
 import { reviewQuestion } from './grading.js';
 import { scanContext, convertSheet } from './exam-scan-results.js';
 import { json } from './http.js';
@@ -119,12 +120,7 @@ const keyOfSet = (setKeys, setNo, key, bonus) => {
     return s ? { key: s.key, bonus: s.bonus.map(Boolean) } : { key, bonus };
 };
 
-// Replaces ONE student's score in an assessment without touching anyone else's.
-const scanScoreStatements = (env, assessmentId, studentId, score) => [
-    env.DB.prepare("DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?").bind(assessmentId, studentId),
-    env.DB.prepare("INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)")
-        .bind(crypto.randomUUID(), assessmentId, studentId, score)
-];
+const scanScoreStatements = replaceScoreStatements;   // one student's score, nobody else's
 
 // Returns a Response when the request is handled here, otherwise null.
 export async function handleScanSheets(request, env, path, url, corsHeaders) {

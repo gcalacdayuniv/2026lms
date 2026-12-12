@@ -8,6 +8,7 @@
 //    an attempt that stayed away longer is submitted from its saved answers the next time anyone asks.
 //  - A lecturer can let a student continue an auto-submitted exam (POST /api/exam-continue).
 import { getRequestDate } from './shared.js';
+import { replaceScoreStatements } from './scores.js';
 import { ensureExamSecurity } from './exam-photos.js';
 import { scoreExam, examMaxPoints, finalScoreOf } from './grading.js';
 
@@ -80,9 +81,7 @@ export async function finishAttempt(env, request, record, answers, reason) {
                  Away_Seconds = COALESCE(Away_Seconds, 0) + CASE WHEN Away_Since IS NOT NULL THEN (? - Away_Since) / 1000 ELSE 0 END, Away_Since = NULL
              WHERE Assignment_ID = ?`
         ).bind(scored.raw, scored.bonus, finalScore, maxScore, JSON.stringify(cleanAnswers), reason, Date.now(), record.Assignment_ID),
-        env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(targetAssessmentId, record.Student_ID),
-        env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)')
-            .bind(crypto.randomUUID(), targetAssessmentId, record.Student_ID, finalScore)
+        ...replaceScoreStatements(env, targetAssessmentId, record.Student_ID, finalScore)
     ]);
     return { success: true, rawScore: scored.raw, bonusScore: scored.bonus, finalScore, maxScore, essayPending: scored.pending, examTitle: record.Exam_Title };
 }

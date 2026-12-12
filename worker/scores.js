@@ -17,6 +17,14 @@ const CAPPED_SCORE_SQL = "CASE WHEN s.Score > a.Max_Score THEN a.Max_Score ELSE 
 // assessment's own max. A target never carries on (no chains). Returns Map "assessmentId|studentId" -> score.
 // Bonus points (bonusRows: [{ Assessment_ID, Student_ID, Points }], from bonusRowsOf) are added to a stored score first; the total then
 // follows the same cap and carry-over. A bonus never creates a score: a student with no stored score on that assessment gets none.
+// Statements that set ONE student's score in an assessment (replacing any earlier row) without touching anyone else.
+// A null score only removes the row. Run them with env.DB.batch(). Used by uploads, requirements, activity grades, scans and exams.
+export function replaceScoreStatements(env, assessmentId, studentId, score) {
+    const st = [env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(assessmentId, studentId)];
+    if (score !== null && score !== undefined) st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), assessmentId, studentId, score));
+    return st;
+}
+
 export function effectiveScores(assessments, scoreRows, bonusRows = []) {
     const info = new Map((assessments || []).map(a => [a.Assessment_ID, { max: Number(a.Max_Score), carry: a.Carry_To || null }]));
     const bonusOf = new Map();

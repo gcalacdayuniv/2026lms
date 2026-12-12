@@ -6,6 +6,7 @@
 //   POST /api/practical-template-save | -delete     { courseId, name[, criteria] }; both return the new list
 //   POST /api/practical-grade-save                   one student or a whole group, each with a score and a note; optionally copied to an assessment
 import { ensurePracticals } from './schema.js';
+import { replaceScoreStatements } from './scores.js';
 
 const MAX_SCORE_ENTRY = 100000;
 const reply = (corsHeaders, status, body) => new Response(JSON.stringify(body), { status, headers: corsHeaders });
@@ -123,8 +124,7 @@ export async function handlePracticals(request, env, path, url, corsHeaders) {
             ).bind(crypto.randomUUID(), courseId, activity, r.id, r.score, max, r.notes, r.criteria, setId, groupName, timer, elapsed, assessmentId));
             // Copy to the chosen assessment: only these students change, like Record Scores with "partial".
             if (assessmentId && r.score !== null) {
-                st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(assessmentId, r.id));
-                st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), assessmentId, r.id, r.score));
+                st.push(...replaceScoreStatements(env, assessmentId, r.id, r.score));
             }
         }
         await env.DB.batch(st);
@@ -142,8 +142,7 @@ export async function handlePracticals(request, env, path, url, corsHeaders) {
         if (!rows.length) return reply(corsHeaders, 400, { error: 'This activity has no grades to copy.' });
         const st = [];
         for (const r of rows) {
-            st.push(env.DB.prepare('DELETE FROM Assessment_Scores WHERE Assessment_ID = ? AND Student_ID = ?').bind(assessmentId, r.Student_ID));
-            st.push(env.DB.prepare('INSERT INTO Assessment_Scores (Score_ID, Assessment_ID, Student_ID, Score) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), assessmentId, r.Student_ID, r.Score));
+            st.push(...replaceScoreStatements(env, assessmentId, r.Student_ID, r.Score));
         }
         st.push(env.DB.prepare('UPDATE Practical_Grades SET Assessment_ID = ? WHERE Course_ID = ? AND Activity = ?').bind(assessmentId, courseId, activity));
         await env.DB.batch(st);
