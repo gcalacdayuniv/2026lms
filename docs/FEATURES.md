@@ -1302,3 +1302,7 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 ## Refactor: worker tests split
 
 `tools/tests/worker.test.mjs` (1,573 lines) keeps the harness and the oldest blocks (656 lines); the 20 newer feature blocks moved unchanged into `tools/tests/worker-blocks/` (classes-uploads, scores-exams, groups-passwords, seats-modes-plan, practicals-bells, upload-list-requirements). They run in the same order against the same in-memory database, so the result is identical: 569 checks passed before and after. Tests only; nothing to deploy.
+
+## Quieter test run
+
+`sh tools/tests/run-tests.sh` now prints one line per step and a total ("569 checks passed"); the full output goes to `/tmp/run-tests.log` and is shown (FAIL lines + the tail) only when a step fails. `--verbose` prints everything as before. CLAUDE.md lost its long "Recent changes" paragraph (history lives in this file). Tests/tooling only; nothing to deploy.
