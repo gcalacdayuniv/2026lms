@@ -443,6 +443,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!nv.shown || nv.opts !== 13 || !nv.opened || !nv.foldEnabled || !nv.folded) errors.push('exam builder navigation: ' + JSON.stringify(nv));
     await page.waitForTimeout(600); await look('exam builder long exam');
 
+    // course-exam.js merges four files (results, print, present, accessible exam): every method must still be on CourseExam.
+    const wired = await page.evaluate(async () => {
+        const { CourseExam } = await import('/js/course-exam.js');
+        const need = ['openResultsView', 'renderResults', 'exportResultsCsv', 'openEssayView', 'saveEssayMarks', 'exportExamCsv', 'openPrintDialog', 'printExam', 'printSheet', 'builderRow', 'startPresentation', 'render', 'startTimer', 'startAccessibleExam', 'submitAccessibleExam', 'renderAccessibleQuestion', 'openBonusView', 'loadExams'];
+        return need.filter(n => typeof CourseExam[n] !== 'function');
+    });
+    if (wired.length) errors.push('CourseExam methods missing after the split: ' + wired.join(', '));
     // Exam card "More": opens an action sheet with Present, Share, Copy, Archive, Delete; a row runs the card's own handler.
     const sh = await page.evaluate(async () => {
         const { CourseExam } = await import('/js/course-exam.js');
