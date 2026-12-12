@@ -1298,3 +1298,7 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 ## Refactor: course-exam.js split
 
 `js/course-exam.js` (2,464 lines) is now 1,256 lines plus four files, each exporting a slice of the `CourseExam` object that course-exam.js merges in with `Object.assign` (so every `CourseExam.x` call and `window` hook works as before): `course-exam-results.js` (Results, essay marking), `course-exam-print.js` (CSV export, Print dialog, printing), `course-exam-present.js` (presentation mode), `course-exam-accessible.js` (student full-screen exam: voice, timer, draft sync, submit). Unused imports were removed from each. No behaviour change. Site files (v240).
+
+## Refactor: worker tests split
+
+`tools/tests/worker.test.mjs` (1,573 lines) keeps the harness and the oldest blocks (656 lines); the 20 newer feature blocks moved unchanged into `tools/tests/worker-blocks/` (classes-uploads, scores-exams, groups-passwords, seats-modes-plan, practicals-bells, upload-list-requirements). They run in the same order against the same in-memory database, so the result is identical: 569 checks passed before and after. Tests only; nothing to deploy.
