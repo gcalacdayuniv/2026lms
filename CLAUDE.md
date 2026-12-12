@@ -2,6 +2,12 @@
 
 Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tailwind.css`) + Cloudflare Worker + D1 (SQLite) in `worker/`, Google Apps Script (`gas/Code.gs`) for Drive files and email. No framework, no bundler.
 
+## Start of every session (keep it cheap)
+- If the user gives no concrete task, or says "next" / "continue" / "what's left": read `docs/TODO.md` first (open ideas, short) and offer its first item. Otherwise ignore it.
+- Do NOT read whole: `docs/FEATURES.md`, `README.md` (lines 1-35 only), `tailwind.css`, `worker/worker.test*`, `js/course-scanner*.js`, any file over ~800 lines. Use `grep -n` + Read with offset/limit, and look only at the files the task names or the maps below point to.
+- Do not run `phone-check` for Worker-only or docs-only changes; do not paste test logs (run-tests is already quiet).
+- One task per session; mention at the end if the session is getting long and a fresh one would be cheaper.
+
 ## Rules for every task (full text: README.md lines 1-35, "Working Agreement")
 - README.md is small (~28 KB: rules, architecture, deploy checklist, env vars); read lines 1-35 and only other parts you need. Feature history lives in `docs/FEATURES.md` (~105 KB) and per-file front-end notes in `docs/FRONTEND.md`: never read them whole, `grep -n "^## " docs/FEATURES.md` and read the sections for the feature you touch.
 - Give full replacement files, brief direct explanations. Plan briefly, work in batches.
