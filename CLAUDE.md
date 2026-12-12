@@ -66,8 +66,8 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - `worker.test.mjs`: the harness + the oldest blocks; the newer feature blocks (from "Participation rule" on) live in `tools/tests/worker-blocks/*.mjs` (run in order, same database; each file is `export default async function run(h)` and destructures what it needs from the harness `h`: `call, ok, sql, env, L1, l2, s1, U, ce`; new blocks go into the file of their area, or add a file to the list at the end of worker.test.mjs). Blocks per feature (`// ---- Name`), harness helpers `call(method, path, {token, body})`, `ok(name, cond, detail)`, `sql` (node:sqlite), `signToken(env, userId)`, tokens `L1` (lecturer of C1), `l2.j.token` (other lecturer). Test tables are declared at the top of the file: add new columns there. Mock Drive/GAS by replacing `globalThis.fetch` and setting `env.GAS_WEBHOOK_URL`; restore afterwards.
 - `phone-check.cjs`: Playwright at phone width, checks CSP, missing Tailwind classes, sideways scroll, script errors. `omr-check.cjs` for the scanner (`--omr`).
 
-## Recent changes
-History lives in `docs/FEATURES.md` (newest sections at the end: `grep -n "^## " docs/FEATURES.md | tail -20`). Do not copy history into this file.
+## Recent changes and open ideas
+History lives in `docs/FEATURES.md` (newest sections at the end: `grep -n "^## " docs/FEATURES.md | tail -20`). Do not copy history into this file. Ideas not built yet: `docs/TODO.md`.
 
 ## Keeping this file useful
 Update this map in the same commit when a file is added, renamed or changes responsibility, or when a standing rule changes. Keep it under ~120 lines: it is an index, not documentation.
