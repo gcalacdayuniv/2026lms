@@ -67,7 +67,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - `phone-check.cjs`: Playwright at phone width, checks CSP, missing Tailwind classes, sideways scroll, script errors. `omr-check.cjs` for the scanner (`--omr`).
 
 ## Recent changes
-Newest first list lives in `docs/FEATURES.md` (`grep -n "^## " docs/FEATURES.md | tail -20`). Do not copy history into this file.
+History lives in `docs/FEATURES.md` (newest sections at the end: `grep -n "^## " docs/FEATURES.md | tail -20`). Do not copy history into this file.
 
 ## Keeping this file useful
 Update this map in the same commit when a file is added, renamed or changes responsibility, or when a standing rule changes. Keep it under ~120 lines: it is an index, not documentation.
