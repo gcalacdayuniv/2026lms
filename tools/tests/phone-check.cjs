@@ -128,6 +128,8 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (await page.evaluate(() => document.querySelectorAll('#uploadGradingModal [data-ug-row]').length) !== 1) errors.push('Term filter should leave 1 file');
     await page.selectOption('#ugTerm', ''); await page.selectOption('#ugStatus', 'todo'); await page.waitForTimeout(200);
     const asBox = await page.evaluate(() => { const e = [...document.querySelectorAll('#uploadGradingModal select[data-ug-as]')], b = document.querySelectorAll('select[data-ug-bulkas]'); return { row: e.length > 0 && e.length % 3 === 0 && e.every(x => x.getBoundingClientRect().height >= 44), bulk: b.length === 3 }; });
+    const ngBox = await page.evaluate(() => { const b = document.querySelector('#uploadGradingModal [data-ug-nograde]'); return { btn: !!b && b.getBoundingClientRect().height >= 44, opt: !!document.querySelector('#ugStatus option[value="none"]') }; });
+    if (!ngBox.btn || !ngBox.opt) errors.push('Not for grading button or filter missing: ' + JSON.stringify(ngBox));
     if (!asBox.row || !asBox.bulk) errors.push('Also record in boxes missing or too small: ' + JSON.stringify(asBox));
     let gradeBody = null; page.on('request', rq => { if (rq.url().includes('/api/grade-submission')) gradeBody = rq.postData(); });
     await page.fill('#uploadGradingModal [data-ug="Grade_Report"]', '8.5'); await page.click('#uploadGradingModal [data-ug-save]'); await page.waitForTimeout(700);
@@ -228,6 +230,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
       await page.click('#requirementScoreAllModal [data-overlay-close]'); await page.waitForTimeout(300);
     } else errors.push('Create Record Scores for all button missing');
     await page.click('[data-rq-open="R1"]'); await page.waitForTimeout(400);
+    if (!(await page.locator('[data-rq-close]').count())) errors.push('Close requirement button missing');
     await page.click('[data-rq-score]'); await page.waitForTimeout(400);
     const rsBox = await page.evaluate(() => ({ open: !!document.getElementById('requirementScoreModal'), apply: document.getElementById('rsApply')?.getBoundingClientRect().height >= 44, max: document.querySelectorAll('[data-rs-pick]').length === 3 }));
     if (!rsBox.open || !rsBox.apply || !rsBox.max) errors.push('requirement Record Score form wrong: ' + JSON.stringify(rsBox));

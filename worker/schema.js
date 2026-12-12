@@ -336,6 +336,10 @@ export const ensureRequirements = once(async (env) => {
     for (const col of ['Assess_Narrative', 'Assess_Individual', 'Assess_Report']) {
         try { await env.DB.prepare(`ALTER TABLE Submissions ADD COLUMN ${col} TEXT`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     }
+    // Closed = 1: the lecturer closed the requirement: no bell reminders, no reminder emails, students cannot tag new uploads to it.
+    try { await env.DB.prepare("ALTER TABLE Submission_Requirements ADD COLUMN Closed INTEGER DEFAULT 0").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    // Submissions.No_Grade = 1: an upload that is not meant for grading (not counted as waiting to be graded).
+    try { await env.DB.prepare("ALTER TABLE Submissions ADD COLUMN No_Grade INTEGER DEFAULT 0").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     // Notify = 1: students in the requirement's groups get a bell reminder until they submit (the lecturer chooses per requirement).
     try { await env.DB.prepare("ALTER TABLE Submission_Requirements ADD COLUMN Notify INTEGER DEFAULT 0").run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
 });

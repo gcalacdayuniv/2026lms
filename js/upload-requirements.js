@@ -47,9 +47,9 @@ export const Requirements = {
     paint: async (host) => {
         if (!host) return;
         if (st.view) { await Requirements.paintDetail(host); return; }
-        const rows = st.list;
+        const all = st.list, rows = all.filter(r => !r.Closed), closed = all.filter(r => r.Closed);
         host.innerHTML = `<div class="flex items-center justify-between gap-2 mb-3">
-                <p class="text-sm font-bold text-gray-700">${rows.length} requirement${rows.length === 1 ? '' : 's'}</p>
+                <p class="text-sm font-bold text-gray-700">${rows.length} open requirement${rows.length === 1 ? '' : 's'}${closed.length ? ` · ${closed.length} closed` : ''}</p>
                 <button type="button" data-rq-new class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>New requirement</button>
             </div>
             ${rows.some(r => !Object.values(Requirements.linksOf(r)).some(Boolean)) ? `<button type="button" data-rq-scoreall class="mb-3 w-full min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Create Record Scores for all (${rows.filter(r => !Object.values(Requirements.linksOf(r)).some(Boolean)).length})</button>` : ''}
@@ -60,17 +60,19 @@ export const Requirements = {
                     <button type="button" data-rq-mail class="min-h-[44px] px-2 rounded-md bg-white border border-blue-200 text-sm font-bold text-blue-800 hover:bg-blue-100"><i class="fa-regular fa-envelope mr-1" aria-hidden="true"></i>Email</button>
                 </div></div>` : ''}
             ${rows.length ? `<ul class="space-y-3">${rows.map(Requirements.cardHtml).join('')}</ul>`
-                : emptyState({ icon: 'fa-regular fa-clipboard', title: 'No requirements yet', hint: 'Add what each group or student must submit, with a deadline, to see who has not submitted.', compact: true })}`;
+                : emptyState({ icon: 'fa-regular fa-clipboard', title: all.length ? 'No open requirements' : 'No requirements yet', hint: all.length ? 'Everything is closed. Open the Closed list below to reopen one.' : 'Add what each group or student must submit, with a deadline, to see who has not submitted.', compact: true })}
+            ${closed.length ? `<details id="rqClosedBox" class="mt-4 border border-gray-200 rounded-lg bg-gray-50"><summary class="min-h-[44px] px-3 flex items-center gap-2 text-sm font-bold text-gray-800 cursor-pointer"><i class="fa-solid fa-lock text-gray-500" aria-hidden="true"></i>Closed (${closed.length})</summary><ul class="space-y-3 p-2">${closed.map(Requirements.cardHtml).join('')}</ul></details>` : ''}`;
     },
 
     cardHtml: (r) => {
         const c = r.counts || { total: 0, submitted: 0, missing: 0, late: 0, duplicate: 0 };
-        const warn = c.missing > 0 && isOverdue(r.Deadline);
-        return `<li><button type="button" data-rq-open="${esc(r.Requirement_ID)}" class="w-full text-left min-h-[44px] p-3 bg-white border ${warn ? 'border-red-300' : 'border-gray-200'} rounded-lg shadow-sm hover:border-blue-300">
+        const warn = !r.Closed && c.missing > 0 && isOverdue(r.Deadline);
+        return `<li><button type="button" data-rq-open="${esc(r.Requirement_ID)}" class="w-full text-left min-h-[44px] p-3 ${r.Closed ? 'opacity-75 ' : ''}bg-white border ${warn ? 'border-red-300' : 'border-gray-200'} rounded-lg shadow-sm hover:border-blue-300">
             <span class="flex flex-wrap items-center gap-1.5">
                 <span class="text-sm font-bold text-gray-900 break-words">${esc(r.Title)}</span>
                 <span class="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">${esc(TERM_LABEL[r.Term] || r.Term)}</span>
                 <span class="text-[10px] font-black uppercase tracking-wider bg-gray-100 text-gray-800 px-1.5 py-0.5 rounded">${esc(r.Category)}</span>
+                ${r.Closed ? '<span class="text-[10px] font-black uppercase tracking-wider bg-gray-700 text-white px-1.5 py-0.5 rounded"><i class="fa-solid fa-lock mr-1" aria-hidden="true"></i>Closed</span>' : ''}
             </span>
             <span class="block text-xs text-gray-700 mt-1"><i class="fa-solid fa-users mr-1" aria-hidden="true"></i>${esc(r.SetName || '')} · <span class="${warn ? 'text-red-700 font-bold' : ''}">${esc(deadlineText(r.Deadline))}${warn ? ' (passed)' : ''}</span>${r.Notify ? ' · <i class="fa-regular fa-bell" aria-hidden="true"></i> Students reminded' : ''}</span>
             <span class="flex flex-wrap gap-1.5 mt-2">
@@ -95,12 +97,14 @@ export const Requirements = {
             <div class="mb-3">
                 <h4 class="text-base font-black text-gray-900 break-words">${esc(r.Title)}</h4>
                 <p class="text-xs text-gray-700 mt-0.5">${esc(TERM_LABEL[r.Term] || r.Term)} · ${esc(r.Category)} · ${esc(deadlineText(r.Deadline))}</p>
+                ${r.Closed ? '<p class="text-xs font-bold text-gray-800 bg-gray-100 border border-gray-200 rounded px-2 py-1 mt-1.5"><i class="fa-solid fa-lock mr-1" aria-hidden="true"></i>Closed: no reminders, and students can no longer tag uploads to it.</p>' : ''}
                 <p class="text-sm font-bold text-gray-800 mt-1">${c.submitted} of ${c.total} submitted${c.missing ? ` · <span class="text-red-700">${c.missing} not submitted</span>` : ''}${c.late ? ` · ${c.late} late` : ''}${c.duplicate ? ` · ${c.duplicate} duplicate` : ''}</p>
                 ${d.unplaced ? `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1.5">${d.unplaced} enrolled student${d.unplaced === 1 ? ' is' : 's are'} not in any group of this set, so no group is waiting on them.</p>` : ''}
                 ${d.orphans ? `<p class="text-xs text-gray-700 mt-1">${d.orphans} linked upload${d.orphans === 1 ? '' : 's'} from students outside this set are not counted.</p>` : ''}
                 <div class="flex gap-2 mt-2">
                     <button type="button" data-rq-edit="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
                     <button type="button" data-rq-score="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-green-200 bg-white text-sm font-bold text-green-800 hover:bg-green-50"><i class="fa-solid fa-table-list mr-1" aria-hidden="true"></i>Record Score</button>
+                    <button type="button" data-rq-close="${esc(r.Requirement_ID)}" data-closed="${r.Closed ? '0' : '1'}" class="min-h-[44px] px-3 rounded-md border border-gray-300 bg-white text-sm font-bold text-gray-800 hover:bg-gray-50"><i class="fa-solid ${r.Closed ? 'fa-lock-open' : 'fa-lock'} mr-1" aria-hidden="true"></i>${r.Closed ? 'Reopen' : 'Close'}</button>
                     <button type="button" data-rq-delete="${esc(r.Requirement_ID)}" class="min-h-[44px] px-3 rounded-md border border-red-200 bg-white text-sm font-bold text-red-700 hover:bg-red-50"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete</button>
                 </div>
             </div>
@@ -271,6 +275,16 @@ export const Requirements = {
             if (e.target.closest('[data-rq-scoreall]')) { Requirements.scoreAll(); return; }
             const sc = e.target.closest('[data-rq-score]'); if (sc) { Requirements.scoreForm(Requirements.byId(sc.dataset.rqScore) || (st.detail && st.detail.requirement)); return; }
             const ed = e.target.closest('[data-rq-edit]'); if (ed) { Requirements.form(Requirements.byId(ed.dataset.rqEdit) || (st.detail && st.detail.requirement)); return; }
+            const cls = e.target.closest('[data-rq-close]');
+            if (cls) {
+                const closed = cls.dataset.closed === '1'; cls.disabled = true;
+                try {
+                    await apiFetch('/api/requirement-close', { method: 'POST', body: JSON.stringify({ courseId: st.courseId, requirementId: cls.dataset.rqClose, closed }) });
+                    UI.success(closed ? 'Requirement closed.' : 'Requirement reopened.');
+                    await Requirements.refresh(); Requirements.repaint();
+                } catch (err) { UI.error(err.message || 'Could not save.'); cls.disabled = false; }
+                return;
+            }
             const del = e.target.closest('[data-rq-delete]');
             if (del) {
                 const ok = await UI.confirm({ title: 'Delete requirement', message: 'Delete this requirement? The uploads stay, they just become "not linked".', confirmText: 'Delete', danger: true });

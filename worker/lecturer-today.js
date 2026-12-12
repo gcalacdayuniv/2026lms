@@ -6,7 +6,7 @@
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
 import { getRequestDate, sectionLabel, termPeriodOver } from './shared.js';
-import { ensureClassModes } from './schema.js';
+import { ensureClassModes, ensureRequirements } from './schema.js';
 import { lecturerNotSubmitted } from './requirements.js';
 
 const MAX_COURSES = 80;
@@ -40,9 +40,10 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
     // Uploads nobody has graded yet (same rule as the history cards: all three grade fields empty). A table without those columns just shows none.
     let ung = [];
     try {
+        await ensureRequirements(env);   // adds Submissions.No_Grade
         ung = (await env.DB.prepare(
             `SELECT Course_ID, COUNT(*) AS n FROM Submissions
-             WHERE Course_ID IN (${marks}) AND Grade_Narrative IS NULL AND Grade_Individual IS NULL AND Grade_Report IS NULL AND substr(COALESCE(Timestamp, ''), 1, 10) >= ?
+             WHERE Course_ID IN (${marks}) AND Grade_Narrative IS NULL AND Grade_Individual IS NULL AND Grade_Report IS NULL AND COALESCE(No_Grade, 0) = 0 AND substr(COALESCE(Timestamp, ''), 1, 10) >= ?
              GROUP BY Course_ID`
         ).bind(...ids, since).all()).results || [];
     } catch (e) { ung = []; }

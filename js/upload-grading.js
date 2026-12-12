@@ -33,6 +33,7 @@ export const groupUploads = (rows) => {
         if (!g) { g = { key, id: r.Submission_ID, fileUrl: r.File_URL || '', title: r.Title || '', term: r.Term || '', type: r.Type || '', time: r.Timestamp || '', desc: r.Description || '', reqId: '', assess: {}, members: [] }; by.set(key, g); }
         g.members.push({ id: r.Submission_ID, name: shortName(r.Name), group: String(r.Group_Name || '').trim(), grades: gradesOf(r) });
         if (!g.reqId && r.Requirement_ID) g.reqId = r.Requirement_ID;
+        if (Number(r.No_Grade) === 1) g.noGrade = true;   // not meant for grading
         GRADE_FIELDS.forEach(([k]) => { const v = r['Assess_' + k.replace('Grade_', '')]; if (v && !g.assess[k]) g.assess[k] = v; });
         if (String(r.Timestamp || '') > g.time) g.time = r.Timestamp;
     }
@@ -75,7 +76,7 @@ export const UploadGrading = {
                     <summary class="min-h-[44px] px-3 flex items-center gap-2 text-sm font-bold text-gray-800 cursor-pointer"><i class="fa-solid fa-sliders text-gray-500" aria-hidden="true"></i><span>Filters and sorting</span><span id="ugFilterInfo" class="font-normal text-xs text-gray-500 truncate"></span></summary>
                     <div class="grid grid-cols-2 gap-2 px-3 pb-3">
                         <div><label for="ugStatus" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Show</label>
-                            <select id="ugStatus" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="todo">Not graded</option><option value="done">Graded</option><option value="all">All uploads</option></select></div>
+                            <select id="ugStatus" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="todo">Not graded</option><option value="done">Graded</option><option value="none">Not for grading</option><option value="all">All uploads</option></select></div>
                         <div><label for="ugTerm" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Term</label>
                             <select id="ugTerm" class="w-full min-h-[44px] border border-gray-300 rounded-md px-2 text-base bg-white"><option value="">All terms</option><option value="MidTerm">Mid Term</option><option value="FinalTerm">Final Term</option></select></div>
                         <div><label for="ugGroup" class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Group</label>
@@ -166,6 +167,8 @@ export const UploadGrading = {
             if (grp === '__none' ? g.groups.length : (grp && !g.groups.includes(grp))) return false;
             if (req === '__none' ? !!g.reqId : (req && g.reqId !== req)) return false;
             // a row just saved stays in the Not graded view until the next repaint, so it does not jump away under the finger
+            if (st === 'none') return !!g.noGrade && (!q || g.title.toLowerCase().includes(q) || g.names.some(n => n.toLowerCase().includes(q)) || g.groups.some(n => n.toLowerCase().includes(q)));
+            if (g.noGrade && st !== 'all') return false;   // not meant for grading: only under Not for grading / All uploads
             if (st === 'todo' && gradedG(g) && !s.saved.has(g.key)) return false;
             if (st === 'done' && !gradedG(g)) return false;
             return !q || g.title.toLowerCase().includes(q) || g.names.some(n => n.toLowerCase().includes(q)) || g.groups.some(n => n.toLowerCase().includes(q));
@@ -192,10 +195,23 @@ export const UploadGrading = {
         if (info) info.textContent = [label('ugStatus'), label('ugTerm'), label('ugGroup') && 'Group: ' + label('ugGroup'), $('ugReq')?.value && 'Requirement', ($('ugSort')?.value || 'new') !== 'new' && 'Sorted: ' + label('ugSort')].filter(Boolean).join(' · ');
     },
 
+    // Mark an upload (a group upload: every member) as not meant for grading, or put it back. It leaves the to-grade list and the bell count.
+    setNoGrade: async (key, flag, btn) => {
+        const s = UploadGrading.s; if (!s) return;
+        const g = s.items.find(x => x.key === key); if (!g) return;
+        if (btn) btn.disabled = true;
+        try {
+            await apiFetch('/api/submission-no-grade', { method: 'POST', body: JSON.stringify({ submissionId: g.id, fileUrl: g.fileUrl || null, noGrade: flag }) });
+            g.noGrade = flag; s.picked.delete(key);
+            UI.success(flag ? 'Marked as not for grading.' : 'Back in the grading list.');
+            UploadGrading.paint(); LecturerToday.refresh();
+        } catch (err) { UI.error(err.message || 'Could not save.'); if (btn) btn.disabled = false; }
+    },
+
     countText: () => {
         const s = UploadGrading.s; if (!s) return '';
-        const todo = s.items.filter(g => !gradedG(g)).length;
-        return `${todo} to grade · ${s.items.length} upload${s.items.length === 1 ? '' : 's'} in total`;
+        const todo = s.items.filter(g => !g.noGrade && !gradedG(g)).length, none = s.items.filter(g => g.noGrade).length;
+        return `${todo} to grade · ${s.items.length} upload${s.items.length === 1 ? '' : 's'} in total${none ? ` · ${none} not for grading` : ''}`;
     },
 
     paint: () => {
@@ -226,6 +242,14 @@ export const UploadGrading = {
         const gradeArea = split
             ? `<ul class="mt-2 space-y-2">${g.members.map((m, i) => `<li data-ug-member class="rounded-md bg-gray-50 border border-gray-200 p-2"><p class="text-xs font-bold text-gray-800 mb-1">${esc(m.name)}</p><div class="grid grid-cols-3 gap-2">${UploadGrading.boxes(`${g.key}-${i}`, m.grades, g.typed || {}, m.id)}</div></li>`).join('')}</ul>`
             : `<div class="grid grid-cols-3 gap-2 mt-2">${UploadGrading.boxes(g.key, g.grades, g.typed || {})}</div>`;
+        if (g.noGrade) return `<li data-ug-row="${esc(g.key)}" class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+            <div class="flex items-start justify-between gap-2"><div class="min-w-0 flex-1">
+                <p class="text-sm font-bold text-gray-900 break-words">${esc(g.title || 'Untitled')} <span class="text-[10px] font-black uppercase tracking-wider bg-gray-700 text-white px-1.5 py-0.5 rounded ml-1">Not for grading</span></p>
+                <p class="text-xs text-gray-700 mt-0.5">${group ? '<i class="fa-solid fa-users mr-1" aria-hidden="true"></i>' : ''}${who}</p>
+                ${UploadGrading.classLine(g)}
+                <p class="text-[11px] text-gray-600 mt-0.5">${esc(when(g.time))}</p></div>
+                <a href="${safeUrl(fileViewUrl(g.fileUrl))}" target="_blank" rel="noopener noreferrer" class="shrink-0 min-h-[44px] min-w-[44px] px-3 inline-flex items-center justify-center gap-1 rounded-md border border-gray-300 bg-white text-xs font-bold text-gray-800 hover:bg-gray-100"><i class="fa-regular fa-eye" aria-hidden="true"></i>View</a></div>
+            <button type="button" data-ug-nograde="${esc(g.key)}" data-flag="0" class="mt-2 w-full min-h-[44px] px-3 rounded-md border border-blue-200 bg-white text-sm font-bold text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-rotate-left mr-1" aria-hidden="true"></i>Put back to grading</button></li>`;
         const done = gradedG(g), some = g.members.some(m => GRADE_FIELDS.some(([k]) => m.grades[k] != null));
         const state = done ? '<i class="fa-solid fa-circle-check mr-1" aria-hidden="true"></i>Graded' : some ? 'Some members graded' : 'Not graded yet';
         const pick = s.pick ? `<label class="shrink-0 -ml-1 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"><span class="sr-only">Select ${esc(g.title || 'upload')}</span><input type="checkbox" data-ug-pick="${esc(g.key)}" class="w-5 h-5"${s.picked.has(g.key) ? ' checked' : ''}></label>` : '';
@@ -254,7 +278,8 @@ export const UploadGrading = {
             <div class="flex items-center justify-between gap-2 mt-2">
                 <span data-ug-state class="text-xs font-bold ${done ? 'text-green-700' : 'text-gray-600'}">${state}</span>
                 <button type="button" data-ug-save="${esc(g.key)}" class="min-h-[44px] px-4 rounded-md bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">Save grades</button>
-            </div></li>`;
+            </div>
+            <button type="button" data-ug-nograde="${esc(g.key)}" data-flag="1" class="mt-2 w-full min-h-[44px] px-3 rounded-md border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-50"><i class="fa-solid fa-ban mr-1" aria-hidden="true"></i>Not for grading (photo, reference, no mark needed)</button></li>`;
     },
 
     // Class (code, title, year and section) and the group of the uploader(s), under the name.
@@ -391,7 +416,7 @@ export const UploadGrading = {
         const set = Object.entries(typed).filter(([, v]) => v !== undefined);
         if (!set.length) { UI.error('Type at least one grade to apply.'); return; }
         if (set.some(([, v]) => !Number.isFinite(v))) { UI.error('Enter numbers only.'); return; }
-        const picked = s.items.filter(g => s.picked.has(g.key));
+        const picked = s.items.filter(g => s.picked.has(g.key) && !g.noGrade);
         const what = set.map(([k, v]) => `${k.replace('Grade_', '')} ${v}`).join(', ');
         if (!await UI.confirm({ title: 'Apply grades', message: `Give ${what} to ${picked.length} upload${picked.length === 1 ? '' : 's'}? Existing grades in those boxes are replaced.`, confirmText: 'Apply' })) return;
         let link = null;   // the assessments to copy to for the upload being applied
@@ -430,6 +455,7 @@ export const UploadGrading = {
             if (e.target.closest('#openUploadGradingBtn')) { UploadGrading.open(window.location.hash.replace('#class-', '')); return; }
             const tb = e.target.closest('[data-ug-tab]'); if (tb) { UploadGrading.showTab(tb.dataset.ugTab); return; }
             const sv = e.target.closest('[data-ug-save]'); if (sv) { UploadGrading.save(sv.dataset.ugSave, sv); return; }
+            const ng = e.target.closest('[data-ug-nograde]'); if (ng) { UploadGrading.setNoGrade(ng.dataset.ugNograde, ng.dataset.flag === '1', ng); return; }
             const sp = e.target.closest('[data-ug-split]'); if (sp) { UploadGrading.toggleSplit(sp.dataset.ugSplit); return; }
             const ed = e.target.closest('[data-ug-edit]'); if (ed) { UploadGrading.edit(ed.dataset.ugEdit); return; }
             if (e.target.closest('#ugPickBtn')) { UploadGrading.setPick(!(UploadGrading.s && UploadGrading.s.pick)); return; }

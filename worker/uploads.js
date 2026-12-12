@@ -359,7 +359,7 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         await ensureRequirements(env);   // adds Submissions.Requirement_ID
         await ensureGroupTables(env);    // adds Enrollments.Group_Name
         const rows = await env.DB.prepare(
-            `SELECT s.Submission_ID, s.Student_ID, u.Name, en.Group_Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.Assess_Narrative, s.Assess_Individual, s.Assess_Report, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
+            `SELECT s.Submission_ID, s.Student_ID, u.Name, en.Group_Name, s.Term, s.Title, s.Description, s.Type, s.File_URL, s.Timestamp, s.Requirement_ID, s.No_Grade, s.Assess_Narrative, s.Assess_Individual, s.Assess_Report, s.Grade_Narrative, s.Grade_Individual, s.Grade_Report
              FROM Submissions s LEFT JOIN Users u ON u.User_ID = s.Student_ID
              LEFT JOIN Enrollments en ON en.Course_ID = s.Course_ID AND en.Student_ID = s.Student_ID
              WHERE s.Course_ID = ? ORDER BY s.Timestamp DESC LIMIT 1000`
@@ -393,6 +393,20 @@ export async function handleUploads(request, env, path, url, corsHeaders, user =
         });
         if (stmts.length) await env.DB.batch(stmts);
         return new Response(JSON.stringify({ success: true, updated: stmts.length }), { status: 200, headers: corsHeaders });
+    }
+
+    // Mark an upload (a group upload: for every member) as not meant for grading, or put it back. Not counted as waiting to be graded.
+    if (request.method === "POST" && path === "/api/submission-no-grade") {
+        await ensureRequirements(env);
+        const body = await request.json();
+        const { submissionId, fileUrl } = body;
+        const flag = (body.noGrade === false || body.noGrade === 0 || body.noGrade === '0') ? 0 : 1;
+        if (!submissionId) return new Response(JSON.stringify({ error: "Missing submissionId" }), { status: 400, headers: corsHeaders });
+        const sub = await env.DB.prepare("SELECT Course_ID FROM Submissions WHERE Submission_ID = ?").bind(submissionId).first();
+        if (!sub) return new Response(JSON.stringify({ error: "Submission not found" }), { status: 404, headers: corsHeaders });
+        if (fileUrl) await env.DB.prepare("UPDATE Submissions SET No_Grade = ? WHERE File_URL = ? AND Course_ID = ?").bind(flag, fileUrl, sub.Course_ID).run();
+        else await env.DB.prepare("UPDATE Submissions SET No_Grade = ? WHERE Submission_ID = ?").bind(flag, submissionId).run();
+        return new Response(JSON.stringify({ success: true, noGrade: !!flag }), { status: 200, headers: corsHeaders });
     }
 
     if (request.method === "POST" && path === "/api/grade-submission") {

@@ -100,18 +100,18 @@ const LECTURER_PAST_DAYS = 30; // a lecturer keeps seeing "not submitted" this l
 const LECTURER_AHEAD_DAYS = 7; // ...and starts seeing it this long before
 const BELL_MAX = 10;
 
-async function requirementsOf(env, courseIds, onlyNotify = false) {
+async function requirementsOf(env, courseIds, onlyNotify = false, openOnly = false) {
     if (!courseIds.length) return [];
     await ensureGroupTables(env); await ensureRequirements(env);
     const marks = courseIds.map(() => '?').join(',');
-    return ((await env.DB.prepare(`SELECT * FROM Submission_Requirements WHERE Course_ID IN (${marks})${onlyNotify ? ' AND COALESCE(Notify, 0) = 1' : ''} ORDER BY Created_At LIMIT 100`).bind(...courseIds).all()).results) || [];
+    return ((await env.DB.prepare(`SELECT * FROM Submission_Requirements WHERE Course_ID IN (${marks})${onlyNotify ? ' AND COALESCE(Notify, 0) = 1' : ''}${openOnly ? ' AND COALESCE(Closed, 0) = 0' : ''} ORDER BY Created_At LIMIT 100`).bind(...courseIds).all()).results) || [];
 }
 const byDeadline = (a, b) => (deadlineMs(a.deadline) ?? Infinity) - (deadlineMs(b.deadline) ?? Infinity);
 
 // The lecturer's bell: requirements (their own classes) that still have groups or students who have not submitted, or that have late uploads.
 export async function lecturerNotSubmitted(env, courseIds, now = Date.now()) {
   const out = [];
-  for (const r of await requirementsOf(env, courseIds)) {
+  for (const r of await requirementsOf(env, courseIds, false, true)) {
     const dl = deadlineMs(r.Deadline);
     if (dl != null && (dl < now - LECTURER_PAST_DAYS * DAY || dl > now + LECTURER_AHEAD_DAYS * DAY)) continue;
     const st = await load(env, r);
@@ -124,7 +124,7 @@ export async function lecturerNotSubmitted(env, courseIds, now = Date.now()) {
 // The student's bell: requirements (the lecturer turned Notify on) for their own classes that their group (or they) have not submitted yet.
 export async function studentOpenRequirements(env, studentId, courseIds, now = Date.now()) {
   const out = [];
-  for (const r of await requirementsOf(env, courseIds, true)) {
+  for (const r of await requirementsOf(env, courseIds, true, true)) {
     const dl = deadlineMs(r.Deadline);
     if (dl != null && dl < now - NAG_PAST_DAYS * DAY) continue;
     const party = await partyOf(env, r, studentId);
@@ -162,7 +162,7 @@ export async function studentSubmittedRequirements(env, studentId, courseIds, no
 // What a student can tag an upload to: every requirement of the class that applies to them (shown whether or not the bell reminds them).
 export async function studentRequirementChoices(env, courseId, studentId, now = Date.now()) {
   const out = [];
-  for (const r of await requirementsOf(env, [courseId])) {
+  for (const r of await requirementsOf(env, [courseId], false, true)) {
     const party = await partyOf(env, r, studentId);
     if (!party) continue;
     const dl = deadlineMs(r.Deadline);
@@ -192,7 +192,7 @@ const fmtDue = (d) => {
 export async function classReminder(env, courseId) {
     await ensureGroupTables(env); await ensureRequirements(env);
     const course = (await env.DB.prepare('SELECT * FROM Courses WHERE Course_ID = ?').bind(courseId).first()) || {};
-    const rows = ((await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Course_ID = ? ORDER BY Created_At, Title LIMIT ?').bind(courseId, MAX_REQUIREMENTS).all()).results) || [];
+    const rows = ((await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Course_ID = ? AND COALESCE(Closed, 0) = 0 ORDER BY Created_At, Title LIMIT ?').bind(courseId, MAX_REQUIREMENTS).all()).results) || [];
     const requirements = [], people = new Map();   // email -> { name, items: [{ title, deadline, group }] }
     let noEmail = 0;
     for (const r of rows) {
@@ -236,7 +236,7 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         if (!courseId || !studentId) return json({ error: 'Missing courseId or studentId' }, 400, corsHeaders);
         return json({ success: true, requirements: await studentRequirementChoices(env, courseId, studentId) }, 200, corsHeaders);
     }
-    const mine = ['/api/class-reminder', '/api/class-reminder-email', '/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/link-submission', '/api/requirement-record-scores'];
+    const mine = ['/api/class-reminder', '/api/class-reminder-email', '/api/requirements', '/api/requirement-status', '/api/requirement-save', '/api/requirement-delete', '/api/requirement-close', '/api/link-submission', '/api/requirement-record-scores'];
     if (!mine.includes(path)) return null;
     await ensureGroupTables(env);
     await ensureRequirements(env);
@@ -323,6 +323,14 @@ export async function handleRequirements(request, env, path, url, corsHeaders, u
         await env.DB.prepare('INSERT INTO Submission_Requirements (Requirement_ID, Course_ID, Title, Term, Category, Deadline, Set_ID, Notify) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
             .bind(id, courseId, title, body.term, body.category, deadline || null, setId, notify).run();
         return json({ success: true, requirementId: id }, 200, corsHeaders);
+    }
+
+    // Close (or reopen) a requirement: closed ones leave the bells, the reminder emails and the students' tag list, and sit under "Closed" on the list.
+    if (request.method === 'POST' && path === '/api/requirement-close') {
+        if (!await getReq(body.requirementId)) return json({ error: 'Requirement not found' }, 404, corsHeaders);
+        const closed = body.closed === false || body.closed === 0 || body.closed === '0' ? 0 : 1;
+        await env.DB.prepare('UPDATE Submission_Requirements SET Closed = ? WHERE Requirement_ID = ? AND Course_ID = ?').bind(closed, body.requirementId, courseId).run();
+        return json({ success: true, closed: !!closed }, 200, corsHeaders);
     }
 
     if (request.method === 'POST' && path === '/api/requirement-delete') {

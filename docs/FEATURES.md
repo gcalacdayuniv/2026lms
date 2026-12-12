@@ -1282,3 +1282,11 @@ The Details form in the profile panel (`renderProfileDetails`, `js/components-da
 **Tests:** phone-check reads the label. **Deploy:** site files (v238).
 
 phone-check now blocks service workers in its browser (the worker's own fetch bypassed the mocked server version, so its last step, the update banner, failed and the run exited 1 although nothing was wrong in the app) and prints problems found late in the run.
+
+## Close a requirement; uploads not for grading
+
+**What:** (1) A requirement can be **closed** (Close / Reopen on its detail screen). Closed requirements leave the lecturer bell, the student bell reminders, the class reminder (copy message + emails) and the students' "tag to a requirement" list; they sit under **Closed (N)** on the Requirements tab with a Closed chip, and can be reopened. Nothing is deleted: linked uploads, Record Scores and history stay. (2) An upload can be marked **Not for grading** (photos, references, anything with no mark): it leaves the Not graded list, the "to grade" count and the lecturer bell's waiting count, and is found under the new **Not for grading** filter (or All uploads), where **Put back to grading** undoes it. A group upload is marked for every member.
+
+**Rules:** `POST /api/requirement-close {courseId, requirementId, closed}` (`Submission_Requirements.Closed`, lazy column; the requirements list returns it). `POST /api/submission-no-grade {submissionId, fileUrl?, noGrade}` (`Submissions.No_Grade`, lazy column; `class-submissions` returns it; scoped to the upload's own class; lecturer-only through the submission ownership gate). Select-several skips uploads that are not for grading. `lecturer-today` counts waiting uploads with `COALESCE(No_Grade, 0) = 0`.
+**Tests:** worker.test.mjs "closed requirement" / "upload not for grading" (bell, list, reminder, ownership); phone-check (Close button, Not for grading button + filter, 44px).
+**Deploy:** Worker + site files (v239). No Apps Script or secret change.

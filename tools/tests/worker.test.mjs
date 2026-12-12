@@ -1382,6 +1382,29 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
   sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values ('TLG8','TL1','S1','MidTerm','Later2','file','https://f/later2','2026-11-30 06:00:00')`);
   await call('POST', '/api/link-submission', { token: L1, body: { courseId: 'TL1', submissionId: 'TLG8', requirementId: rqId, force: true } });
   ok('requirement boxes: an upload linked later gets the counted boxes only', sql.prepare("select Assess_Narrative n, Assess_Individual i, Assess_Report r from Submissions where Submission_ID = 'TLG8'").get().n === l3.Narrative);
+  // Close a requirement; uploads not meant for grading.
+  sql.exec(`update Submissions set Requirement_ID = null where Requirement_ID = '${rqId}'`);   // nobody has submitted: the bell lists it
+  const bellOf = async () => (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+  ok('open requirement shows in the lecturer bell', (await bellOf()).notSubmitted.some(n => n.requirementId === rqId));
+  const cl = await call('POST', '/api/requirement-close', { token: L1, body: { courseId: 'TL1', requirementId: rqId, closed: true } });
+  ok('closed requirement leaves the lecturer bell', cl.s === 200 && cl.j.closed === true && !(await bellOf()).notSubmitted.some(n => n.requirementId === rqId));
+  ok('closed requirement stays in the requirements list, marked closed', (await call('GET', '/api/requirements?courseId=TL1', { token: L1 })).j.requirements.find(x => x.Requirement_ID === rqId).Closed === 1);
+  ok('closed requirement is left out of the class reminder', !(await call('GET', '/api/class-reminder?courseId=TL1', { token: L1 })).j.requirements.some(x => x.requirementId === rqId));
+  ok('another lecturer cannot close it', (await call('POST', '/api/requirement-close', { token: l2.j.token, body: { courseId: 'TL1', requirementId: rqId, closed: false } })).s === 403);
+  await call('POST', '/api/requirement-close', { token: L1, body: { courseId: 'TL1', requirementId: rqId, closed: false } });
+  ok('reopened requirement is back in the lecturer bell', (await bellOf()).notSubmitted.some(n => n.requirementId === rqId));
+  sql.exec(`update Submissions set Requirement_ID = '${rqId}' where Submission_ID in ('TLG1','TLG2')`);
+
+  sql.exec(`insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL,Timestamp) values ('TLNG','TL1','S1','MidTerm','Photo of the class','file','https://f/photo',datetime('now'))`);
+  const waitN = async () => ((await bellOf()).waiting.find(x => x.courseId === 'TL1') || { ungraded: 0 }).ungraded;
+  const w0 = await waitN();
+  const ng = await call('POST', '/api/submission-no-grade', { token: L1, body: { submissionId: 'TLNG', noGrade: true } });
+  ok('upload not for grading is not counted as waiting', ng.s === 200 && w0 >= 1 && (await waitN()) === w0 - 1, w0 + ' -> ' + (await waitN()));
+  ok('class submissions tell which uploads are not for grading', (await call('GET', '/api/class-submissions?courseId=TL1', { token: L1 })).j.submissions.find(x => x.Submission_ID === 'TLNG').No_Grade === 1);
+  ok('another lecturer cannot mark an upload', (await call('POST', '/api/submission-no-grade', { token: l2.j.token, body: { submissionId: 'TLNG', noGrade: false } })).s === 403);
+  await call('POST', '/api/submission-no-grade', { token: L1, body: { submissionId: 'TLNG', noGrade: false } });
+  ok('putting it back counts it as waiting again', (await waitN()) === w0);
+  sql.exec("delete from Submissions where Submission_ID = 'TLNG'");
   sql.exec(`delete from Submissions where Submission_ID = 'TLG8'; delete from Assessment_Scores where Assessment_ID in ('${l3.Narrative}','${l3.Individual}'); delete from Assessments where Assessment_ID in ('${l3.Narrative}','${l3.Individual}')`);
   sql.exec(`delete from Submissions where Submission_ID = 'TLG9'; update Submissions set Requirement_ID = null where Submission_ID in ('TLG1','TLG2'); delete from Assessment_Scores where Assessment_ID = '${rs1.j.assessmentId}'; delete from Assessments where Assessment_ID = '${rs1.j.assessmentId}'; delete from Submission_Requirements where Requirement_ID = '${rqId}'`);
   sql.exec("delete from Assessment_Scores where Assessment_ID in ('TLA1','TLA2'); delete from Assessments where Assessment_ID in ('TLA1','TLA2','TLAX')");
