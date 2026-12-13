@@ -7,6 +7,9 @@ This section is the standing instruction for every task. Keep it current when a 
 2. Commit and push finished work straight to `main` of the GitHub repo (no zip needed). Commit only after the tests pass, with a message that says what changed. If a push is refused, say so and send a zip of the changed files instead.
 3. Test before delivering: worker changes against a local SQLite D1 test, UI changes in a browser (Playwright). Say what was tested and what was not.
 
+**Start of a session**
+- Run `git pull --rebase origin main` first. With no concrete task (or "next" / "continue"), read `docs/TODO.md` and offer its first item; if the file is missing, say so and ask. Do not read big files whole (see `CLAUDE.md`, "Start of every session").
+
 **Delivery (every task)**
 - Give full replacement files, never snippets.
 - Commit and push the changed files to `main`; the commit includes the README update. Do not send a zip unless a push is not possible.

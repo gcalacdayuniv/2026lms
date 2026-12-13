@@ -3,6 +3,8 @@
 Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tailwind.css`) + Cloudflare Worker + D1 (SQLite) in `worker/`, Google Apps Script (`gas/Code.gs`) for Drive files and email. No framework, no bundler.
 
 ## Start of every session (keep it cheap)
+- First command: `git pull --rebase origin main` (a stale checkout can miss newer files). Then read only the files the task needs.
+- If `docs/TODO.md` is missing after the pull, run `git show origin/main:docs/TODO.md`; if that fails too, say so in one line and ask what to work on. Never guess a task.
 - If the user gives no concrete task, or says "next" / "continue" / "what's left": read `docs/TODO.md` first (open ideas, short) and offer its first item. Otherwise ignore it.
 - Do NOT read whole: `docs/FEATURES.md`, `README.md` (lines 1-35 only), `tailwind.css`, `worker/worker.test*`, `js/course-scanner*.js`, any file over ~800 lines. Use `grep -n` + Read with offset/limit, and look only at the files the task names or the maps below point to.
 - Do not run `phone-check` for Worker-only or docs-only changes; do not paste test logs (run-tests is already quiet).
