@@ -89,6 +89,8 @@ All dialogs keep their element IDs and close-button IDs (`close...Btn`, `close..
 On screens 640px and wider, every type except Class Summary shows as a normal centered modal. The `sheet-panel` class slides up on phones and scales in on larger screens. Sheets add bottom padding for the iPhone home bar through `env(safe-area-inset-bottom)`.
 
 ## Known Gaps & Planned Work
+**Known gaps and open ideas live in `docs/TODO.md`** (short list, first item = next task). Add a line there when a gap is found; remove or move the line to `docs/FEATURES.md` when it is built. Do not keep a second list anywhere else.
+
 Parked (do not start until the owner says; the feature is in use): none at the moment.
 
 New templates must pass every user-supplied value through `escapeHtml()` (`js/html-utils.js`) and every link through `safeUrl()`; text set with `textContent`, `UI.*` messages and CSV cells are not HTML and are left unescaped.
