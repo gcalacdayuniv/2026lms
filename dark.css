@@ -166,3 +166,12 @@ html[data-theme="dark"] .student-row:has(.attendance-btn[data-selected="true"][d
 
 html[data-theme="dark"] .text-rose-600, html[data-theme="dark"] .text-rose-700 { color: #fda4af; }
 html[data-theme="dark"] .hover\:bg-indigo-50\/60:hover { background-color: rgba(99, 102, 241, .18); }
+
+/* Forms (js/form-ux.js) */
+html[data-theme="dark"] label[data-fl] { color: #9ca3af; }
+html[data-theme="dark"] label[data-fl]:has(+ [data-flc]:focus), html[data-theme="dark"] label[data-fl]:has(+ * [data-flc]:focus) { color: #93c5fd; }
+html[data-theme="dark"] label[data-fl]:has(+ .ux-invalid), html[data-theme="dark"] label[data-fl]:has(+ * .ux-invalid) { color: #fca5a5; }
+html[data-theme="dark"] .ux-invalid { border-color: #f87171 !important; box-shadow: 0 0 0 1px #f87171; }
+html[data-theme="dark"] .ux-field-error { color: #fca5a5; }
+html[data-theme="dark"] .ux-summary { background: #3b1219; border-color: #f87171; color: #fecaca; }
+html[data-theme="dark"] .ux-summary a { color: #fecaca; }

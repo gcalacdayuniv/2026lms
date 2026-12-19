@@ -40,6 +40,7 @@ import { AppState } from './globals.js';
 import { refreshSessionRole } from './session-role.js';
 import { SiteIcon } from './site-icon.js';
 import { A11y } from './a11y.js';
+import { FormUX } from './form-ux.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -84,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     MyGroups.init();
     AppRouter.init();
     A11y.init();
+    FormUX.init();
     refreshSessionRole();
     SiteIcon.init();
 });

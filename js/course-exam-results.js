@@ -299,15 +299,14 @@ export const ExamResultsMethods = {
             const n = Number(v);
             const max = Number(input.max);
             if (!Number.isFinite(n) || n < 0 || n > max) {
-                input.classList.add('border-red-500');
-                marks.__bad = true;
+                (marks.__bad = marks.__bad || []).push(input);
             } else {
-                input.classList.remove('border-red-500');
                 marks[input.dataset.index] = n;
             }
         });
-        if (marks.__bad) { UI.error('Points must be a number from 0 up to the maximum shown.'); return; }
-        if (!Object.keys(marks).length) { UI.error('Type the points first.'); return; }
+        if (marks.__bad) { [...marks.__bad].reverse().forEach(el => UI.fieldError(el, `Points must be a number from 0 up to ${el.max}.`)); return; }   // reversed: the first bad box ends up focused
+        const first = card.querySelector('.eev-mark');
+        if (!Object.keys(marks).length) { if (first) UI.fieldError(first, 'Type the points first.'); else UI.error('Type the points first.'); return; }
 
         btn.disabled = true;
         try {

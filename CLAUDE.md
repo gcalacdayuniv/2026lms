@@ -21,7 +21,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Reply: what changed, what was tested, what to deploy, one next step.
 
 ## Code rules
-- Keep existing element IDs. Escape user text: `escapeHtml`, `safeUrl` (`js/html-utils.js`). No `alert/confirm`: use `UI.toast/success/error/confirm` (`js/ui-feedback.js`).
+- Keep existing element IDs. Escape user text: `escapeHtml`, `safeUrl` (`js/html-utils.js`). No `alert/confirm`: use `UI.toast/success/error/confirm` (`js/ui-feedback.js`). An error that blocks the person goes next to the field: `UI.fieldError`, not a toast.
 - API calls: `apiFetch` (`js/globals.js`, throws Error with the server message). Session state: `AppState`.
 - Modals are full-screen "app pages" on phones: copy `sheet-panel app-page` + `app-page-header` markup from an existing modal. Tap targets >= 44px. Dark mode via `dark.css`.
 - Worker route files export `handleX(request, env, path, url, corsHeaders[, user])` and return a Response or `null`; registered in `worker/worker.js` (order matters).
@@ -63,7 +63,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 - Groups/uploads: upload-grading.js (Submissions: all uploads of a class in one list, grade inline, "Also record in" copies the grade to Record Scores, link to a requirement; search, collapsible filters incl. group + sort, class + group on each row), upload-requirements.js (Requirements tab: deadlines, who has not submitted, duplicates; requirement-reminder.js: class-wide copy-message + one email per student), course-groups.js (lecturer Groups screen), my-groups.js (student screen), submission-edit.js (lecturer edits an upload).
 - Exams: exam-builder*.js (+ exam-ai-prompt.js: copy-able AI instruction for the CSV import layout), course-exam.js (exam list, class assign, manager; merges the next four) + course-exam-results.js (Results, essay marking) + course-exam-print.js (export, Print dialog) + course-exam-present.js (presentation) + course-exam-accessible.js (student full-screen exam), components-exam.js, exam-secure.js, exam-sets.js, exam-share.js, exam-print.js, exam-review.js, exam-photo-review.js.
 - Scanner/OMR: course-scanner*.js, course-scan-*.js, omr-*.js, scan-*.js, sheet-print.js, student-sheet-viewer.js, components-scanner.js.
-- Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js, empty-state.js (`emptyState()`: one look for empty lists), date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js, version.js + version-check.js (new-version check: reload on deploy), (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).
+- Shared: student-status.js (UD/Dropped/Graduated rules; mirrors worker/constants.js), globals.js, html-utils.js, ui-feedback.js (toasts: stack, timer, Undo/Redo; `UI.fieldError`), form-ux.js (floating labels, blur checks, error summary, number keypads), empty-state.js (`emptyState()`: one look for empty lists), date-utils.js, a11y.js, theme.js, skeletons.js, pwa.js, version.js + version-check.js (new-version check: reload on deploy), (+ `sw.js`, static `manifest.webmanifest`, `icons/*.png`, `tools/make-icons.cjs`).
 
 ## Where to look for a feature (section of `docs/FEATURES.md` to read, then the files)
 - Group sets, Upload form/term default/edit uploads, Lecturer uploads, Password reset by email, Grade base 100, Extra credit, Scanned sheets in results, Student review of scan: the last sections of `docs/FEATURES.md`.

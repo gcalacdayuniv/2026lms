@@ -22,6 +22,7 @@ const pill = () => {
         el = document.createElement('button');
         el.type = 'button'; el.id = 'attOutboxPill'; el.setAttribute('role', 'status');
         el.className = 'hidden fixed left-3 bottom-3 z-[400] min-h-[44px] px-3 rounded-full bg-amber-600 text-white text-sm font-bold shadow-lg';
+        el.setAttribute('data-toast-avoid', '');
         el.style.bottom = 'max(0.75rem, env(safe-area-inset-bottom))';
         el.addEventListener('click', () => { AttendanceOutbox.flush(true); });
         document.body.appendChild(el);

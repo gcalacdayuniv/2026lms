@@ -316,11 +316,115 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
-    // Phone held sideways: the toast is centred and does not cover the top-right close button.
+    // Toasts: bottom right when the phone is held sideways, full width at the bottom in portrait, 3 at most with the newest in front,
+    // 4 s + 1 s per word, a repeat adds a count, Undo turns into Redo, hover and a hidden tab pause the timer.
     await page.setViewportSize({ width: 844, height: 390 });
     await page.evaluate(async () => { const { UI } = await import('/js/ui-feedback.js'); UI.success('Landscape toast'); }); await page.waitForTimeout(300);
-    const ls = await page.evaluate(() => { const t = document.getElementById('toastHost').getBoundingClientRect(), c = document.getElementById('closeScoresModalBtn').getBoundingClientRect(); return { mid: Math.abs((t.left + t.right) / 2 - innerWidth / 2) < 4, clear: t.top >= c.bottom || t.right <= c.left || t.left >= c.right }; });
-    if (!ls.mid || !ls.clear) errors.push('landscape toast not centred or covers the close button: ' + JSON.stringify(ls));
+    const ls = await page.evaluate(() => { const r = document.getElementById('toastHost').getBoundingClientRect(); return { right: Math.abs(r.right - (innerWidth - 16)) < 3, low: r.bottom > innerHeight * 0.6 && r.bottom <= innerHeight, narrow: r.width <= 400 }; });
+    if (!ls.right || !ls.low || !ls.narrow) errors.push('landscape toast is not at the bottom right: ' + JSON.stringify(ls));
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+    const pt = await page.evaluate(() => { const r = document.getElementById('toastHost').getBoundingClientRect(); return { full: Math.abs(r.left - 16) < 3 && Math.abs(r.right - (innerWidth - 16)) < 3, low: r.bottom > innerHeight * 0.8 && r.bottom <= innerHeight }; });
+    if (!pt.full || !pt.low) errors.push('phone toast is not full width at the bottom: ' + JSON.stringify(pt));
+    const tq = await page.evaluate(async () => {
+        const { UI, toastDuration } = await import('/js/ui-feedback.js');
+        const out = {};
+        out.dur = [toastDuration('Saved.'), toastDuration('one two three four five six seven eight nine ten')];
+        document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)').forEach(t => t.click());
+        await new Promise(r => setTimeout(r, 400));
+        ['First', 'Second', 'Third', 'Fourth'].forEach(m => UI.info(m + ' toast'));
+        await new Promise(r => setTimeout(r, 100));
+        const list = [...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')];
+        out.count = list.length; out.newestFront = list[list.length - 1].textContent.includes('Fourth') && Number(list[list.length - 1].style.getPropertyValue('--z')) === 100;
+        out.oldestGone = !list.some(t => t.textContent.includes('First'));
+        UI.info('Fourth toast'); UI.info('Fourth toast');
+        await new Promise(r => setTimeout(r, 100));
+        const dup = [...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')].filter(t => t.textContent.includes('Fourth'));
+        out.dup = dup.length === 1 && dup[0].textContent.includes('×3');
+        out.live = document.getElementById('toastLive').getAttribute('aria-live') === 'polite';
+        out.noAlertRole = !document.querySelector('#toastHost [role="alert"]');
+        document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)').forEach(t => t.click());
+        await new Promise(r => setTimeout(r, 400));
+        let undone = 0, redone = 0;
+        UI.undo('Deleted Quiz 1.', () => { undone++; }, 7000, () => { redone++; });
+        await new Promise(r => setTimeout(r, 100));
+        const btn = () => document.querySelector('#toastHost .ux-toast button');
+        out.undoLabel = btn() && btn().textContent;
+        btn().click(); await new Promise(r => setTimeout(r, 100));
+        out.afterUndo = [btn() && btn().textContent, document.querySelector('#toastHost .ux-toast').textContent.includes('Undone'), undone];
+        btn().click(); await new Promise(r => setTimeout(r, 100));
+        out.afterRedo = [btn() && btn().textContent, redone];
+        document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)').forEach(t => t.click());
+        await new Promise(r => setTimeout(r, 400));
+        // Timer: a plain toast ends after 4 s; one under the mouse, and any toast while the tab is hidden, stays.
+        UI.info('Plain one'); UI.warning('Under the mouse');
+        const pointed = [...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')].find(t => t.textContent.includes('Under the mouse'));
+        pointed.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        await new Promise(r => setTimeout(r, 7600));
+        out.timer = [!document.body.textContent.includes('Plain one') || ![...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')].some(t => t.textContent.includes('Plain one')), [...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')].some(t => t.textContent.includes('Under the mouse'))];
+        pointed.click(); await new Promise(r => setTimeout(r, 400));
+        UI.info('Tab hidden toast');
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise(r => setTimeout(r, 7600));
+        out.hiddenKept = [...document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)')].some(t => t.textContent.includes('Tab hidden toast'));
+        delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'));
+        document.querySelectorAll('#toastHost .ux-toast:not(.ux-toast-out)').forEach(t => t.click());
+        return out;
+    });
+    if (tq.dur[0] !== 5000 || tq.dur[1] !== 14000) errors.push('toast duration is not 4 s + 1 s per word: ' + JSON.stringify(tq.dur));
+    if (tq.count !== 3 || !tq.newestFront || !tq.oldestGone) errors.push('toasts do not stack 3 at most, newest in front: ' + JSON.stringify(tq));
+    if (!tq.dup) errors.push('a repeated toast does not show a count');
+    if (!tq.live || !tq.noAlertRole) errors.push('toasts are not announced politely');
+    if (tq.undoLabel !== 'Undo' || tq.afterUndo.join() !== 'Redo,true,1' || tq.afterRedo.join() !== 'Undo,1') errors.push('toast Undo / Redo does not flip: ' + JSON.stringify([tq.undoLabel, tq.afterUndo, tq.afterRedo]));
+    if (!tq.timer[0] || !tq.timer[1]) errors.push('toast timer: a plain toast should end after 4 s + 1 s per word and a hovered one stay: ' + JSON.stringify(tq.timer));
+    if (!tq.hiddenKept) errors.push('toast timer does not pause while the tab is hidden');
+    // Forms: floating label, blur check, keystroke clears, summary on top, number keypad.
+    const fx = await page.evaluate(async () => {
+        const { UI } = await import('/js/ui-feedback.js');
+        const out = {};
+        const host = document.createElement('div'); host.id = 'uxTest'; host.className = 'fixed inset-0 bg-white overflow-auto p-4'; host.style.zIndex = '500';
+        host.innerHTML = `<form id="uxForm" class="space-y-4"><div><label class="block text-sm font-medium text-gray-700">Given name</label><input id="uxName" required class="mt-1 block w-full px-3 py-2 border rounded-md" placeholder="Juan"></div>
+            <div><label class="block text-sm font-medium text-gray-700">Max score</label><input id="uxMax" type="number" min="1" max="100" required class="mt-1 block w-full px-3 py-2 border rounded-md"></div>
+            <div><label class="block text-sm font-medium text-gray-700">Points earned</label><input id="uxPts" type="text" class="mt-1 block w-full px-3 py-2 border rounded-md"></div>
+            <button type="submit" id="uxGo" class="min-h-[44px]">Save</button><button type="button" id="uxCancel" class="min-h-[44px]">Cancel</button></form>`;
+        document.body.appendChild(host);
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        await wait(300);
+        const name = document.getElementById('uxName'), lab = host.querySelector('label');
+        out.floatAttr = [lab.hasAttribute('data-fl'), name.classList.contains('ux-flc'), name.getAttribute('placeholder')];
+        const rest = getComputedStyle(lab).transform;
+        name.focus(); await wait(300);
+        out.floated = getComputedStyle(lab).transform !== rest && /matrix\(0\.85/.test(getComputedStyle(lab).transform) && name.getAttribute('placeholder') === 'Juan';
+        document.getElementById('uxMax').focus(); await wait(100);   // leave the empty required field
+        out.blurError = !!document.getElementById('uxName-err') && name.getAttribute('aria-invalid') === 'true' && (name.getAttribute('aria-describedby') || '').includes('uxName-err');
+        name.focus(); name.value = 'J'; name.dispatchEvent(new Event('input', { bubbles: true })); await wait(50);
+        out.keyClears = !document.getElementById('uxName-err') && !name.hasAttribute('aria-invalid');
+        name.value = ''; document.getElementById('uxMax').focus(); document.getElementById('uxMax').value = '500'; document.getElementById('uxName').focus(); document.getElementById('uxMax').dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('uxName').blur(); await wait(50);
+        document.getElementById('uxForm').requestSubmit(); await wait(150);
+        const sum = host.querySelector('.ux-summary');
+        out.summary = !!sum && sum.getAttribute('role') === 'alert' && sum.querySelectorAll('li a').length === 2 && /Fix 2 fields/.test(sum.textContent);
+        out.summaryOnTop = document.getElementById('uxForm').firstElementChild === sum;
+        out.focusFirst = document.activeElement.id === 'uxName';
+        out.inlineBoth = !!document.getElementById('uxName-err') && !!document.getElementById('uxMax-err') && /at most 100/.test(document.getElementById('uxMax-err').textContent);
+        out.noToast = !document.querySelector('#toastHost .ux-toast');
+        name.value = 'Ana'; name.dispatchEvent(new Event('input', { bubbles: true })); await wait(50);
+        out.summaryShrinks = /Fix 1 field/.test(host.querySelector('.ux-summary').textContent);
+        out.numeric = [document.getElementById('uxMax').getAttribute('inputmode'), document.getElementById('uxPts').getAttribute('inputmode')];
+        UI.fieldError('uxPts', 'Points must be a number.'); await wait(50);
+        out.apiError = !!document.getElementById('uxPts-err') && document.activeElement.id === 'uxPts';
+        const tapTarget = document.getElementById('uxPts').getBoundingClientRect().height >= 44;
+        out.tall = tapTarget;
+        host.remove();
+        return out;
+    });
+    if (fx.floatAttr.join() !== 'true,true, ') errors.push('floating label not set up: ' + JSON.stringify(fx.floatAttr));
+    if (!fx.floated) errors.push('label does not float on focus (or the placeholder is not shown on focus)');
+    if (!fx.blurError) errors.push('leaving an empty required field shows no inline error');
+    if (!fx.keyClears) errors.push('a keystroke does not clear the field error');
+    if (!fx.summary || !fx.summaryOnTop || !fx.focusFirst || !fx.inlineBoth || !fx.noToast) errors.push('submit does not give inline errors + a summary on top: ' + JSON.stringify(fx));
+    if (!fx.summaryShrinks) errors.push('fixing a field does not update the error summary');
+    if (fx.numeric.join() !== 'numeric,decimal') errors.push('number keypads not matched to the fields: ' + fx.numeric.join());
+    if (!fx.apiError || !fx.tall) errors.push('UI.fieldError does not show next to the field: ' + JSON.stringify(fx));
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200);
     const scr = await page.evaluate(() => { const b = document.getElementById('scBody'); const before = b.scrollTop; b.scrollTop = 99999; return { can: b.scrollHeight > b.clientHeight, moved: b.scrollTop > before || b.scrollHeight <= b.clientHeight, save: document.getElementById('scSaveBtn').getBoundingClientRect().bottom <= innerHeight + 1, chip: document.querySelector('.sc-extra-chip')?.textContent }; });
     if (!scr.moved || !scr.save || !(scr.chip || '').includes('extra')) errors.push('Record Scores does not scroll with a bonus set open, or extra chip missing: ' + JSON.stringify(scr));

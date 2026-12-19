@@ -24,6 +24,10 @@ This section is the standing instruction for every task. Keep it current when a 
 - New D1 tables and columns are created by the worker (`ensure…` functions); no manual database step.
 - Mobile first: usable at phone width, tap targets of at least 44px.
 
+**Toasts and forms (standing rule)**
+- A toast is for news (saved, copied, undo). An error that stops the person (a field to fix, a missing choice) is shown next to that field with `UI.fieldError(field, message)` or `FormUX.validate(container)` (`js/form-ux.js`), never as a toast. Toasts last 4 s + 1 s per word, pause on hover, focus and hidden tab, stack 3 at most, and carry Undo / Redo (`UI.undo`) when it applies. Details: `docs/FEATURES.md`, "Toasts and forms".
+- Number fields use `type="number"` or an `inputmode` that matches (numeric / decimal). Floating labels and blur checks are automatic; do not build your own.
+
 **Privacy and data rules**
 - See "Lecturer's Notes: Privacy Rules" and "Exams Tied to a Course Title" below.
 

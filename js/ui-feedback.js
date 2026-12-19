@@ -1,6 +1,8 @@
 // js/ui-feedback.js
 // Non-blocking toasts and a promise-based confirm modal (replaces alert()/confirm()).
 
+import { fieldError } from './form-ux.js';
+
 const ICONS = {
     success: 'fa-circle-check',
     error: 'fa-circle-xmark',
@@ -15,7 +17,7 @@ const COLORS = {
     info: 'bg-blue-600'
 };
 
-const MAX_TOASTS = 4;
+const MAX_TOASTS = 3;   // newest in front, older ones behind; a 4th pushes the oldest out
 
 
 // ---- Shared overlay: a dialog above the page with a dimmed backdrop. Backdrop tap, Escape (the top-most overlay only), and any
@@ -62,6 +64,146 @@ const overlay = ({ id, label = 'Dialog', html = '', z = 150, panelClass = 'bg-wh
     return api;
 };
 
+// ---- Toasts -----------------------------------------------------------------------------------------------------------
+// Rules (README "Toasts"): stays 4 s + 1 s per word (10 s per 10 words) unless the caller asks for longer; the timer pauses while a
+// mouse is over the toast, while focus is inside it, and while the tab is hidden; bottom of the screen on phones, bottom right on
+// wide / landscape screens; at most 3, newest in front; the same message again adds a count instead of a new toast; announced politely
+// (screen-reader live region) with a short sound and a short vibration (UI.toastFeedback(false) mutes both); Undo / Redo live in the
+// toast. An error that BLOCKS the person (a field they must fix) is not a toast: show it next to the field (js/form-ux.js, UI.fieldError).
+const FEEDBACK_KEY = 'toastFeedback';
+const feedbackOn = () => { try { return localStorage.getItem(FEEDBACK_KEY) !== 'off'; } catch (e) { return true; } };
+const PITCH = { success: 659, info: 523, warning: 392, error: 330 };
+let audioCtx = null;
+const feedback = (type) => {
+    if (!feedbackOn() || document.visibilityState === 'hidden') return;
+    if (!(navigator.userActivation && navigator.userActivation.hasBeenActive)) return;   // browsers refuse sound and vibration before a tap
+    try { if (navigator.vibrate) navigator.vibrate(type === 'error' ? [30, 40, 30] : 25); } catch (e) { /* not supported */ }
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.value = PITCH[type] || PITCH.info;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.18);
+    } catch (e) { /* no sound */ }
+};
+
+// 4 s + 10 s per 10 words (1 s per word, so it grows smoothly).
+export const toastDuration = (message) => 4000 + String(message ?? '').trim().split(/\s+/).filter(Boolean).length * 1000;
+
+const stack = [];            // oldest -> newest
+let expanded = false;        // pointer or focus inside the stack: spread the toasts out so each can be read and tapped
+
+const announce = (text) => {
+    const live = UI.getHost().querySelector('#toastLive');
+    if (!live) return;
+    live.textContent = '';
+    setTimeout(() => { live.textContent = text; }, 40);
+};
+
+const layout = () => {
+    const host = UI.host;
+    if (!host) return;
+    let off = 0;
+    for (let k = stack.length - 1, i = 0; k >= 0; k--, i++) {
+        const t = stack[k];
+        const h = t.el.offsetHeight;
+        t.el.style.setProperty('--off', `${expanded ? off : i * 10}px`);
+        t.el.style.setProperty('--sc', expanded ? '1' : String(1 - i * 0.05));
+        t.el.style.setProperty('--op', expanded ? '1' : String(Math.max(0.35, 1 - i * 0.3)));
+        t.el.style.setProperty('--z', String(100 - i));
+        t.el.toggleAttribute('data-behind', !expanded && i > 0);
+        off += h + 8;
+    }
+    // Stay above the fixed bars at the bottom (class tab bar, round buttons, the offline pill) so a toast never hides them.
+    const hr = host.getBoundingClientRect();
+    let lift = 0;
+    document.querySelectorAll('#classTabBar, [data-toast-avoid]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || r.bottom < innerHeight * 0.5 || r.right <= hr.left || r.left >= hr.right) return;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || (cs.position !== 'fixed' && cs.position !== 'sticky')) return;
+        lift = Math.max(lift, innerHeight - r.top + 8 - 16);
+    });
+    host.style.setProperty('--toast-lift', `${Math.max(0, Math.round(lift))}px`);
+};
+
+const setExpanded = (v) => { if (expanded !== v) { expanded = v; layout(); } };
+
+const sync = (t) => {   // start / pause the timer from the pause reasons
+    clearTimeout(t.timer);
+    if (!t.duration) return;                        // 0 = stays until tapped
+    const now = Date.now();
+    if (t.started) { t.remaining -= now - t.started; t.started = 0; }
+    if (t.pauses.size) return;
+    t.started = now;
+    t.timer = setTimeout(() => t.close('expired'), Math.max(0, t.remaining));
+};
+
+const render = (t) => {
+    t.textEl.textContent = t.message;
+    t.badge.textContent = t.count > 1 ? `×${t.count}` : '';
+    t.badge.hidden = t.count <= 1;
+    t.actionHost.textContent = '';
+    if (t.action && t.action.label) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ml-2 px-2.5 min-h-[44px] sm:min-h-[32px] rounded bg-white bg-opacity-25 hover:bg-opacity-40 text-xs font-black uppercase tracking-wide';
+        btn.textContent = t.action.label;
+        btn.addEventListener('click', (ev) => { ev.stopPropagation(); const a = t.action; if (!a.keep) t.close('action'); if (a.onClick) a.onClick(); });
+        t.actionHost.appendChild(btn);
+    }
+    t.el.className = `ux-toast pointer-events-auto flex items-center gap-3 text-white px-4 py-3 rounded-lg shadow-lg cursor-pointer ${COLORS[t.type] || COLORS.info}`;
+};
+
+const makeToast = (message, type, duration, action, opts = {}) => {
+    const el = document.createElement('div');
+    el.setAttribute('data-toast', type);
+    const icon = document.createElement('i');
+    icon.className = `fa-solid ${ICONS[type] || ICONS.info}`;
+    icon.setAttribute('aria-hidden', 'true');
+    const textEl = document.createElement('div');
+    textEl.className = 'text-sm font-bold flex-1 break-words';
+    const badge = document.createElement('span');
+    badge.className = 'ux-toast-count text-xs font-black rounded-full bg-white bg-opacity-25 px-2 py-0.5';
+    const actionHost = document.createElement('span');
+    el.append(icon, textEl, badge, actionHost);
+    const t = {
+        el, textEl, badge, actionHost, type, message: String(message ?? ''), action, count: 1, onClose: opts.onClose || null,
+        duration, base: duration, remaining: duration, started: 0, timer: null, pauses: new Set(), closed: false,
+        key: `${type}|${String(message ?? '')}|${action && action.label ? action.label : ''}`
+    };
+    t.close = (reason = 'dismissed') => {
+        if (t.closed) return;
+        t.closed = true;
+        clearTimeout(t.timer);
+        const i = stack.indexOf(t);
+        if (i >= 0) stack.splice(i, 1);
+        el.classList.add('ux-toast-out');
+        setTimeout(() => el.remove(), 200);
+        if (!stack.length) expanded = false;
+        layout();
+        if (t.onClose) { try { t.onClose(reason); } catch (e) { /* caller's problem */ } }
+    };
+    // Mouse / pen hover and keyboard focus pause the timer (a finger tap dismisses, so touch is ignored).
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') { t.pauses.add('hover'); sync(t); } });
+    el.addEventListener('pointerleave', () => { t.pauses.delete('hover'); sync(t); });
+    el.addEventListener('focusin', () => { t.pauses.add('focus'); sync(t); });
+    el.addEventListener('focusout', () => { t.pauses.delete('focus'); sync(t); });
+    el.addEventListener('click', () => t.close('dismissed'));
+    t.render = () => render(t);
+    render(t);
+    return t;
+};
+
+// A hidden tab pauses every toast; coming back resumes them.
+document.addEventListener('visibilitychange', () => {
+    stack.forEach((t) => { if (document.visibilityState === 'hidden') t.pauses.add('tab'); else t.pauses.delete('tab'); sync(t); });
+});
+window.addEventListener('resize', () => { if (stack.length) layout(); });
+
 const deferredJobs = new Set();   // deletes waiting out their Undo window (UI.deferred)
 export const UI = {
     host: null,
@@ -69,75 +211,101 @@ export const UI = {
     getHost: () => {
         if (UI.host && document.body.contains(UI.host)) return UI.host;
         const host = document.createElement('div');
-        host.id = 'toastHost';
-        host.className = 'fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[400] flex flex-col gap-2 pointer-events-none';
-        host.style.zIndex = '400';
-        host.setAttribute('aria-live', 'polite');
+        host.id = 'toastHost';   // positioned by styles.css (bottom on phones, bottom right when wide)
+        host.setAttribute('role', 'region');
+        host.setAttribute('aria-label', 'Notifications');
+        host.innerHTML = '<div id="toastLive" class="ux-sr" role="status" aria-live="polite" aria-atomic="true"></div>';
+        host.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') setExpanded(true); });
+        host.addEventListener('pointerleave', () => { if (!host.contains(document.activeElement)) setExpanded(false); });
+        host.addEventListener('focusin', () => setExpanded(true));
+        host.addEventListener('focusout', () => setTimeout(() => { if (!host.contains(document.activeElement) && !host.matches(':hover')) setExpanded(false); }, 0));
         document.body.appendChild(host);
         UI.host = host;
         return host;
     },
 
-    toast: (message, type = 'info', duration = 3500, action = null) => {
+    // UI.toast(message, type, minimumMs, action, { onClose(reason) })   reason: 'expired' | 'dismissed' | 'action' | 'evicted'
+    //   minimumMs: the toast stays at least 4 s + 1 s per word anyway; pass more to keep it longer, 0 to keep it until tapped.
+    //   action: { label, onClick, keep? }  one button (Undo, Redo ...). Returns a function that closes the toast;
+    //   .update({ message, type, action }) changes it in place (Undo -> Redo) and starts its timer again.
+    toast: (message, type = 'info', duration, action = null, opts = {}) => {
         const host = UI.getHost();
-        while (host.children.length >= MAX_TOASTS) host.removeChild(host.firstChild);
-
-        const el = document.createElement('div');
-        el.className = `pointer-events-auto flex items-start gap-3 text-white px-4 py-3 rounded-lg shadow-lg fade-in cursor-pointer ${COLORS[type] || COLORS.info}`;
-        el.setAttribute('role', type === 'error' ? 'alert' : 'status');
-
-        const icon = document.createElement('i');
-        icon.className = `fa-solid ${ICONS[type] || ICONS.info} mt-0.5`;
-        const text = document.createElement('div');
-        text.className = 'text-sm font-bold flex-1 break-words';
-        text.textContent = String(message ?? '');
-
-        el.appendChild(icon);
-        el.appendChild(text);
-        host.appendChild(el);
-
-        let timer = null;
-        const dismiss = () => {
-            clearTimeout(timer);
-            el.style.transition = 'opacity 0.2s';
-            el.style.opacity = '0';
-            setTimeout(() => el.remove(), 200);
-        };
-        if (action && action.label) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'ml-2 px-2.5 py-1 rounded bg-white bg-opacity-25 hover:bg-opacity-40 text-xs font-black uppercase tracking-wide';
-            btn.textContent = action.label;
-            btn.addEventListener('click', (ev) => { ev.stopPropagation(); dismiss(); if (action.onClick) action.onClick(); });
-            el.appendChild(btn);
+        const text = String(message ?? '');
+        const wanted = duration === 0 ? 0 : Math.max(toastDuration(text), Number(duration) || 0);
+        const key = `${type}|${text}|${action && action.label ? action.label : ''}`;
+        const same = stack.find(x => x.key === key && !x.closed);
+        if (same && !opts.onClose) {   // the same message again: count it, bring it to the front, start its timer over
+            same.count += 1;
+            same.remaining = same.duration;
+            stack.splice(stack.indexOf(same), 1); stack.push(same);
+            host.appendChild(same.el);
+            same.render(); sync(same); layout();
+            announce(`${text} (${same.count} times)`);
+            feedback(type);
+            return same.close;
         }
-        el.addEventListener('click', dismiss);
-        if (duration > 0) timer = setTimeout(dismiss, duration);
-        return dismiss;
+        while (stack.length >= MAX_TOASTS) stack[0].close('evicted');
+        const t = makeToast(text, type, wanted, action, opts);
+        stack.push(t);
+        host.appendChild(t.el);
+        if (document.visibilityState === 'hidden') t.pauses.add('tab');
+        sync(t); layout();
+        announce(text);
+        feedback(type);
+        const closer = (reason) => t.close(typeof reason === 'string' ? reason : 'dismissed');
+        closer.update = (patch = {}) => {
+            if (t.closed) return;
+            if (patch.message != null) t.message = String(patch.message);
+            if (patch.type) t.type = patch.type;
+            if ('action' in patch) t.action = patch.action;
+            t.key = `${t.type}|${t.message}|${t.action && t.action.label ? t.action.label : ''}`;
+            t.count = 1; t.remaining = t.duration;
+            t.render(); sync(t); layout(); announce(t.message);
+        };
+        t.close.update = closer.update;
+        return closer;
     },
 
-    // A toast with an Undo button (stays 7 s).
-    undo: (message, onUndo, duration = 7000) => UI.toast(message, 'success', duration, { label: 'Undo', onClick: onUndo }),
+    // A toast with an Undo button. With onRedo, tapping Undo runs onUndo and the same toast turns into "Undone ... [Redo]";
+    // Redo runs onRedo and it turns back, so the person can flip between the two. (4th argument: { undone, redone } messages.)
+    undo: (message, onUndo, duration = 7000, onRedo = null, words = {}) => {
+        if (!onRedo) return UI.toast(message, 'success', duration, { label: 'Undo', onClick: onUndo });
+        let t = null;
+        const undoAct = { label: 'Undo', keep: true, onClick: async () => { await onUndo(); t.update({ message: words.undone || 'Undone.', action: redoAct }); } };
+        const redoAct = { label: 'Redo', keep: true, onClick: async () => { await onRedo(); t.update({ message, action: undoAct }); } };
+        t = UI.toast(message, 'success', duration, undoAct);
+        return t;
+    },
 
     // Delete with a chance to change your mind. The caller has ALREADY hidden the thing on screen; nothing is sent to the server
-    // until the Undo window (ms) ends. Undo -> restore() puts it back on screen and nothing is sent. Window over -> commit() runs
-    // (it may be async; if it throws, the error is shown and restore() is called). Leaving the page or calling
-    // UI.flushDeferred() commits at once, so a delete is never lost and never silently dropped.
+    // until the Undo window ends. Undo -> restore() puts it back on screen and nothing is sent. Window over (the toast timer ran
+    // out, it was tapped away, or another toast pushed it out) -> commit() runs (it may be async; if it throws, the error is shown
+    // and restore() is called). The toast timer pauses on hover / focus / hidden tab, and so does the window. Leaving the page or
+    // calling UI.flushDeferred() commits at once, so a delete is never lost and never silently dropped.
     deferred: (message, { commit, restore, ms = 7000 }) => {
-        const job = { done: false, t: null };
-        const finish = () => { job.done = true; clearTimeout(job.t); deferredJobs.delete(job); };
+        const job = { done: false, close: null };
+        const finish = () => { job.done = true; deferredJobs.delete(job); };
         job.run = async () => {
             if (job.done) return;
             finish();
+            if (job.close) job.close('flushed');
             try { await commit(); }
             catch (err) { UI.error((err && err.message) || 'Could not finish the delete.'); try { restore && restore(); } catch (e) { /* screen is gone */ } }
         };
         deferredJobs.add(job);
-        job.t = setTimeout(job.run, ms);
-        UI.toast(message, 'success', ms, { label: 'Undo', onClick: () => { if (job.done) return; finish(); try { restore && restore(); } catch (e) { /* screen is gone */ } } });
+        job.close = UI.toast(message, 'success', ms, {
+            label: 'Undo',
+            onClick: () => { if (job.done) return; finish(); try { restore && restore(); } catch (e) { /* screen is gone */ } }
+        }, { onClose: (reason) => { if (reason !== 'action' && reason !== 'flushed') job.run(); } });
         return job;
     },
     flushDeferred: () => Promise.all([...deferredJobs].map(j => j.run())),
+
+    // An error that blocks the person (a field they must fix) goes next to that field, not in a toast: UI.fieldError(inputOrId, 'message').
+    fieldError,
+
+    // Turn the toast sound + vibration off / on for this phone (stored in this browser only).
+    toastFeedback: (on) => { try { localStorage.setItem(FEEDBACK_KEY, on === false ? 'off' : 'on'); } catch (e) { /* private mode */ } },
 
     success: (message, duration) => UI.toast(message, 'success', duration),
     error: (message, duration = 5000) => UI.toast(message, 'error', duration),

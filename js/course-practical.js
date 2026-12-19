@@ -263,7 +263,7 @@ export const PracticalGrade = {
     saveTemplate: async () => {
         const s = PracticalGrade.s; if (!s) return;
         const name = $('pgTplName').value.trim();
-        if (!name) { UI.error('Type a template name first.'); $('pgTplName').focus(); return; }
+        if (!name) { UI.fieldError('pgTplName', 'Type a template name first.'); return; }
         if (!s.criteria.length || s.criteria.some(c => !c.name.trim())) { UI.error('Name every criterion before saving a template.'); return; }
         try {
             const r = await apiFetch('/api/practical-template-save', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, name, criteria: s.criteria.map(c => ({ name: c.name.trim(), max: c.max })) }) });

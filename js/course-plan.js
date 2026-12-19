@@ -166,7 +166,7 @@ Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
             const i = l.indexOf('|');
             return i < 0 ? { time: '', contents: l } : { time: l.slice(0, i).trim(), contents: l.slice(i + 1).trim() };
         });
-        if (!lines.length) { UI.error('Type at least one line.'); return; }
+        if (!lines.length) { UI.fieldError('cpQuickText', 'Type at least one line.'); return; }
         try { const r = await post('/api/plan-quick-add', { courseId: CoursePlan.courseId, lines }); CoursePlan.closeForm(); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); UI.success(`${r.added} topics added.`); }
         catch (err) { UI.error(err.message || 'Could not add the topics.'); }
     },

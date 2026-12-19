@@ -39,6 +39,7 @@ const banner = () => {
     b = document.createElement('div');
     b.id = 'updateBanner';
     b.setAttribute('role', 'status');
+    b.setAttribute('data-toast-avoid', '');
     b.className = 'fixed left-3 right-3 bottom-20 sm:left-auto sm:w-96 z-[390] bg-blue-700 text-white rounded-lg shadow-lg p-3 flex items-center gap-3';
     b.innerHTML = '<span id="updateBannerText" class="flex-1 text-sm font-bold">A new version is ready.</span><button type="button" id="updateNowBtn" class="min-h-[44px] px-4 bg-white text-blue-800 rounded-md text-sm font-black">Update now</button>';
     document.body.appendChild(b);

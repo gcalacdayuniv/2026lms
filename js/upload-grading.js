@@ -343,6 +343,13 @@ export const UploadGrading = {
         document.querySelector(`[data-ug-split="${CSS.escape(key)}"]`)?.focus();
     },
 
+    // Grade boxes holding something that is not a number: the message sits next to each box (the first one gets focus).
+    badGrades: (scope) => {
+        const bad = [...scope.querySelectorAll('[data-ug]')].filter(i => i.value.trim() !== '' && !Number.isFinite(parseFloat(i.value)));
+        if (!bad.length) { UI.error('Enter numbers only.'); return; }
+        bad.reverse().forEach(el => UI.fieldError(el, 'Enter a number, like 85.'));
+    },
+
     save: async (key, btn) => {
         const s = UploadGrading.s; const g = s && s.items.find(x => x.key === key); if (!g) return;
         const row = btn.closest('[data-ug-row]');
@@ -356,7 +363,7 @@ export const UploadGrading = {
         const jobs = split
             ? [...row.querySelectorAll('li[data-ug-member]')].map(li => ({ member: g.members.find(m => m.id === li.querySelector('[data-ug-m]').dataset.ugM), grades: read(li) }))
             : [{ member: null, grades: read(row) }];
-        if (!jobs.every(j => valid(j.grades))) { UI.error('Enter numbers only.'); return; }
+        if (!jobs.every(j => valid(j.grades))) { UploadGrading.badGrades(row); return; }
         // Members with different grades and nothing typed for "everyone": do not wipe them by accident.
         if (!split && g.mixed && jobs[0].grades && Object.values(jobs[0].grades).every(v => v === null)) { UI.error('Members have different grades. Type a grade for everyone, or grade each member.'); return; }
 
@@ -415,7 +422,7 @@ export const UploadGrading = {
         const typed = Object.fromEntries(GRADE_FIELDS.map(([k]) => { const v = bar.querySelector(`[data-ug="${k}"]`).value.trim(); return [k, v === '' ? undefined : parseFloat(v)]; }));
         const set = Object.entries(typed).filter(([, v]) => v !== undefined);
         if (!set.length) { UI.error('Type at least one grade to apply.'); return; }
-        if (set.some(([, v]) => !Number.isFinite(v))) { UI.error('Enter numbers only.'); return; }
+        if (set.some(([, v]) => !Number.isFinite(v))) { UploadGrading.badGrades(bar); return; }
         const picked = s.items.filter(g => s.picked.has(g.key) && !g.noGrade);
         const what = set.map(([k, v]) => `${k.replace('Grade_', '')} ${v}`).join(', ');
         if (!await UI.confirm({ title: 'Apply grades', message: `Give ${what} to ${picked.length} upload${picked.length === 1 ? '' : 's'}? Existing grades in those boxes are replaced.`, confirmText: 'Apply' })) return;

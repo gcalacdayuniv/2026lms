@@ -127,316 +127,22 @@ html.dialog-open body {
 @media (prefers-reduced-motion: reduce) { .fixed:not(.hidden) > .sheet-panel.app-page { animation: none; } }
 
 
-/* ---------- Pull to refresh and bottom snackbars ---------- */
+/* ---------- Pull to refresh; toasts (js/ui-feedback.js) ---------- */
 body { overscroll-behavior-y: contain; }
-@keyframes snackUp { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (max-width: 639px) {
-    #toastHost { top: auto !important; bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)); right: 5rem !important; }
-    #toastHost > div { animation: snackUp .2s ease-out; }
-}
-@media (prefers-reduced-motion: reduce) { #toastHost > div { animation: none; } }
+/* Toasts: bottom of the screen on phones, bottom right when the screen is wide or held sideways. They stack (3 at most, newest in
+   front, older ones peeking out behind) and spread out while the pointer or focus is on them. --toast-lift (set by JS) keeps them
+   above the fixed bars at the bottom. */
+#toastHost { position: fixed; z-index: 400; left: 1rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px) + var(--toast-lift, 0px)); display: grid; pointer-events: none; }
+@media (min-width: 640px) { #toastHost { left: auto; width: 24rem; } }
+#toastHost .ux-toast { grid-area: 1 / 1; align-self: end; transform-origin: 50% 100%; z-index: var(--z, 1); opacity: var(--op, 1);
+    transform: translateY(calc(var(--off, 0px) * -1)) scale(var(--sc, 1)); transition: transform .2s ease, opacity .2s ease; animation: snackUp .2s ease-out; }
+#toastHost .ux-toast[data-behind] { pointer-events: none; }
+#toastHost .ux-toast-out { opacity: 0 !important; pointer-events: none; }
+.ux-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes snackUp { from { opacity: 0; margin-bottom: -16px; } to { opacity: 1; margin-bottom: 0; } }
+@media (prefers-reduced-motion: reduce) { #toastHost .ux-toast { animation: none; transition: none; } }
 
-
-/* ---------- Phones: the bottom tab bar stays visible under the full-screen pages ---------- */
-.app-page-header .keep-sub { display: block; }
-@media (max-width: 639px) {
-    #scoresModal, #examManagerModal, #scannerModal, #courseMenuModal,
-    #attendanceDatesModal, #noClassModal, #classSummaryModal {
-        bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)) !important;
-    }
-    #scoresModal .app-page, #examManagerModal .app-page, #scannerModal .app-page, #courseMenuModal .app-page,
-    #attendanceDatesModal .app-page, #noClassModal .app-page, #classSummaryModal .app-page {
-        padding-bottom: .75rem;
-    }
-    .class-tab.is-active { background: #eff6ff; border-radius: .75rem; }
-}
-
-
-/* ---------- Dashboard: bottom tabs, Admin page, course search ---------- */
-.day-chip, .mu-chip {
-    padding: .35rem .85rem; border-radius: 9999px; border: 1px solid #d1d5db; background: #fff;
-    color: #4b5563; font-size: .75rem; font-weight: 700; white-space: nowrap; transition: background .12s, color .12s;
-}
-.day-chip.is-on, .mu-chip.is-on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-.day-chip:focus-visible, .mu-chip:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
-@media (max-width: 639px) {
-    .dash-tabbar { grid-template-columns: repeat(var(--cols, 4), 1fr); }
-    .dash-fab { display: none !important; }
-    #adminPage, #profilePanel { bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)) !important; }
-    #adminPage .app-page { padding-bottom: .75rem; }
-    #profilePanel { width: 100%; }
-}
-
-/* Course card shortcuts and collapsing dashboard header */
-.card-action {
-    display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem;
-    color: #4b5563; transition: background .12s, color .12s; -webkit-tap-highlight-color: transparent;
-}
-.card-action.stacked { flex-direction: column; gap: 2px; min-height: 3.75rem; padding: .4rem 0; gap: 4px; }
-.card-action:hover { background: #eff6ff; color: #1d4ed8; }
-.card-action:active { background: #dbeafe; }
-.card-action:focus-visible { outline: 3px solid #93c5fd; outline-offset: -3px; }
-#dashHeader { transition: transform .2s ease; }
-@media (max-width: 639px) {
-    #dashHeader.dash-header-hidden { transform: translateY(-100%); }
-}
-@media (prefers-reduced-motion: reduce) { #dashHeader { transition: none; } }
-
-
-/* ---------- No auto-zoom on iPhone ---------- */
-/* Double-tapping a button (the + / - points, status buttons) zoomed the page on iPhone. This turns off only
-   double-tap zoom; pinch zoom still works, which low-vision users need. */
-html, body { touch-action: manipulation; }
-/* iOS Safari zooms the page into any text field below 16px. Every text field on a touch device is 16px
-   (phones and landscape). Page zoom by the user stays allowed; the viewport is not locked. */
-@media (hover: none) and (pointer: coarse) {
-    :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="button"]):not([type="submit"]) {
-        font-size: 16px;
-    }
-}
-
-/* ---------- Forms and sign-in screens on phones ---------- */
-@media (max-width: 639px) {
-    /* 16px inputs: iOS Safari zooms the page when a smaller field gets focus. */
-    :is(.app-page, .sheet-panel, .auth-screen) :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
-        font-size: 16px;
-    }
-    .auth-screen :is(input, select) { padding-top: .75rem; padding-bottom: .75rem; }
-    .auth-screen button[type="submit"] { padding-top: .85rem; padding-bottom: .85rem; font-size: 1rem; font-weight: 700; border-radius: .75rem; }
-    .auth-screen { background: #fff; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-
-    /* The Save button stays in view above the keyboard while the form scrolls. */
-    .form-save {
-        position: sticky; z-index: 5;
-        bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
-        min-height: 2.75rem; font-size: 1rem; border-radius: .75rem;
-        box-shadow: 0 6px 16px rgba(0,0,0,.18);
-    }
-
-    /* Press feedback for every button (zero specificity, so tabs and tiles keep their own). */
-    :where(button, [role="button"], a.card-action) { transition: transform .1s ease; }
-    :where(button:not(:disabled):active, [role="button"]:active, a.card-action:active) { transform: scale(.97); }
-}
-@media (prefers-reduced-motion: reduce) {
-    :where(button, [role="button"], a.card-action) { transition: none; }
-    :where(button:not(:disabled):active, [role="button"]:active, a.card-action:active) { transform: none; }
-}
-
-
-/* ---------- Offline pill and route slide ---------- */
-.offline-banner {
-    position: fixed; left: 50%; top: calc(.5rem + env(safe-area-inset-top, 0px));
-    transform: translate(-50%, -150%); opacity: 0; pointer-events: none;
-    background: #1f2937; color: #fff; font-size: .8rem; font-weight: 700; line-height: 1.2;
-    padding: .5rem .9rem; border-radius: 9999px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
-    max-width: calc(100vw - 1.5rem); text-align: center;
-    transition: transform .25s ease, opacity .25s ease;
-}
-.offline-banner.is-online { background: #15803d; }
-.offline-banner.is-shown { transform: translate(-50%, 0); opacity: 1; }
-
-/* Only opacity and `left` move: a transform here would re-anchor the fixed bars and pages inside. */
-@keyframes routeForward { from { opacity: 0; left: 28px; } to { opacity: 1; left: 0; } }
-@keyframes routeBack { from { opacity: 0; left: -28px; } to { opacity: 1; left: 0; } }
-@media (max-width: 639px) {
-    #app-root[data-route="forward"] > main { position: relative; animation: routeForward .24s ease-out; }
-    #app-root[data-route="back"] > main { position: relative; animation: routeBack .24s ease-out; }
-}
-@media (prefers-reduced-motion: reduce) {
-    #app-root[data-route] > main { animation: none !important; }
-    .offline-banner { transition: none; }
-}
-
-
-/* ---------- Appearance buttons and the install button ---------- */
-.theme-choice {
-    padding: .5rem .25rem; border-radius: .6rem; border: 1px solid #d1d5db; background: #fff; color: #374151;
-    font-size: .8rem; font-weight: 700; transition: background .12s, color .12s;
-}
-.theme-choice.is-on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-.theme-choice:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
-@media (display-mode: standalone) { #installAppBtn { display: none; } }
-
-
-/* ---------- Dashboard pages keep the bottom tab bar visible and usable (phones) ---------- */
-@media (max-width: 639px) {
-    #adminPage, #profilePanel, #ccModal, #apModal, #muModal, #cpModal {
-        bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)) !important;
-    }
-    :is(#adminPage, #ccModal, #apModal, #muModal, #cpModal) .app-page { padding-bottom: .75rem; }
-    :is(#profilePanel, #ccModal, #apModal, #cpModal) .form-save { bottom: .5rem; }
-    #profilePanel { padding-bottom: .5rem; }
-    /* The profile keeps its close button, so it can never become a dead end. */
-    #installBanner { bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important; }
-}
-/* Edit mode of the profile details */
-#updateDetailsForm .ud-field[readonly] { background-color: #f9fafb; color: #374151; border-color: #e5e7eb; box-shadow: none; }
-
-/* ---- Student "My Course Summary" page (app style) ---- */
-.ss-top { background: linear-gradient(135deg, #1d4ed8, #4f46e5); padding-top: env(safe-area-inset-top); box-shadow: 0 2px 10px rgba(30,64,175,.25); }
-.ss-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .65rem; border-radius: 9999px; background: rgba(255,255,255,.16); color: #fff; font-size: .75rem; max-width: 100%; }
-.ss-chip b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9rem; }
-.ss-pill { font-size: .7rem; font-weight: 800; padding: .2rem .6rem; border-radius: 9999px; background: #eef2ff; color: #3730a3; }
-.ss-bar { height: .5rem; border-radius: 9999px; background: #e5e7eb; overflow: hidden; }
-.ss-bar > span { display: block; height: 100%; border-radius: 9999px; background: #2563eb; transition: width .5s ease; }
-.ss-bar > span.is-good { background: #16a34a; } .ss-bar > span.is-warn { background: #d97706; } .ss-bar > span.is-low { background: #dc2626; }
-.ss-skel { border-radius: 1rem; background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%); background-size: 200% 100%; animation: ssShimmer 1.2s linear infinite; }
-@keyframes ssShimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .ss-skel { animation: none; } .ss-bar > span { transition: none; } }
-html[data-theme="dark"] .ss-pill { background: #27304a; color: #c7d2fe; }
-html[data-theme="dark"] .ss-bar { background: #2a3447; }
-html[data-theme="dark"] .ss-skel { background: linear-gradient(90deg, #1e283a 25%, #26324a 50%, #1e283a 75%); background-size: 200% 100%; }
-
-/* Student summary: bottom bar (terms + actions), topic chip, full-screen details page */
-.ss-chip-topic { text-align: left; align-items: flex-start; width: 100%; }
-.ss-chip-topic .ss-topic-text { flex: 1; min-width: 0; }
-.ss-chip-topic b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; max-width: none; overflow: hidden; word-break: break-word; }
-.ss-chip-topic > i { margin-top: .2rem; }
-.ss-chip-topic .ss-info { opacity: .8; }
-.ss-tabs { display: flex; gap: .25rem; margin: 0 1rem .6rem; padding: .2rem; border-radius: .75rem; background: rgba(255,255,255,.16); }
-@media (min-width: 640px) { .ss-tabs { margin: 0 auto .6rem; width: calc(100% - 3rem); } }
-.ss-term-tab { flex: 1; padding: .5rem .5rem; border-radius: .6rem; font-weight: 800; font-size: .85rem; color: #e0e7ff; transition: background .15s, color .15s; min-height: 2.5rem; cursor: pointer; }
-.ss-term-tab.is-active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-.ss-term-tab:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
-.ss-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 95; display: flex; gap: .6rem; padding: .65rem 1rem calc(.65rem + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e5e7eb; box-shadow: 0 -4px 14px rgba(0,0,0,.06); }
-.ss-actions.hidden { display: none; }
-.ss-act { flex: 1; min-height: 2.9rem; padding: 0 .4rem; white-space: nowrap; border-radius: .8rem; font-weight: 800; font-size: .85rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ss-act-primary { background: #2563eb; color: #fff; flex: 1.2; }
-.ss-act-secondary { background: #fff; color: #15803d; border: 2px solid #22c55e; }
-.ss-act:active { transform: scale(.98); }
-@media (min-width: 640px) { .ss-actions { justify-content: center; } .ss-act { flex: 0 1 15rem; } }
-.details-top { background: #fff; padding-top: env(safe-area-inset-top); border-top: 3px solid #f59e0b; border-bottom: 1px solid #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.08); z-index: 5; }
-.details-top h3, .details-top button { color: #111827 !important; }
-html[data-theme="dark"] .details-top { background: #151d2c; border-bottom-color: #2a3447; }
-html[data-theme="dark"] .details-top h3, html[data-theme="dark"] .details-top button { color: #f3f4f6 !important; }
-.details-table td { padding: .85rem 1rem !important; }
-.details-table thead { z-index: 1; }
-html[data-theme="dark"] .ss-actions { background: #151d2c; border-top-color: #2a3447; }
-html[data-theme="dark"] .ss-act-secondary { background: transparent; color: #86efac; }
-html[data-theme="dark"] .ss-term-tab.is-active { background: #1a2233; color: #93c5fd; }
-
-/* ---- Saved scans: full-screen reviewer (photo crop left, choices right) ---- */
-.scrv-top { background: linear-gradient(135deg, #1d4ed8, #4f46e5); padding-top: env(safe-area-inset-top); box-shadow: 0 2px 10px rgba(30,64,175,.25); }
-.scrv-nav { display: flex; gap: .4rem; align-items: center; margin-top: .4rem; }
-.scrv-step { width: 2.75rem; height: 2.5rem; border-radius: .6rem; background: rgba(255,255,255,.18); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.scrv-step:disabled { opacity: .35; }
-.scrv-step:active:not(:disabled) { background: rgba(255,255,255,.3); }
-.scrv-pick { flex: 1; min-width: 0; height: 2.5rem; border-radius: .6rem; padding: 0 .6rem; font-weight: 700; font-size: .85rem; background: #fff; color: #1f2937; border: 0; }
-.scrv-banner { padding: .5rem .9rem; font-size: .75rem; font-weight: 700; }
-.scrv-banner.is-info { background: #eff6ff; color: #1e40af; }
-.scrv-banner.is-warn { background: #fffbeb; color: #92400e; }
-.scrv-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .6rem; align-items: center; padding: .55rem .75rem; background: #fff; border-bottom: 1px solid #eef0f3; border-left: 4px solid #86efac; }
-.scrv-row.is-wrong { border-left-color: #fca5a5; background: #fffafa; }
-.scrv-img { position: relative; min-height: 2rem; border-radius: .4rem; overflow: hidden; background: #f3f4f6; border: 1px solid #e5e7eb; }
-.scrv-img canvas { display: block; width: 100%; height: auto; background: #fff; }
-.scrv-img canvas:not(.is-ready) { display: none; }
-.scrv-qn { position: absolute; left: 0; top: 0; z-index: 1; font-size: .65rem; font-weight: 800; color: #fff; background: rgba(30,64,175,.85); padding: 0 .35rem; border-bottom-right-radius: .4rem; line-height: 1.2rem; }
-.scrv-ph { height: 2.6rem; display: flex; align-items: center; justify-content: center; font-size: .7rem; color: #9ca3af; }
-.scrv-ph.is-loading { background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%); background-size: 200% 100%; animation: ssShimmer 1.2s linear infinite; color: transparent; }
-.scrv-opts { display: flex; gap: .3rem; }
-.scrv-opt { flex: 1; min-width: 0; height: 2.5rem; border-radius: .6rem; border: 2px solid #d1d5db; background: #fff; color: #374151; font-weight: 800; font-size: .95rem; cursor: pointer; transition: background .1s, border-color .1s; }
-.scrv-opt.is-key { border-color: #22c55e; border-style: dashed; }
-.scrv-opt.is-on { background: #dc2626; border-color: #dc2626; border-style: solid; color: #fff; }
-.scrv-row.is-right .scrv-opt.is-on { background: #16a34a; border-color: #16a34a; }
-.scrv-opt:active { transform: scale(.95); }
-.scrv-opt:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
-.scrv-note { margin-top: .2rem; font-size: .65rem; color: #9ca3af; line-height: 1.2; }
-.scrv-whole { padding: .6rem .75rem; background: #fff; border-bottom: 1px solid #e5e7eb; text-align: center; }
-.scrv-whole img { max-width: 100%; max-height: 60vh; margin: 0 auto; border-radius: .4rem; }
-.scrv-foot { background: #fff; border-top: 1px solid #e5e7eb; box-shadow: 0 -4px 14px rgba(0,0,0,.06); padding-bottom: env(safe-area-inset-bottom); }
-.scrv-btn { min-height: 2.6rem; padding: 0 1.1rem; border-radius: .7rem; font-weight: 800; font-size: .85rem; cursor: pointer; }
-.scrv-btn-primary { background: #0d9488; color: #fff; }
-.scrv-btn-primary:disabled { opacity: .45; }
-.scrv-btn-ghost { background: #f3f4f6; color: #374151; }
-html[data-theme="dark"] .scrv-row { background: #1a2233; border-bottom-color: #2a3447; }
-html[data-theme="dark"] .scrv-row.is-wrong { background: #261d26; }
-html[data-theme="dark"] .scrv-img { background: #26324a; border-color: #2a3447; }
-html[data-theme="dark"] .scrv-opt { background: #1a2233; border-color: #3a475f; color: #e5e7eb; }
-html[data-theme="dark"] .scrv-opt.is-on { color: #fff; }
-html[data-theme="dark"] .scrv-foot, html[data-theme="dark"] .scrv-whole { background: #151d2c; border-color: #2a3447; }
-html[data-theme="dark"] .scrv-btn-ghost { background: #26324a; color: #e5e7eb; }
-html[data-theme="dark"] .scrv-banner.is-info { background: #172554; color: #bfdbfe; }
-html[data-theme="dark"] .scrv-banner.is-warn { background: #3a2a10; color: #fcd34d; }
-@media (prefers-reduced-motion: reduce) { .scrv-ph.is-loading { animation: none; } }
-#detailsModal[style*="top:"] .details-top { padding-top: 0; }
-
-/* Student summary: seat / group / topic in one line, label above value; long values slide so they can be read */
-.ss-info-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr); gap: .35rem .9rem; }
-.ss-info-cell { min-width: 0; color: #fff; }
-.ss-info-label { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #c7d2fe; white-space: nowrap; }
-.ss-info-label i { margin-right: .2rem; }
-.ss-info-val { font-size: .85rem; font-weight: 800; line-height: 1.25; min-width: 0; white-space: nowrap; overflow: hidden; }
-.ss-info-val > span { display: inline-block; }
-.ss-marq.is-scrolling > span { animation: ssMarq var(--ss-dur, 8s) ease-in-out 1s infinite alternate; }
-@keyframes ssMarq { from { transform: translateX(0); } to { transform: translateX(var(--ss-shift, 0)); } }
-@media (prefers-reduced-motion: reduce) { .ss-marq { overflow-x: auto; } .ss-marq.is-scrolling > span { animation: none; } }
-
-/* Class screen (phones): the sort / filter / select row opens from the three-dot button */
-.att-tools-open { display: flex !important; }
-
-/* Tappable offline banner (shows the unsaved count). */
-.offline-banner.is-tappable { pointer-events: auto; cursor: pointer; }
-
-/* Touch screens: small icon buttons keep their look but get a 44px tap area. */
-@media (pointer: coarse) {
-    button:is(.w-6, .w-7, .w-8, .h-6, .h-7, .h-8, .app-page-close, .scrv-wm):not(.absolute):not(.fixed):not(.sticky) { position: relative; }
-    button:is(.w-6, .w-7, .w-8, .h-6, .h-7, .h-8, .app-page-close, .scrv-wm):not(.absolute):not(.fixed):not(.sticky)::after {
-        content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
-    }
-    /* Text links in the course card footer (were 17 px tall): real padding, so the tap areas do not overlap the row above. */
-    .duplicate-course-btn, .archive-course-btn { min-height: 44px; padding: 0 .25rem; display: inline-flex; align-items: center; }
-    #udEditBtn { min-height: 40px; padding-left: 1rem; padding-right: 1rem; }
-    /* Modal buttons found at 15-34 px tall in the phone audit. */
-    .assign-class-exam-btn, .edit-exam-builder-btn, .exam-more-btn { min-height: 44px; }
-    #closeSubmissionHistoryModalBtn, #closeRecitationModalBtn { min-width: 44px; min-height: 44px; }
-    #adMergeBtn { min-height: 40px; }
-    .eb-view-btn, #ebImportBtn, #ebExportBtn { min-height: 40px; }
-}
-
-/* Rows open a quick-action sheet on long press: no text selection or iOS callout while holding. */
-@media (hover: none) and (pointer: coarse) {
-    .student-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-}
-
-/* Phone held sideways: the accessible exam header, progress bar and footer took most of the 390 px height and hid the answers. */
-@media (orientation: landscape) and (max-height: 520px) {
-    #accessibleExamOverlay > header { padding-top: .25rem; padding-bottom: .25rem; }
-    #accessibleExamOverlay #accExamHeaderTitle { font-size: 1rem; margin-top: 0; }
-    #accessibleExamOverlay > .h-3 { height: .375rem; }
-    #accessibleExamOverlay > footer { padding-top: .375rem; padding-bottom: .375rem; }
-    #accessibleExamOverlay > footer button { padding-top: .5rem; padding-bottom: .5rem; font-size: 1rem; }
-    #accExamBody { padding-top: .5rem; padding-bottom: .5rem; }
-    #accExamQuestionCounter { font-size: 1.125rem; }
-    #accExamQuestionText { font-size: 1.25rem; padding: .75rem; margin-bottom: .75rem; }
-    #accExamLiveFeedback { padding: .375rem; font-size: .875rem; margin-bottom: 0; }
-}
-
-/* Dashboard shortcut: the class opens only to run one action, so its roster stays out of sight. */
-body.intent-mode main, body.intent-mode #classTabBar { visibility: hidden; }
-@media print { body.intent-mode main { visibility: visible; } }
-
-/* Form controls: one height for every input, dropdown and date field, so a row of mixed controls lines up.
-   iOS draws native selects and date fields at different heights unless the height is set. Add class "ctl". */
-.ctl { height: 2.5rem; min-height: 2.5rem; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 1.25rem; }
-input[type="date"].ctl, input[type="time"].ctl, input[type="datetime-local"].ctl { display: flex; align-items: center; min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; text-align: left; }
-input[type="date"].ctl::-webkit-date-and-time-value, input[type="time"].ctl::-webkit-date-and-time-value, input[type="datetime-local"].ctl::-webkit-date-and-time-value { text-align: left; min-height: 1.25rem; }
-
-/* iPhone zooms the page when a field under 16px gets focus. On phones every text field, select and textarea is at least 16px. */
-@media (max-width: 767px) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]),
-    select,
-    textarea {
-        font-size: 16px !important;
-    }
-}
-
-/* Practical grading: the timer digits are an input (tap to set the time); keep them big despite the global 16px form rule. */
 input#pgClock.pg-clock { font-size: 4.25rem !important; line-height: 1 !important; padding: .25rem 0 !important; min-height: 0 !important; border-top: 0; border-left: 0; border-right: 0; border-radius: 0; background: transparent !important; }
-
-/* Phone held sideways: the toast sits in the middle of the screen, clear of the close button at the top right. */
-@media (orientation: landscape) and (max-height: 600px) {
-    #toastHost { top: 50% !important; bottom: auto !important; left: 50% !important; right: auto !important; transform: translate(-50%, -50%); width: min(28rem, calc(100vw - 8rem)); }
-}
 
 /* Sending reminders: a paper plane glides across the sky while emails go out (js/requirement-reminder.js). */
 .rp-sky { position: relative; height: 72px; overflow: hidden; border-radius: 16px; background: linear-gradient(180deg, #dbeafe, #eff6ff); }
@@ -456,3 +162,22 @@ html[data-theme="dark"] .rp-sky .rp-plane { color: #93c5fd; }
 .rp-pulse { animation: rp-pulse 1.6s ease-in-out infinite; }
 @keyframes rp-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .rp-sky .rp-plane { animation: none; left: 50%; margin-left: -14px; } .rp-sky .rp-cloud, .rp-bar-live > div::after, .rp-pulse { animation: none; } }
+
+/* ---------- Forms (js/form-ux.js): floating labels, inline errors, error summary ---------- */
+label[data-fl] { display: block; height: 0; margin: 0 !important; overflow: visible; position: relative; z-index: 2; pointer-events: none; white-space: nowrap;
+    color: #4b5563; font-weight: 500; transform-origin: 0 0; transform: translate(.8rem, var(--fl-rest, .95rem)); transition: transform .15s ease, color .15s ease; }
+label[data-fl]:has(+ [data-flc]:focus), label[data-fl]:has(+ * [data-flc]:focus),
+label[data-fl]:has(+ [data-flc]:not(:placeholder-shown)), label[data-fl]:has(+ * [data-flc]:not(:placeholder-shown)),
+label[data-fl]:has(+ [data-flc]:-webkit-autofill), label[data-fl]:has(+ * [data-flc]:-webkit-autofill) { transform: translate(.8rem, var(--fl-top, .3rem)) scale(.85); }
+label[data-fl]:has(+ [data-flc]:focus), label[data-fl]:has(+ * [data-flc]:focus) { color: #1d4ed8; }
+label[data-fl]:has(+ .ux-invalid), label[data-fl]:has(+ * .ux-invalid) { color: #b91c1c; }
+input.ux-flc, textarea.ux-flc { padding-top: 1.45rem !important; padding-bottom: .3rem !important; }
+input.ux-flc { min-height: 3.4rem; }
+@media (prefers-reduced-motion: reduce) { label[data-fl] { transition: none; } }
+.ux-invalid { border-color: #dc2626 !important; box-shadow: 0 0 0 1px #dc2626; }
+.ux-field-error { display: flex; gap: .4rem; align-items: flex-start; margin-top: .3rem; font-size: .875rem; font-weight: 600; color: #b91c1c; }
+.ux-field-error i { margin-top: .2rem; }
+.ux-summary { margin: 0 0 .75rem; padding: .7rem 1rem; border: 2px solid #dc2626; border-radius: .5rem; background: #fef2f2; color: #991b1b; font-size: .875rem; }
+.ux-summary-title { font-weight: 800; }
+.ux-summary ul { margin: .25rem 0 0 1.25rem; list-style: disc; }
+.ux-summary a { display: inline-block; padding: .5rem 0; color: #991b1b; font-weight: 700; text-decoration: underline; }

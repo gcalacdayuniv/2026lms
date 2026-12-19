@@ -364,8 +364,8 @@ export const CourseScores = {
         if (!CourseScores.currentId) return;
         const points = clear ? 0 : parseFloat(document.getElementById(`scBonusPoints${slot}`).value);
         const students = clear ? [] : Array.from(document.querySelectorAll(`.sc-bonus-who[data-slot="${slot}"]:checked`)).map(b => b.value);
-        if (!clear && !(points > 0 && points <= 1000)) return UI.error('Enter bonus points between 0 and 1000.');
-        if (!clear && !students.length) return UI.error('Select at least one qualified student.');
+        if (!clear && !(points > 0 && points <= 1000)) return UI.fieldError(`scBonusPoints${slot}`, 'Enter bonus points between 0 and 1000.');
+        if (!clear && !students.length) { const who = document.querySelector(`.sc-bonus-who[data-slot="${slot}"]`); return who ? UI.fieldError(who, 'Select at least one qualified student.') : UI.error('There are no students to select.'); }
         try {
             await apiFetch('/api/assessment-bonus', { method: 'POST', body: JSON.stringify({ assessmentId: CourseScores.currentId, slot, label: clear ? '' : document.getElementById(`scBonusLabel${slot}`).value.trim(), points, students }) });
             if (clear) delete CourseScores.bonus[slot];

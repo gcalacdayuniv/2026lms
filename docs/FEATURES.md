@@ -1306,3 +1306,16 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 ## Quieter test run
 
 `sh tools/tests/run-tests.sh` now prints one line per step and a total ("569 checks passed"); the full output goes to `/tmp/run-tests.log` and is shown (FAIL lines + the tail) only when a step fails. `--verbose` prints everything as before. CLAUDE.md lost its long "Recent changes" paragraph (history lives in this file). Tests/tooling only; nothing to deploy.
+
+
+## Toasts and forms (v241)
+
+**What:** one toast system and one form behaviour for every screen.
+- Toasts (`js/ui-feedback.js`, styles in `styles.css`): stay 4 s + 1 s per word (10 s per 10 words) unless the caller asks for longer (`0` = until tapped); the timer pauses while a mouse is over the toast, while focus is inside it and while the tab is hidden. Bottom of the screen on phones, bottom right when wide or held sideways, lifted above the class tab bar and round buttons (`data-toast-avoid`). At most 3, newest in front, older ones behind; the stack spreads out on hover or focus. The same message again adds a count (x2) and restarts the timer. Announced politely (hidden live region, not `role=alert`), with a short sound and vibration once the person has tapped the page (`UI.toastFeedback(false)` mutes them on that phone). `UI.undo(message, onUndo, ms, onRedo)` turns Undo into Redo and back; `UI.deferred` (delete with Undo) commits when its toast ends, is tapped away or is pushed out, and pauses with the toast.
+- Blocking errors are not toasts: `UI.fieldError(inputOrId, message)` shows the message next to the field, plus the summary on top. Moved so far: bonus points / qualified students (Record Scores), template name (Grade with timer), essay points, Plan quick add, grade boxes in Submissions.
+- Forms (`js/form-ux.js`, started in `app.js`): the label above a text field floats into it and rises on focus or when it has a value (needs `:has`; a long label stays above); a field is checked when the person leaves it; a keystroke clears its error; a failed submit (or `FormUX.validate(container)`) shows every error next to its field and a summary on top whose lines jump to the fields; number fields get the matching keypad (whole numbers or decimals), also text fields named score / points / minutes ...
+- Opt out: `data-no-float` (label or field), `data-no-validate` (field or form), `data-no-numeric`.
+
+**Tests:** `phone-check.cjs` (toast position portrait and sideways, 3 at most, count, Undo/Redo, timer pause on hover and hidden tab, durations; floating label, blur error, keystroke clears, summary, keypads, `UI.fieldError`), light and dark, axe clean.
+
+**Deploy:** site files only (v241). No Worker change, no secrets.
