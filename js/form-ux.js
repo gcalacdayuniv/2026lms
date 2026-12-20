@@ -161,6 +161,7 @@ export const fieldError = (target, message) => {
     const el = typeof target === 'string' ? document.getElementById(target) : target;
     if (!el) return false;
     showFieldError(el, message);
+    if (!el.matches(FIELD_SEL)) el.addEventListener('click', () => clearFieldError(el), { once: true });   // a button: the message goes when it is used again
     const box = el.form || el.closest('[data-overlay-panel]')?.parentElement || el.closest('[role="dialog"]') || el.parentElement;
     const bad = [...box.querySelectorAll('[aria-invalid="true"]')].filter(x => x.dataset.uxMsg);
     showSummary(box, bad);

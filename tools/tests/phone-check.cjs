@@ -871,6 +871,13 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const left = await page.evaluate(() => ({ cards: document.querySelectorAll('#photoReviewModal [data-pr]').length, empty: document.getElementById('photoReviewList').textContent.includes('No photo is waiting') }));
     if (left.cards !== 0 || !left.empty) errors.push('answered photo requests stay on the review screen: ' + JSON.stringify(left));
     await page.evaluate(() => document.querySelector('#photoReviewModal [data-overlay-close]').click()); await page.waitForTimeout(200);
+    const tf = await page.evaluate(async () => {
+        const { UI } = await import('/js/ui-feedback.js'); const t = document.getElementById('toastFeedbackToggle'); if (!t) return null;
+        document.getElementById('profileToggleBtn').click(); const before = t.checked; t.checked = false; t.dispatchEvent(new Event('change', { bubbles: true }));
+        const off = !UI.toastFeedbackOn(); t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true }));
+        return { before, off, on: UI.toastFeedbackOn(), h: Math.round(t.closest('label').getBoundingClientRect().height) };
+    });
+    if (!tf || !tf.before || !tf.off || !tf.on) errors.push('toast sound/vibration switch missing or not working: ' + JSON.stringify(tf));
     // A student's profile panel: waiting request (button off + message), denial (reason shown), and the picker.
     const ph = await page.evaluate(async () => {
         const { AppState } = await import('/js/globals.js'); const { ProfilePhoto } = await import('/js/profile-photo.js');

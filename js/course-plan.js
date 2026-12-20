@@ -175,8 +175,8 @@ Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
         if (!file) return;
         const ext = (file.name.split('.').pop() || '').toLowerCase();
         const mimeType = FILE_TYPES[ext];
-        if (!mimeType) { UI.error('Attach a PDF, Word (.docx) or picture file.'); return; }
-        if (file.size > 4 * 1024 * 1024) { UI.error('The file is larger than 4 MB. Compress it first.'); return; }
+        if (!mimeType) { UI.fieldError('cpSylAttach', 'Attach a PDF, Word (.docx) or picture file.'); return; }
+        if (file.size > 4 * 1024 * 1024) { UI.fieldError('cpSylAttach', 'The file is larger than 4 MB. Compress it first.'); return; }
         const b = $('cpSylAttach'); if (b) { b.disabled = true; b.textContent = 'Uploading...'; }
         try {
             await post('/api/course-syllabus', { courseId: CoursePlan.courseId, base64: await fileToBase64(file), fileName: file.name, mimeType });

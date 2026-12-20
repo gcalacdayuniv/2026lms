@@ -1336,7 +1336,7 @@ export const ExamBuilder = {
             const text = /\.xlsx?$/i.test(file.name) ? await ExamBuilder.excelToCsv(file) : await file.text();
             const { questions, skipped } = M.fromCsvText(text);
             if (!questions.length) {
-                UI.error('No questions found in that file. Use Template for the right columns.');
+                UI.fieldError('ebImportBtn', 'No questions found in that file. Use Template for the right columns.');
                 return;
             }
             const onlyBlank = s.questions.length === 1 && !s.questions[0].text.trim();

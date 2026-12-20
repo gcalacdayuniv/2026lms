@@ -365,7 +365,7 @@ export const UploadGrading = {
             : [{ member: null, grades: read(row) }];
         if (!jobs.every(j => valid(j.grades))) { UploadGrading.badGrades(row); return; }
         // Members with different grades and nothing typed for "everyone": do not wipe them by accident.
-        if (!split && g.mixed && jobs[0].grades && Object.values(jobs[0].grades).every(v => v === null)) { UI.error('Members have different grades. Type a grade for everyone, or grade each member.'); return; }
+        if (!split && g.mixed && jobs[0].grades && Object.values(jobs[0].grades).every(v => v === null)) { UI.fieldError(row.querySelector('[data-ug]'), 'Members have different grades. Type a grade for everyone, or grade each member.'); return; }
 
         btn.disabled = true; const old = btn.textContent; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
         let done = 0;
@@ -421,7 +421,7 @@ export const UploadGrading = {
         const bar = $('ugBulkBar');
         const typed = Object.fromEntries(GRADE_FIELDS.map(([k]) => { const v = bar.querySelector(`[data-ug="${k}"]`).value.trim(); return [k, v === '' ? undefined : parseFloat(v)]; }));
         const set = Object.entries(typed).filter(([, v]) => v !== undefined);
-        if (!set.length) { UI.error('Type at least one grade to apply.'); return; }
+        if (!set.length) { UI.fieldError(bar.querySelector('[data-ug]'), 'Type at least one grade to apply.'); return; }
         if (set.some(([, v]) => !Number.isFinite(v))) { UploadGrading.badGrades(bar); return; }
         const picked = s.items.filter(g => s.picked.has(g.key) && !g.noGrade);
         const what = set.map(([k, v]) => `${k.replace('Grade_', '')} ${v}`).join(', ');

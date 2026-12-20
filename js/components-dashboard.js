@@ -728,6 +728,7 @@ export const DashboardComponents = {
                     <button type="button" class="theme-choice" data-theme-choice="light" aria-pressed="false"><i class="fa-solid fa-sun mr-1" aria-hidden="true"></i>Light</button>
                     <button type="button" class="theme-choice" data-theme-choice="dark" aria-pressed="false"><i class="fa-solid fa-moon mr-1" aria-hidden="true"></i>Dark</button>
                 </div>
+                <label class="flex items-center gap-3 min-h-[44px] mt-3 text-sm font-bold text-gray-700 cursor-pointer"><input type="checkbox" id="toastFeedbackToggle" class="w-5 h-5 shrink-0"><span>Sound and vibration for notifications</span></label>
                 <button type="button" id="installAppBtn" class="w-full mt-3 flex justify-center items-center py-2 px-4 border border-gray-300 rounded-md text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 focus:outline-none transition-colors">
                     <i class="fa-solid fa-mobile-screen-button mr-2" aria-hidden="true"></i> Install app
                 </button>

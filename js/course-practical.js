@@ -264,7 +264,9 @@ export const PracticalGrade = {
         const s = PracticalGrade.s; if (!s) return;
         const name = $('pgTplName').value.trim();
         if (!name) { UI.fieldError('pgTplName', 'Type a template name first.'); return; }
-        if (!s.criteria.length || s.criteria.some(c => !c.name.trim())) { UI.error('Name every criterion before saving a template.'); return; }
+        if (!s.criteria.length) { UI.fieldError('pgAddCrit', 'Add at least one criterion before saving a template.'); return; }
+        const unnamed = [...document.querySelectorAll('[data-pg-cname]')].filter(i => !i.value.trim());
+        if (unnamed.length) { unnamed.reverse().forEach(i => UI.fieldError(i, 'Name this criterion.')); return; }   // reversed: the first one ends up focused
         try {
             const r = await apiFetch('/api/practical-template-save', { method: 'POST', body: JSON.stringify({ courseId: s.courseId, name, criteria: s.criteria.map(c => ({ name: c.name.trim(), max: c.max })) }) });
             if (PracticalGrade.s !== s) return;
@@ -279,7 +281,7 @@ export const PracticalGrade = {
         PracticalGrade.saveCriteria(); PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
     },
     deleteTemplate: async (i) => {
-        const s = PracticalGrade.s, t = s && (s.templates || [])[i]; if (!t) { UI.error('Choose a template first.'); return; }
+        const s = PracticalGrade.s, t = s && (s.templates || [])[i]; if (!t) { UI.fieldError('pgTpl', 'Choose a template first.'); return; }
         const yes = await UI.confirm({ title: 'Delete template?', message: `"${t.name}" will be removed from all your classes with this course title. Saved grades are not affected.`, confirmText: 'Delete' });
         if (!yes || PracticalGrade.s !== s) return;
         try {
@@ -431,7 +433,7 @@ export const PracticalGrade = {
             if (t.closest('#pgTplSave')) { PracticalGrade.saveTemplate(); return; }
             if (t.closest('#pgTplDel')) { PracticalGrade.deleteTemplate($('pgTpl').value); return; }
             if (t.closest('#pgAddCrit') && st) {
-                if (st.criteria.length >= 20) { UI.error('Up to 20 criteria.'); return; }
+                if (st.criteria.length >= 20) { UI.fieldError('pgAddCrit', 'Up to 20 criteria.'); return; }
                 st.criteria.push({ id: newId(), name: '', max: 10 }); const box = $('pgSetup'); if (box) box.open = true; PracticalGrade.paintCriteria(); PracticalGrade.paintMode();
                 const last = st.criteria[st.criteria.length - 1]; const f = $(`pgCn-${last.id}`); if (f) f.focus(); return;
             }

@@ -305,6 +305,7 @@ export const UI = {
     fieldError,
 
     // Turn the toast sound + vibration off / on for this phone (stored in this browser only).
+    toastFeedbackOn: feedbackOn,
     toastFeedback: (on) => { try { localStorage.setItem(FEEDBACK_KEY, on === false ? 'off' : 'on'); } catch (e) { /* private mode */ } },
 
     success: (message, duration) => UI.toast(message, 'success', duration),

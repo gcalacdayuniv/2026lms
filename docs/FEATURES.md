@@ -1332,3 +1332,11 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 - **Worker:** `worker/avatar.js` (`POST /api/avatar-update`, `GET /api/avatar-status`, `GET /api/avatar-requests`, `POST /api/avatar-decide`), table `Avatar_Requests` (lazy, `ensureAvatarRequests`), RULES in `worker/auth.js`.
 - **Tests:** `tools/tests/worker-blocks/avatar.mjs` (lecturer change, student request keeps the old photo, one waiting request at a time, status, wrong lecturer, student cannot answer, deny with reason, send again, approve, double answer, Drive failure creates no request, admin for a student in no class); `phone-check.cjs` (bell item, review screen with escaped names and 44 px buttons, reason step, picker for lecturer and student, waiting and denied panel states).
 - **Deploy:** Worker (`worker/avatar.js` new, `worker/auth.js`, `worker/worker.js`, `worker/lecturer-today.js`, `worker/schema.js`) and site files (v242). No secret and no Apps Script change; the Drive script already saves any image sent to it.
+
+
+## More errors next to their fields, toast sound switch (v243)
+
+- Moved from toasts to messages next to the control (`UI.fieldError`): attach syllabus (wrong type / over 4 MB, on the Attach button), Submissions (members with different grades, nothing typed to apply), Grade with timer (unnamed criteria, no criterion, no template chosen, more than 20 criteria), roster tools (no exam / no students chosen), exam import (no questions found). For a button the message goes away on the next tap of that button; for a field, on the next keystroke.
+- Left as toasts on purpose (nothing for the person to fix in a field): empty export / print, "no students to copy", mail not set up, email quota, sync waiting messages.
+- Profile panel: "Sound and vibration for notifications" checkbox (this phone only, `UI.toastFeedback`).
+- Tests: `phone-check.cjs` (switch present and works). **Deploy:** site files only (v243).

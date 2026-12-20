@@ -199,7 +199,11 @@ export const ProfilePhoto = {
             if (!e.target.closest) return;
             if (e.target.closest('#changePhotoBtn')) openPicker();
             else if (e.target.closest('[data-photo-review]')) openReview();
-            else if (e.target.closest('#profileToggleBtn')) refreshStatus();
+            else if (e.target.closest('#profileToggleBtn')) {
+                refreshStatus();
+                const t = $('toastFeedbackToggle'); if (t) t.checked = UI.toastFeedbackOn();
+            }
         });
+        document.addEventListener('change', (e) => { if (e.target && e.target.id === 'toastFeedbackToggle') UI.toastFeedback(e.target.checked); });
     }
 };

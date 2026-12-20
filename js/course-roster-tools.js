@@ -221,7 +221,8 @@ export const RosterTools = {
         const targets = RosterTools.selected();
         const examId = $('rosterExamSelect')?.value;
         const ce = RosterTools.classExams.find(c => c.Exam_ID === examId);
-        if (!targets.length || !ce) { UI.error('Select students and an exam first.'); return; }
+        if (!ce) { UI.fieldError('rosterExamSelect', 'Choose an exam first.'); return; }
+        if (!targets.length) { UI.fieldError('rosterExamSelect', 'Select the students first.'); return; }
         const courseId = window.location.hash.replace('#class-', '');
         const ok = await UI.confirm({
             title: enable ? 'Enable exam access' : 'Disable exam access',
