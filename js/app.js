@@ -41,6 +41,7 @@ import { refreshSessionRole } from './session-role.js';
 import { SiteIcon } from './site-icon.js';
 import { A11y } from './a11y.js';
 import { FormUX } from './form-ux.js';
+import { ProfilePhoto } from './profile-photo.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -86,6 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
     AppRouter.init();
     A11y.init();
     FormUX.init();
+    ProfilePhoto.init();
     refreshSessionRole();
     SiteIcon.init();
 });

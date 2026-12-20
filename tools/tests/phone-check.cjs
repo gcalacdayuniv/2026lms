@@ -17,6 +17,7 @@ const srv = http.createServer((q, s) => {
 const students = Array.from({ length: 8 }, (_, i) => ({ User_ID: 'S' + i, Name: 'Student Number ' + i, Student_Number: '26-' + (1000 + i), Seat_Number: i + 1, account_status: 'Active', Program_Course: 'BSIT', Program_Year: '2', Program_Section: 'A', eye_condition: 'None', Email: 's' + i + '@x.com' }));
 const courses = [1, 2].map(i => ({ Course_ID: 'C' + i, CourseCode: 'IT10' + i, CourseTitle: 'IT Fundamentals ' + i, ScheduleDay: i === 1 ? 'Monday' : 'Thursday', TimePeriod: '8:00 AM - 10:00 AM', Lecturer_ID: 'L1', LecturerName: 'Prof. Cruz', StudentCount: 8, Room: 'Rm 2' }));
 const tpls = [];
+const u0 = (r) => r.url();
 const api = (url, req) => { const p = new URL(url).pathname; if (req.method() === 'OPTIONS') return {};
     if (p === '/api/practical-templates') return { success: true, templates: tpls };
     if (p === '/api/practical-template-save') { const b = JSON.parse(req.postData() || '{}'); const i = tpls.findIndex(t => t.name.toLowerCase() === b.name.toLowerCase()); if (i >= 0) tpls[i] = { name: b.name, criteria: b.criteria }; else tpls.push({ name: b.name, criteria: b.criteria }); return { success: true, templates: tpls }; }
@@ -50,7 +51,10 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/student-requirements') return { success: true, requirements: [{ requirementId: 'RQ1', title: 'Poster <b>x</b>', term: 'FinalTerm', category: 'Report', deadline: manila(3), overdue: false, setId: 'individual', group: '', submitted: false }] };
     if (p === '/api/requirement-save' || p === '/api/requirement-delete') return { success: true, requirementId: 'R2' };
     if (p === '/api/link-submission') { const b = JSON.parse(req.postData() || '{}'); if (b.submissionId === 'U3' && b.requirementId && !b.force) return { __status: 409, error: 'This already has an upload.', duplicate: true }; return { success: true }; }
-    if (p === '/api/lecturer-today') return { success: true, date: '2026-11-30', classes: [
+    if (p === '/api/avatar-status') { const id = new URL(u0(req)).searchParams.get('userId'); return { success: true, avatar: null, pending: id === 'S-PEND' ? { requestId: 'AR1', newAvatar: 'https://drive.google.com/uc?id=NEW1', requestedAt: '2026-11-29T02:00:00.000Z' } : null, last: id === 'S-DEN' ? { requestId: 'AR0', status: 'Denied', reason: 'Face not clear', decidedAt: '2026-11-28T02:00:00.000Z' } : null }; }
+    if (p === '/api/avatar-requests') return { success: true, requests: [{ requestId: 'AR1', userId: 'S5', name: 'Cruz, Ana <b>x</b>', studentNumber: '24-0001', program: 'BSIT 1 A', currentAvatar: 'https://drive.google.com/uc?id=OLD1', newAvatar: 'https://drive.google.com/uc?id=NEW1', requestedAt: '2026-11-29T02:00:00.000Z' }, { requestId: 'AR2', userId: 'S6', name: 'Lim, Cy', studentNumber: '24-0002', program: 'BSIT 1 B', currentAvatar: null, newAvatar: 'https://drive.google.com/uc?id=NEW2', requestedAt: '2026-11-29T03:00:00.000Z' }] };
+    if (p === '/api/avatar-decide') return { success: true, status: JSON.parse(req.postData() || '{}').approve ? 'Approved' : 'Denied' };
+    if (p === '/api/lecturer-today') return { success: true, photoRequests: 2, date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 3-A', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
         { courseId: 'C3', code: 'IT103', title: 'Databases', time: '3:00 PM', room: '', noClass: false, online: true, attendanceTaken: true, students: 25 }],
@@ -75,6 +79,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         try { localStorage.setItem('portal_token', 't'); localStorage.setItem('portal_user', JSON.stringify({ User_ID: 'L1', Name: 'Prof Cruz', role: 'lecturer', Username: 'l', Email: 'a@b.c', account_status: 'Active' })); } catch (e) { /* storage blocked */ }
     });
     const page = await ctx.newPage(); const errors = [];
+    process.on('unhandledRejection', (e) => { console.log('The check crashed: ' + String((e && e.message) || e).split('\n')[0]); console.log('Problems found before the crash:\n  ' + ([...new Set(errors)].join('\n  ') || 'none')); process.exit(1); });
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', r => {
         const u = r.request().url();
@@ -853,7 +858,45 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const lt = await page.evaluate(() => { const d = document.getElementById('todayDlg'); const t = d ? d.textContent : ''; const b = document.getElementById('todayBellBtn').getBoundingClientRect(), p = d ? d.querySelector('[class*="shadow-2xl"]').getBoundingClientRect() : null;
         return { open: !!d, notTaken: t.includes('Attendance not taken yet'), taken: t.includes('Attendance taken'), nocls: t.includes('No class today'), online: t.includes('Online class'), wait: t.includes('IT101: 4 uploads not graded'), sect: t.split('BSIT 3-A').length - 1 >= 3, notSub: t.includes('Submissions due') && t.includes('IT101: 2 of 5 groups not submitted') && t.includes('Poster') && /(\d+ days left|Due tomorrow|Due today)/.test(t) && t.includes('1 late') && t.includes('IT101: nobody has submitted yet') && /Overdue \d+ days?/.test(t) && !!d.querySelector('a[href="#class-C1"][data-ug-tab-after="req"]'), link: !!d && !!d.querySelector('a[href="#class-C1"][data-intent="openAttendanceDatesBtn"]'), noIntentOnNoClass: !!d && !d.querySelector('a[href="#class-C2"][data-intent]'), below: !!p && p.top >= b.bottom - 2 }; });
     if (!Object.values(lt).every(Boolean)) errors.push('lecturer bell content wrong: ' + JSON.stringify(lt));
-    await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]').click()); await page.waitForTimeout(300);
+    const pb = await page.evaluate(() => { const b = document.querySelector('#todayDlg [data-photo-review]'); return b ? { text: b.textContent, h: Math.round(b.getBoundingClientRect().height) } : null; });
+    if (!pb || !/2 new profile photos to approve/.test(pb.text) || pb.h < 44) errors.push('lecturer bell does not offer the photo requests: ' + JSON.stringify(pb));
+    await page.evaluate(() => document.querySelector('#todayDlg [data-photo-review]').click()); await page.waitForTimeout(600); await look('photo requests review');
+    const prv = await page.evaluate(() => { const m = document.getElementById('photoReviewModal'); const cards = m ? [...m.querySelectorAll('[data-pr]')] : []; const btns = m ? [...m.querySelectorAll('[data-pr-approve], [data-pr-deny]')] : []; return { open: !!m, cards: cards.length, tall: btns.length === 4 && btns.every(b => b.getBoundingClientRect().height >= 44), escaped: !!m && !m.querySelector('b') && m.textContent.includes('<b>x</b>'), noToday: !document.getElementById('todayDlg') }; });
+    if (!prv.open || prv.cards !== 2 || !prv.tall || !prv.escaped || !prv.noToday) errors.push('photo review screen wrong: ' + JSON.stringify(prv));
+    await page.evaluate(() => document.querySelector('#photoReviewModal [data-pr="AR1"] [data-pr-deny]').click()); await page.waitForTimeout(200);
+    const reasonShown = await page.evaluate(() => !document.querySelector('#photoReviewModal [data-pr="AR1"] [data-pr-reason]').classList.contains('hidden'));
+    if (!reasonShown) errors.push('Don\'t approve does not ask for a reason first');
+    await page.evaluate(() => document.querySelector('#photoReviewModal [data-pr="AR1"] [data-pr-deny]').click()); await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('#photoReviewModal [data-pr="AR2"] [data-pr-approve]').click()); await page.waitForTimeout(500);
+    const left = await page.evaluate(() => ({ cards: document.querySelectorAll('#photoReviewModal [data-pr]').length, empty: document.getElementById('photoReviewList').textContent.includes('No photo is waiting') }));
+    if (left.cards !== 0 || !left.empty) errors.push('answered photo requests stay on the review screen: ' + JSON.stringify(left));
+    await page.evaluate(() => document.querySelector('#photoReviewModal [data-overlay-close]').click()); await page.waitForTimeout(200);
+    // A student's profile panel: waiting request (button off + message), denial (reason shown), and the picker.
+    const ph = await page.evaluate(async () => {
+        const { AppState } = await import('/js/globals.js'); const { ProfilePhoto } = await import('/js/profile-photo.js');
+        const lec = AppState.user; const out = {};
+        const as = async (id) => { AppState.user = { ...lec, role: 'Student', User_ID: id }; await ProfilePhoto.check(); await new Promise(r => setTimeout(r, 200)); };
+        await as('S-PEND');
+        const b = document.getElementById('changePhotoBtn');
+        out.pending = [b.disabled, b.textContent.includes('Waiting for approval'), /waiting for your lecturer/.test(document.getElementById('photoStatus').textContent)];
+        await ProfilePhoto.openPicker(); out.noPickerWhilePending = !document.getElementById('photoPickerModal');
+        await as('S-DEN');
+        out.denied = [!b.disabled, /not approved: Face not clear/.test(document.getElementById('photoStatus').textContent)];
+        await ProfilePhoto.openPicker(); await new Promise(r => setTimeout(r, 200));
+        const m = document.getElementById('photoPickerModal');
+        out.picker = !!m && document.getElementById('photoPickSend').disabled && /approve/i.test(m.textContent) && [...m.querySelectorAll('button')].every(x => x.getBoundingClientRect().height >= 44);
+        m && m.querySelector('[data-overlay-close]').click();
+        AppState.user = { ...lec }; await ProfilePhoto.openPicker(); await new Promise(r => setTimeout(r, 200));
+        out.lecturerPicker = /right away/.test((document.getElementById('photoPickerModal') || {}).textContent || '');
+        document.querySelector('#photoPickerModal [data-overlay-close]')?.click();
+        AppState.user = lec; document.getElementById('changePhotoBtn') && await ProfilePhoto.check();
+        out.lecturerNoStatus = document.getElementById('photoStatus').classList.contains('hidden');
+        return out;
+    });
+    if (ph.pending.join() !== 'true,true,true' || !ph.noPickerWhilePending) errors.push('student with a waiting photo can still send another: ' + JSON.stringify(ph));
+    if (ph.denied.join() !== 'true,true') errors.push('denied photo does not show the reason: ' + JSON.stringify(ph.denied));
+    if (!ph.picker || !ph.lecturerPicker) errors.push('photo picker wrong: ' + JSON.stringify(ph));
+    await page.evaluate(() => document.querySelector('#todayDlg [data-overlay-close]')?.click()); await page.waitForTimeout(100);
     const violations = await page.evaluate(() => window.__csp);
     const missing = await page.evaluate((classes) => { const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n'); return classes.filter(c => !css.includes('.' + CSS.escape(c))); }, [...seen]);
     const NO_RULE_EVER = ['scale-up', 'sm:scale-up', 'row-points-area', 'row-status-note'];   // the last two are hook classes styled in components-class.js   // used in index.html but never had a style (not even with the old CDN)

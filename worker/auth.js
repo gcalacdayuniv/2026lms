@@ -101,6 +101,10 @@ export const RULES = {
 
     'POST /api/change-password': { who: 'any', mine: ['userId'] },
     'POST /api/update-details': { who: 'any', mine: ['userId'] },
+    'POST /api/avatar-update': { who: 'any', mine: ['userId'] },        // lecturer: changes at once; student: a request
+    'GET /api/avatar-status': { who: 'any', mine: ['userId'] },
+    'GET /api/avatar-requests': { who: 'lecturer', mine: ['lecturerId'] },
+    'POST /api/avatar-decide': { who: 'lecturer', mine: ['lecturerId'] },   // photoRequestId is checked in worker/avatar.js (a student has several lecturers)
     'GET /api/my-prefs': { who: 'any', mine: ['userId'] },
     'POST /api/my-prefs': { who: 'any', mine: ['userId'] },
     'POST /api/admin-update-student': { who: 'lecturer' },

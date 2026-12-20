@@ -18,6 +18,7 @@ import { handleExamSession } from './exam-session.js';
 import { ensureCoreIndexes, ensureCourseRoom } from './schema.js';
 import { handleUploads } from './uploads.js';
 import { handleAccounts } from './accounts.js';
+import { handleAvatar } from './avatar.js';
 import { handleCourses } from './courses.js';
 import { handleScanSheets } from './scan-sheets.js';
 import { purgeOldAttempts } from './shared.js';
@@ -93,6 +94,9 @@ export default {
 
             const uploadsResponse = await handleUploads(request, env, path, url, corsHeaders, gate.user);
             if (uploadsResponse) return uploadsResponse;
+
+            const avatarResponse = await handleAvatar(request, env, path, url, corsHeaders, gate.user);
+            if (avatarResponse) return avatarResponse;
 
             const accountsResponse = await handleAccounts(request, env, path, url, corsHeaders);
             if (accountsResponse) return accountsResponse;

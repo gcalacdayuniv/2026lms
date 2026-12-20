@@ -23,7 +23,7 @@ const summary = () => {
     // A class that meets today and has no attendance yet is something to do; no-class days are not.
     const toMark = classes.filter(c => !c.noClass && !c.attendanceTaken);
     let unsaved = 0; try { unsaved = UnsavedCenter.count(); } catch (e) { unsaved = 0; }
-    return { classes, waiting, notSubmitted, day, toMark, resets: resetRequestCount(), unsaved };
+    return { classes, waiting, notSubmitted, day, toMark, resets: resetRequestCount(), unsaved, photos: (data && data.photoRequests) || 0 };
 };
 
 const dueText = (d) => {
@@ -58,10 +58,11 @@ const classRow = (c) => {
 
 export const lecturerPanelHtml = () => {
     const m = summary();
-    if (!m.classes.length && !m.waiting.length && !m.notSubmitted.length && !m.resets && !m.unsaved) return emptyState({ icon: 'fa-regular fa-bell', title: 'All caught up', hint: 'Classes today, uploads waiting for a grade and requests show up here.', compact: true });
+    if (!m.classes.length && !m.waiting.length && !m.notSubmitted.length && !m.resets && !m.unsaved && !m.photos) return emptyState({ icon: 'fa-regular fa-bell', title: 'All caught up', hint: 'Classes today, uploads waiting for a grade and requests show up here.', compact: true });
     const out = [];
     const heads = [];
     if (m.resets) heads.push(`<li><button type="button" data-dash-tab="admin" class="${GAP}">${icon('red', 'fa-key')}${text(`${m.resets} password reset request${m.resets === 1 ? '' : 's'}`, 'Open Admin to answer them.')}</button></li>`);
+    if (m.photos) heads.push(`<li><button type="button" data-photo-review class="${GAP}">${icon('blue', 'fa-camera')}${text(`${m.photos} new profile photo${m.photos === 1 ? '' : 's'} to approve`, 'Students are waiting for your answer.')}</button></li>`);
     if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
     if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
     // Requirements with groups / students that have not submitted: the link opens the class on its Requirements tab.
@@ -79,7 +80,7 @@ export const lecturerPanelHtml = () => {
 const paintBell = () => {
     if (!isLecturer()) return;
     const m = summary();
-    const n = m.toMark.length + m.waiting.length + m.notSubmitted.length + m.resets + m.unsaved;
+    const n = m.toMark.length + m.waiting.length + m.notSubmitted.length + m.resets + m.unsaved + m.photos;
     const badge = document.getElementById('todayBellBadge');
     if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.classList.toggle('hidden', !n); }
     const btn = document.getElementById('todayBellBtn');
@@ -105,7 +106,7 @@ export const LecturerToday = {
         dlg = openBellDropdown({ day: summary().day, bodyHtml: lecturerPanelHtml() });
         // Any row that goes somewhere closes the dropdown; the dashboard handlers still get the same click.
         dlg.panel.addEventListener('click', (ev) => {
-            const a = ev.target.closest('a[href], [data-dash-tab], .open-unsaved');
+            const a = ev.target.closest('a[href], [data-dash-tab], .open-unsaved, [data-photo-review]');
             if (!a) return;
             UploadGrading.nextTab = a.dataset && a.dataset.ugTabAfter ? a.dataset.ugTabAfter : null;   // read once by UploadGrading.open
             setTimeout(dlg.close, 0);
@@ -116,5 +117,6 @@ export const LecturerToday = {
         document.addEventListener('click', (e) => { if (e.target.closest('#todayBellBtn') && isLecturer()) LecturerToday.open(); });
         // The unsaved count changes without a server call: keep the badge honest.
         window.addEventListener('focus', paintBell);
+        document.addEventListener('photo-requests-changed', () => LecturerToday.refresh());
     }
 };

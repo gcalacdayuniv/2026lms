@@ -8,6 +8,8 @@ import { json } from './http.js';
 import { getRequestDate, sectionLabel, termPeriodOver } from './shared.js';
 import { ensureClassModes, ensureRequirements } from './schema.js';
 import { lecturerNotSubmitted } from './requirements.js';
+import { pendingRequestsFor } from './avatar.js';
+import { isAdminRole } from './roles.js';
 
 const MAX_COURSES = 80;
 const WAIT_DAYS = 60;        // uploads older than this are not "waiting" any more
@@ -69,5 +71,11 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
     const info = new Map(courses.map(c => [c.Course_ID, c]));
     let notSubmitted = [];
     try { notSubmitted = (await lecturerNotSubmitted(env, ids)).map(n => ({ ...n, code: (info.get(n.courseId) || {}).CourseCode || '', courseTitle: (info.get(n.courseId) || {}).CourseTitle || '', section: sectionLabel(info.get(n.courseId)) })); } catch (e) { notSubmitted = []; }
-    return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted });
+    // New profile photos of this lecturer's students waiting for an answer (the review screen is js/profile-photo.js).
+    let photoRequests = 0;
+    try {
+        const me = await env.DB.prepare('SELECT role FROM Users WHERE User_ID = ?').bind(lecturerId).first();
+        photoRequests = (await pendingRequestsFor(env, lecturerId, isAdminRole(me && me.role))).length;
+    } catch (e) { photoRequests = 0; }
+    return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted, photoRequests });
 }

@@ -1319,3 +1319,16 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 **Tests:** `phone-check.cjs` (toast position portrait and sideways, 3 at most, count, Undo/Redo, timer pause on hover and hidden tab, durations; floating label, blur error, keystroke clears, summary, keypads, `UI.fieldError`), light and dark, axe clean.
 
 **Deploy:** site files only (v241). No Worker change, no secrets.
+
+
+## Profile photo change and approval (v242)
+
+**What:** the profile photo could only be set at registration. Now it can be changed from the profile panel (**Change photo**: Camera or Choose file).
+- **Lecturers and admins:** the new photo replaces the current one at once.
+- **Students:** the new photo is only a request. `Users.Avatar` stays as it is until a lecturer of the student approves. While a request is waiting the button is off ("Waiting for approval", with a message) and the server refuses another upload (409). A denied request shows the lecturer's optional reason (200 characters) and the student may send a new photo. A student hears about a decision once, as a toast, the next time the dashboard opens; an approval also swaps the picture without a reload.
+- **Who answers:** any lecturer who owns a class the student is enrolled in; an admin may answer any request (also for a student in no class). The check is in `worker/avatar.js`, not in `OWNER_SQL`, because a student has several lecturers (`photoRequestId` is therefore not an `OWNER_SQL` id). First answer wins (a second answer gets 409).
+- **Lecturer side:** the bell shows "N new profile photos to approve" (`photoRequests` in `GET /api/lecturer-today`); it opens the review screen (`js/profile-photo.js`): current and new photo side by side (tap to enlarge), **Approve**, **Don't approve** (first tap asks for an optional reason, second sends). The bell count refreshes after each answer.
+- **Files:** each upload gets its own Drive file name (with a timestamp) so the current photo is never overwritten before approval; folders: the student's class folder, or `Lecturers`, then `Profile Picture`. Old photo files stay in Drive.
+- **Worker:** `worker/avatar.js` (`POST /api/avatar-update`, `GET /api/avatar-status`, `GET /api/avatar-requests`, `POST /api/avatar-decide`), table `Avatar_Requests` (lazy, `ensureAvatarRequests`), RULES in `worker/auth.js`.
+- **Tests:** `tools/tests/worker-blocks/avatar.mjs` (lecturer change, student request keeps the old photo, one waiting request at a time, status, wrong lecturer, student cannot answer, deny with reason, send again, approve, double answer, Drive failure creates no request, admin for a student in no class); `phone-check.cjs` (bell item, review screen with escaped names and 44 px buttons, reason step, picker for lecturer and student, waiting and denied panel states).
+- **Deploy:** Worker (`worker/avatar.js` new, `worker/auth.js`, `worker/worker.js`, `worker/lecturer-today.js`, `worker/schema.js`) and site files (v242). No secret and no Apps Script change; the Drive script already saves any image sent to it.

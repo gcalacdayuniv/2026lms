@@ -1,4 +1,5 @@
 // js/course-dashboard.js
+import { ProfilePhoto } from './profile-photo.js';
 import { apiFetch, AppState, CONFIG, handleSessionExpired, apiPost, fileToBase64 } from './globals.js';
 import { CourseExam } from './course-exam.js';
 import { UI } from './ui-feedback.js';
@@ -958,7 +959,7 @@ export const CourseDashboard = {
         }
 
         // Refresh the shared current term in the background; the list repaints if it changed.
-        if (isLecturer) { loadTerm(); refreshResetBadge(); LecturerToday.refresh(); }
+        if (isLecturer) { loadTerm(); refreshResetBadge(); LecturerToday.refresh(); } else ProfilePhoto.check();
 
         return isLecturer
             ? CourseDashboard.renderLecturerDashboard(container, mode)

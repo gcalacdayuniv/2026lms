@@ -181,6 +181,8 @@ const DashboardUI = {
 
                 <div class="text-center mt-6">
                     ${panelAvatar}
+                    <button type="button" id="changePhotoBtn" class="mt-3 min-h-[44px] px-4 rounded-md border border-gray-300 text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:cursor-not-allowed"><i class="fa-solid fa-camera mr-1.5" aria-hidden="true"></i><span>Change photo</span></button>
+                    <p id="photoStatus" role="status" class="hidden mt-2 text-sm font-semibold"></p>
                     <h2 id="profileNameText" class="text-xl sm:text-2xl font-bold text-gray-800 mt-4">${escapeHtml(user.Name)}</h2>
                     <p class="text-sm font-medium text-gray-500">@<span id="profileUsernameText">${escapeHtml(user.Username || 'N/A')}</span></p>
                 </div>

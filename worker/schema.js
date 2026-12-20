@@ -382,3 +382,12 @@ export const ensureCoursePlan = once(async (env) => {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_plan_topics_course ON Plan_Topics (Course_ID, Sort_Order)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Day_Links (Course_ID TEXT NOT NULL, Date TEXT NOT NULL, Topic_ID TEXT NOT NULL, PRIMARY KEY (Course_ID, Date, Topic_ID))").run();
 });
+
+// A student's new profile photo waits here until a lecturer of the student approves it (worker/avatar.js).
+// Status: Pending | Approved | Denied. New_Avatar is the Drive link of the new picture; Users.Avatar changes only on approval.
+export const ensureAvatarRequests = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Avatar_Requests (Request_ID TEXT PRIMARY KEY, User_ID TEXT NOT NULL, New_Avatar TEXT NOT NULL, Status TEXT NOT NULL DEFAULT 'Pending', Requested_At TEXT NOT NULL, Decided_By TEXT, Decided_At TEXT, Reason TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_avatar_requests_user ON Avatar_Requests (User_ID, Status)")
+    ]);
+});

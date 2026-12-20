@@ -28,6 +28,9 @@ This section is the standing instruction for every task. Keep it current when a 
 - A toast is for news (saved, copied, undo). An error that stops the person (a field to fix, a missing choice) is shown next to that field with `UI.fieldError(field, message)` or `FormUX.validate(container)` (`js/form-ux.js`), never as a toast. Toasts last 4 s + 1 s per word, pause on hover, focus and hidden tab, stack 3 at most, and carry Undo / Redo (`UI.undo`) when it applies. Details: `docs/FEATURES.md`, "Toasts and forms".
 - Number fields use `type="number"` or an `inputmode` that matches (numeric / decimal). Floating labels and blur checks are automatic; do not build your own.
 
+**Profile photos (standing rule)**
+- A lecturer's new photo applies at once. A student's new photo is a request: the old photo stays until a lecturer of that student approves it, and the student cannot send another while one waits. Details: `docs/FEATURES.md`, "Profile photo change and approval".
+
 **Privacy and data rules**
 - See "Lecturer's Notes: Privacy Rules" and "Exams Tied to a Course Title" below.
 
