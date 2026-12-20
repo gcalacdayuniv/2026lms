@@ -141,7 +141,8 @@ export default async function run(h) {
     ok('the bell shows the score with bonus points, like the summaries', t1bonus.earlier.grades.some(g => g.id === 'TDG4' && g.score === 9), JSON.stringify(t1bonus.earlier.grades));
     ok('a student cannot read another student', (await call('GET', '/api/student-today?studentId=S2', { token: s1 })).s === 403);
     const t2 = await call('GET', '/api/student-today?studentId=S2', { token: await signToken(env, 'S2') });
-    ok('a student in no such class sees none', t2.s === 200 && t2.j.classes.every(c => c.courseId === 'C1' ? false : true) && !t2.j.classes.length, JSON.stringify(t2.j));
+    // S2 is in C1, which shows on its meeting day, so only the TD classes are checked
+    ok('a student in no such class sees none', t2.s === 200 && !t2.j.classes.some(c => c.courseId === 'TD1' || c.courseId === 'TD2'), JSON.stringify(t2.j));
   }
 
   // ---- Lecturer bell: today's classes (attendance taken or not) and uploads waiting to be graded
