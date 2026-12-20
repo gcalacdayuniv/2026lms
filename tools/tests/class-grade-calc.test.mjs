@@ -41,6 +41,19 @@ eq('attendance 100 + participation 50 = 150 of 200', computeClassGrades({ Part_B
 const rows5 = [{ student: { Student_ID: 'S1', Name: 'A' }, assessments: [q('p1', 100)], attendance: { MidTerm: { score: 10, max: 10, points: 50 } } }];
 eq('full marks everywhere: performance 100', computeClassGrades({ Part_Base: 3, Part_Max: 5 }, rows5)[0].midterm, 100);
 
+// A blank score (the student did not submit) counts as 0, like an empty cell in the Excel file: written 0 of 100 -> block 40.
+const blank = (id, term, cat, max) => ({ Assessment_ID: id, Term: term, Category: cat, Max_Score: max, Score: null });
+const rowsB = [
+  { student: { Student_ID: 'S1', Name: 'A' }, assessments: [a('w1', 'MidTerm', 'Written', 100, 100)], attendance: {} },
+  { student: { Student_ID: 'S2', Name: 'B' }, assessments: [blank('w1', 'MidTerm', 'Written', 100)], attendance: {} },
+  { student: { Student_ID: 'S3', Name: 'C' }, assessments: [], attendance: {} }
+];
+const gB = computeClassGrades({}, rowsB);
+const by = (n) => gB.find(r => r.name === n).midterm;
+eq('blank score counts as 0 (not skipped)', by('B'), 40 * 0.3 + 100 * 0.3 + 100 * 0.4);
+eq('a student with a score is above a student with a blank', by('A') - by('B'), 60 * 0.3);
+eq('no score row at all counts as 0 as well', by('C'), by('B'));
+
 // sorting
 const list = g.map((r, i) => ({ ...r, no: i + 1 }));
 eq('sort by grade desc puts the best first', sortGrades(list, 'grade', 'desc')[0].name, 'Abad, B');

@@ -1348,3 +1348,8 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 - **Not changed:** uploads made before this change keep their own links; use the requirement's **Record Score** button to apply the requirement's links to all of its uploads.
 - **Code:** `recordSubmission` in `worker/uploads.js` (group uploads: every member row).
 - **Tests:** `upload-list-requirements.mjs` (tagged upload linked per box, plain upload not). **Deploy:** Worker only (`worker/uploads.js`). No site files, no secrets.
+
+
+## Class Grade: a missing score already counts as 0
+
+Checked, no code change: in `js/class-grade-calc.js` a blank score (the student did not submit) and a missing score row both count as 0 inside the block, the same as an empty cell in the Excel file, so a missing upload is never skipped. Storing real zeros in Record Scores was therefore dropped from `docs/TODO.md` (it would also hide the difference between "not graded yet" and "missed"). Test: `tools/tests/class-grade-calc.test.mjs` ("blank score counts as 0"). Deploy: nothing.

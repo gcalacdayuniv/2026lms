@@ -9,6 +9,5 @@ Kept here so a new session can pick them up. Newest thinking first; delete a lin
 - Axe (accessibility) scan of the exam-taking screen and the Seat Plan.
 - Written exam answers waiting to be marked (essay marking list in the bell).
 - Scan review: written/essay crops use the planned positions, not the detected ones.
-- Store 0 for "not submitted" (so the Class Grade counts a missing upload as 0 instead of leaving it empty).
 - Dependency check (npm audit / outdated libraries loaded from CDNs).
 - Real-phone check of the newer screens (Record Score forms, Class Grade view, Not for grading, Close requirement, exam screens after the file split).
