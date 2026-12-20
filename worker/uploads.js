@@ -7,7 +7,7 @@ import { groupNameIn, REPORTING } from './groups.js';
 import { ensureRequirements, ensureGroupTables } from './schema.js';
 import { sectionLabel } from './shared.js';
 import { replaceScoreStatements } from './scores.js';
-import { requirementProblem } from './requirements.js';
+import { requirementProblem, requirementLinks } from './requirements.js';
 
 // A 25 MB file is about 33.4 MB of base64 text. Leave a little room for the wrapper.
 const MAX_SINGLE_BODY_BYTES = 36 * 1024 * 1024;
@@ -237,10 +237,12 @@ async function recordSubmission(env, body, fileUrl) {
         `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Requirement_ID, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
     ).bind(subId, body.courseId, body.studentId, body.term, body.title, finalDescription, body.type, fileUrl, reqId).run();
 
+    const savedIds = [subId];
     if (isGroup && includedMembers.length > 0) {
         const statements = [];
         for (const memberId of includedMembers) {
             const mSubId = crypto.randomUUID();
+            savedIds.push(mSubId);
             statements.push(
                 env.DB.prepare(
                     `INSERT INTO Submissions (Submission_ID, Course_ID, Student_ID, Term, Title, Description, Type, File_URL, Requirement_ID, Timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
@@ -248,6 +250,17 @@ async function recordSubmission(env, body, fileUrl) {
             );
         }
         await env.DB.batch(statements);
+    }
+
+    // The requirement already has its Record Scores (one per grade box): the new upload starts linked to them, so grading it copies
+    // the grades there without the lecturer choosing. (A lecturer can still change or remove the links on the upload afterwards.)
+    if (reqId) {
+        const req = await env.DB.prepare('SELECT * FROM Submission_Requirements WHERE Requirement_ID = ? AND Course_ID = ?').bind(reqId, body.courseId).first();
+        const links = req ? requirementLinks(req) : {};
+        const marks = savedIds.map(() => '?').join(',');
+        for (const [box, id] of Object.entries(links)) {
+            if (id) await env.DB.prepare(`UPDATE Submissions SET Assess_${box} = ? WHERE Submission_ID IN (${marks})`).bind(id, ...savedIds).run();
+        }
     }
 }
 

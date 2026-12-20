@@ -240,6 +240,13 @@ export default async function run(h) {
       ok('requirement of another class is refused', (await up(s1t, { requirementId: 'nope' })).s === 400);
       ok('no group, no group requirement', (await up(await signToken(env, 'S3R'), { studentId: 'S3R', requirementId: quiet.j.requirementId })).s === 400);
       ok('upload without a requirement still works', (await up(s1t, { title: 'Plain' })).s === 201);
+      // A requirement that already has Record Scores: an upload the student tags with it starts linked to them.
+      const rsq = await call('POST', '/api/requirement-record-scores', { token: L1, body: { courseId: 'TL1', requirementId: quiet.j.requirementId, boxes: { Report: { title: 'Poster score', maxScore: 20 }, Individual: { title: 'Poster individual', maxScore: 10 } } } });
+      const tagged = await up(s1t, { requirementId: quiet.j.requirementId, title: 'Poster 2' });
+      const trow = sql.prepare("select Assess_Report r, Assess_Individual i, Assess_Narrative n from Submissions where Student_ID='S1' and Title='Poster 2'").get();
+      ok('an upload tagged to a requirement with Record Scores starts linked to them', rsq.s === 200 && tagged.s === 201 && trow.r === rsq.j.links.Report && trow.i === rsq.j.links.Individual && trow.r && trow.i && trow.r !== trow.i && trow.n == null, JSON.stringify([rsq.s, rsq.j, trow]));
+      const plain2 = await up(s1t, { title: 'Plain 2' });
+      ok('an upload without a requirement gets no links', plain2.s === 201 && sql.prepare("select Assess_Report r from Submissions where Title='Plain 2'").get().r == null);
       const es = (await call('GET', '/api/student-today?studentId=S1', { token: s1t })).j.earlier.submitted;
       ok('seen earlier: a submitted requirement is listed with its class', es.some(r => r.requirementId === quiet.j.requirementId && r.code === 'TL1' && r.group === 'Alpha') && !es.some(r => r.requirementId === bq.j.requirementId), JSON.stringify(es));
       globalThis.fetch = realFetch;

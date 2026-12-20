@@ -1340,3 +1340,11 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 - Left as toasts on purpose (nothing for the person to fix in a field): empty export / print, "no students to copy", mail not set up, email quota, sync waiting messages.
 - Profile panel: "Sound and vibration for notifications" checkbox (this phone only, `UI.toastFeedback`).
 - Tests: `phone-check.cjs` (switch present and works). **Deploy:** site files only (v243).
+
+
+## Uploads start linked to the requirement's Record Scores
+
+**What:** an upload a student tags with a requirement at upload time now starts with that requirement's Record Scores already linked (one per grade box), exactly like an upload the lecturer links later. Grading it copies each grade to its Record Score without the lecturer choosing. The lecturer can still change or remove the links on the upload; an unlink stays (nothing re-applies it).
+- **Not changed:** uploads made before this change keep their own links; use the requirement's **Record Score** button to apply the requirement's links to all of its uploads.
+- **Code:** `recordSubmission` in `worker/uploads.js` (group uploads: every member row).
+- **Tests:** `upload-list-requirements.mjs` (tagged upload linked per box, plain upload not). **Deploy:** Worker only (`worker/uploads.js`). No site files, no secrets.
