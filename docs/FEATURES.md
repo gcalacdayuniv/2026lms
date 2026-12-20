@@ -1353,3 +1353,12 @@ phone-check now blocks service workers in its browser (the worker's own fetch by
 ## Class Grade: a missing score already counts as 0
 
 Checked, no code change: in `js/class-grade-calc.js` a blank score (the student did not submit) and a missing score row both count as 0 inside the block, the same as an empty cell in the Excel file, so a missing upload is never skipped. Storing real zeros in Record Scores was therefore dropped from `docs/TODO.md` (it would also hide the difference between "not graded yet" and "missed"). Test: `tools/tests/class-grade-calc.test.mjs` ("blank score counts as 0"). Deploy: nothing.
+
+
+## Seat Plan on a phone: tap size, contrast, toasts (v244)
+
+- **Looked at first:** the Seat Plan list and the floor plan at phone width (screenshots + the accessibility scan). `phone-check.cjs` now opens both (`look('seat plan')`, `look('seat floor plan')`) and fails on a tap target under 44 px in the list.
+- **Fixed:** the drag handle was 32 px wide (now 44); the Back / close button of every full-screen page (`.app-page-close`) was 40 px (now 44, all screens); contrast: "No topic" and the empty seat numbers on the floor plan (grey-400 -> grey-600), the row numbers, and the white-on-blue "Reassign all seats" button (sky-600 -> sky-700).
+- **Toasts vs the floor plan:** the new bottom-right toast covered the bottom row of seats in landscape. A full-screen plan marks itself `data-quiet-toasts`; while it is on screen a plain success / info toast (no button) is only announced to screen readers, not drawn. Warnings, errors and Undo toasts still show. Test: `phone-check.cjs`.
+- **Not changed (in `docs/TODO.md`):** search box and shorter rows for big classes; the floor plan stays landscape-only (it turns sideways in portrait on purpose).
+- **Deploy:** site files only (v244).

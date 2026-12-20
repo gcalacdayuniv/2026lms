@@ -65,7 +65,7 @@ export const CourseSeats = {
         const seatedRow = (s, i) => {
             const lk = locked(s);
             return `<div class="cs-row flex flex-wrap items-center gap-1.5 px-2 py-1.5 bg-white" data-id="${esc(s.User_ID)}">
-                <button type="button" class="cs-grip w-8 min-h-[44px] text-gray-400 ${lk ? 'opacity-30' : 'cursor-grab'}" style="touch-action:none" aria-label="Drag ${esc(s.Name)} to a new seat" ${lk ? 'disabled' : ''}><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>
+                <button type="button" class="cs-grip w-11 min-h-[44px] text-gray-400 ${lk ? 'opacity-30' : 'cursor-grab'}" style="touch-action:none" aria-label="Drag ${esc(s.Name)} to a new seat" ${lk ? 'disabled' : ''}><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>
                 <label class="sr-only" for="seat-${esc(s.User_ID)}">Seat for ${esc(s.Name)}</label>
                 <input type="text" id="seat-${esc(s.User_ID)}" class="cs-seat w-14 min-h-[44px] px-1 text-center text-base font-bold border border-gray-300 rounded-md bg-gray-50 focus:bg-white" maxlength="12" inputmode="numeric" value="${esc(s.Seat_Number || '')}" data-student-id="${esc(s.User_ID)}">
                 <div class="flex-1 min-w-[7rem]"><div class="text-sm font-bold text-gray-800 truncate">${esc(s.Name)}</div><div>${eyeBadge(s)}</div></div>

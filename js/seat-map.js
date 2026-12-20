@@ -46,6 +46,7 @@ export const SeatMap = {
         if (byId('seatMapModal')) return;
         const el = document.createElement('div');
         el.id = 'seatMapModal';
+        el.setAttribute('data-quiet-toasts', '');   // the plan fills the screen: a news toast would cover seats (see UI.toast)
         el.className = 'hidden fixed inset-0 z-[130] flex items-center justify-center fade-in p-0 sm:p-4';
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-modal', 'true');
@@ -173,7 +174,7 @@ export const SeatMap = {
                 <button type="button" id="smAllPresent" class="min-h-[44px] px-2 rounded-md border border-green-300 text-green-700 text-xs font-bold bg-white shrink-0 whitespace-nowrap" title="Mark everyone with no status as present" aria-label="Mark the rest present"><i class="fa-solid fa-check-double mr-1" aria-hidden="true"></i>Rest</button>`;
         } else {
         title.className = 'inline-flex items-baseline gap-2 max-w-[calc(100%-2rem)] align-bottom';
-        title.innerHTML = `<span class="whitespace-nowrap">${esc(nice)}</span>${topic ? `<span class="truncate text-xs font-bold text-emerald-700"><i class="fa-solid fa-link mr-1" aria-hidden="true"></i>${esc(topic)}</span>` : '<span class="truncate text-xs text-gray-400">No topic</span>'}`;
+        title.innerHTML = `<span class="whitespace-nowrap">${esc(nice)}</span>${topic ? `<span class="truncate text-xs font-bold text-emerald-700"><i class="fa-solid fa-link mr-1" aria-hidden="true"></i>${esc(topic)}</span>` : '<span class="truncate text-xs text-gray-600">No topic</span>'}`;
         }
         const det = byId('smDetails');
         det.title = details; det.classList.remove('hidden');
@@ -295,7 +296,7 @@ export const SeatMap = {
         let stat = rec ? statusOf(rec.status) : null;
         if (!a.on && stat && !['Absent', 'Excused'].includes(stat.key)) stat = null;      // not checking: only Absent / Excused stay coloured
         if (!info) {
-            return `<div class="min-w-0 rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex items-start p-1" style="flex:1 1 0" aria-label="Seat ${n}, empty"><span class="text-[11px] font-black text-gray-400">${n}</span></div>`;
+            return `<div class="min-w-0 rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex items-start p-1" style="flex:1 1 0" aria-label="Seat ${n}, empty"><span class="text-[11px] font-black text-gray-600">${n}</span></div>`;
         }
         const pic = info.pic ? `background-image:url('${safeUrl(info.pic)}');background-size:cover;background-position:center top;` : '';
         const ring = stat ? stat.ring : eyeRing(info.eye);
@@ -325,7 +326,7 @@ export const SeatMap = {
             if (lecturerPov) nums = nums.reverse();
             const left = nums.slice(0, PER_COLUMN), right = nums.slice(PER_COLUMN);
             return `<div class="flex ${lecturerPov ? 'items-stretch min-h-0' : 'items-center'} gap-1.5 min-w-0" ${lecturerPov ? 'style="flex:1 1 0;min-height:40px"' : ''}>
-                <span class="w-4 shrink-0 text-[10px] font-bold text-gray-400 text-center" aria-hidden="true">${r + 1}</span>
+                <span class="w-4 shrink-0 text-[10px] font-bold text-gray-500 text-center" aria-hidden="true">${r + 1}</span>
                 <div class="flex min-w-0 gap-1.5" style="flex:1 1 0">${left.map(n => SeatMap.seatCell(n, st)).join('')}</div>
                 <div class="w-3 sm:w-6 shrink-0" aria-hidden="true"></div>
                 <div class="flex min-w-0 gap-1.5" style="flex:1 1 0">${right.map(n => SeatMap.seatCell(n, st)).join('')}</div>

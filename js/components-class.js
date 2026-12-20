@@ -186,7 +186,7 @@ const ClassUI = {
                 </div>
                 <div id="csAlert" role="status" class="hidden mb-3 p-2 rounded text-xs font-bold"></div>
                 <div class="grid grid-cols-2 gap-2 mb-2">
-                    <button type="button" id="csAutoAllBtn" class="min-h-[44px] px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-md text-sm font-bold"><i class="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true"></i>Reassign all seats</button>
+                    <button type="button" id="csAutoAllBtn" class="min-h-[44px] px-3 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-md text-sm font-bold"><i class="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true"></i>Reassign all seats</button>
                     <button type="button" id="csAutoNewBtn" class="min-h-[44px] px-3 py-2 bg-white border border-sky-300 text-sky-700 hover:bg-sky-50 rounded-md text-sm font-bold"><i class="fa-solid fa-user-plus mr-1" aria-hidden="true"></i>Seat new students</button>
                     <button type="button" id="csMapBtn" class="col-span-2 min-h-[44px] px-3 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded-md text-sm font-bold"><i class="fa-solid fa-table-cells mr-1" aria-hidden="true"></i>View floor plan</button>
                 </div>

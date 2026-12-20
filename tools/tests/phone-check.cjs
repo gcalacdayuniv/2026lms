@@ -321,6 +321,16 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.fill('#scBonusLabel1', 'Quiz bee'); await page.fill('#scBonusPoints1', '3'); await page.evaluate(() => document.querySelector('.sc-bonus-who[data-slot="1"]').click());
     const bnh = await page.evaluate(() => ({ pts: document.getElementById('scBonusPoints1').getBoundingClientRect().height, row: document.querySelector('.sc-bonus-who').closest('label').getBoundingClientRect().height, save: document.querySelector('[data-bonus-save="1"]').getBoundingClientRect().height }));
     await look('record scores bonus points');
+    // Seat Plan (list) and the floor plan: tap targets, no sideways scroll, accessibility scan, no toast card over the seats.
+    await page.evaluate(() => document.getElementById('openCourseMenuBtn')?.click()); await page.waitForTimeout(600);
+    await page.evaluate(() => document.getElementById('openSeatPlanBtn')?.click()); await page.waitForTimeout(900); await look('seat plan');
+    const seatSmall = await page.evaluate(() => [...document.querySelectorAll('#seatPlanModal button, #seatPlanModal input')].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 44)).map(b => (b.getAttribute('aria-label') || b.id || b.textContent || '').trim().slice(0, 30) + ' ' + Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)));
+    if (seatSmall.length) errors.push('Seat Plan tap targets under 44 px: ' + [...new Set(seatSmall)].join(', '));
+    await page.evaluate(() => document.getElementById('csMapBtn')?.click()); await page.waitForTimeout(1200); await look('seat floor plan');
+    const quiet = await page.evaluate(async () => { const { UI } = await import('/js/ui-feedback.js'); document.querySelectorAll('#toastHost .ux-toast').forEach(t => t.click()); await new Promise(r => setTimeout(r, 300)); UI.success('Saved on the plan'); UI.info('Also saved'); const warn = UI.warning('Check this seat'); await new Promise(r => setTimeout(r, 150)); const cards = [...document.querySelectorAll('#toastHost .ux-toast')].map(t => t.textContent); warn(); document.querySelectorAll('#toastHost .ux-toast').forEach(t => t.click()); return cards; });
+    if (quiet.length !== 1 || !/Check this seat/.test(quiet[0])) errors.push('floor plan: news toasts should not cover the seats (only the warning shows): ' + JSON.stringify(quiet));
+    await page.evaluate(() => { document.getElementById('seatMapClose')?.click(); }); await page.waitForTimeout(400);
+    await page.evaluate(() => { document.getElementById('closeSeatPlanBtn')?.click(); }); await page.waitForTimeout(400);
     // Toasts: bottom right when the phone is held sideways, full width at the bottom in portrait, 3 at most with the newest in front,
     // 4 s + 1 s per word, a repeat adds a count, Undo turns into Redo, hover and a hidden tab pause the timer.
     await page.setViewportSize({ width: 844, height: 390 });

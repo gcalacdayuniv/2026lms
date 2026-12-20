@@ -231,6 +231,13 @@ export const UI = {
     toast: (message, type = 'info', duration, action = null, opts = {}) => {
         const host = UI.getHost();
         const text = String(message ?? '');
+        // A full-screen plan (the Seat floor plan) marks itself data-quiet-toasts: plain news (success / info, no button) is only announced
+        // to screen readers there, because a card would cover the seats. Errors, warnings and Undo toasts still show.
+        if (!action && (type === 'success' || type === 'info') && [...document.querySelectorAll('[data-quiet-toasts]')].some(e => e.getClientRects().length)) {   // only while it is on screen
+            announce(text);
+            const quiet = () => {}; quiet.update = () => {};
+            return quiet;
+        }
         const wanted = duration === 0 ? 0 : Math.max(toastDuration(text), Number(duration) || 0);
         const key = `${type}|${text}|${action && action.label ? action.label : ''}`;
         const same = stack.find(x => x.key === key && !x.closed);

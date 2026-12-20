@@ -101,7 +101,7 @@ html.dialog-open body {
 
 /* ---------- Full-screen pages on phones (Record Scores, Manage Exams, Scan Answer Sheets) ---------- */
 @keyframes pageIn { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
-.app-page-close { min-width: 2.5rem; min-height: 2.5rem; display: inline-flex; align-items: center; justify-content: center; margin-left: -.5rem; border-radius: 9999px; }
+.app-page-close { min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; margin-left: -.5rem; border-radius: 9999px; }
 .app-page-close:focus-visible { outline: 3px solid #93c5fd; }
 @media (max-width: 639px) {
     .fixed:not(.hidden) > .sheet-panel.app-page { animation: pageIn .2s ease-out; }
