@@ -103,6 +103,10 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         }
     };
     await page.goto(`http://localhost:${PORT}/#dashboard`); await page.waitForTimeout(1500); await look('dashboard');
+    // Course card shortcut row: icon above the label, one row of four, tap height >= 44px (a lost stylesheet block once broke this).
+    const ca = await page.evaluate(() => { const b = document.querySelector('.card-action.stacked'); if (!b) return null; const cs = getComputedStyle(b); return { dir: cs.flexDirection, h: b.getBoundingClientRect().height }; });
+    if (!ca) errors.push('dashboard: no course card shortcut row found');
+    else if (ca.dir !== 'column' || ca.h < 44) errors.push('dashboard: course card shortcuts are broken (' + JSON.stringify(ca) + ')');
     const ver = await page.evaluate(() => document.getElementById('appVersionLabel')?.textContent || '');
     if (!/^App version v\d+$/.test(ver)) errors.push('app version label missing or wrong: ' + ver);
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');

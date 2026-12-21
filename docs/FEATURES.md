@@ -1362,3 +1362,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Toasts vs the floor plan:** the new bottom-right toast covered the bottom row of seats in landscape. A full-screen plan marks itself `data-quiet-toasts`; while it is on screen a plain success / info toast (no button) is only announced to screen readers, not drawn. Warnings, errors and Undo toasts still show. Test: `phone-check.cjs`.
 - **Not changed (in `docs/TODO.md`):** search box and shorter rows for big classes; the floor plan stays landscape-only (it turns sideways in portrait on purpose).
 - **Deploy:** site files only (v244).
+
+## Fix: course card shortcuts and other styles lost in v241 (v245)
+- What: the v241 toast commit replaced a large block of `styles.css` by mistake (course card shortcut row `.card-action`, Student Summary, Saved-scans reviewer, phone bottom-bar rules, offline banner, tap-target rules, etc.). Phones showed the card shortcut row (Invite code / Scan / Summary / More) squashed and the layout broken. Restored everything except the old toast rules (the new toast CSS replaces them; the old "toast in the middle when held sideways" rule is gone on purpose).
+- Rule: when replacing a CSS block, diff against the previous commit (`git diff <old> -- styles.css`) and check that only the intended lines are removed.
+- Tests: phone-check now fails if the course card shortcuts are not stacked (icon above label, >= 44px tall).
+- Deploy: site files only (v245).
