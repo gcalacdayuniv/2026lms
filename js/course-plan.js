@@ -10,6 +10,7 @@ import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
 import { Skeleton } from './skeletons.js';
+import { parsePlanFile } from './plan-file.js';
 
 const $ = (id) => document.getElementById(id);
 const courseIdNow = () => window.location.hash.replace('#class-', '');
@@ -145,10 +146,14 @@ export const CoursePlan = {
     },
 
     quickForm: () => {
+        CoursePlan.fileRows = null;
         CoursePlan.shell('Quick add topics', `<p class="text-sm text-gray-600 mb-2">One topic per line. Type the time allotment, then <b>|</b>, then the contents. Example:</p>
             <pre class="text-xs bg-gray-50 border rounded p-2 mb-3 whitespace-pre-wrap">Week 1 | Walk through the syllabus and class policies
 Week 2 | Introduction to Capital Markets
 Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
+            <div class="mb-3"><input type="file" id="cpQuickFile" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden">
+                <button type="button" id="cpQuickUpload" class="w-full min-h-[48px] rounded-md border border-emerald-600 text-emerald-700 bg-white font-bold"><i class="fa-solid fa-file-arrow-up mr-1" aria-hidden="true"></i>Upload a file (.csv or .txt)</button>
+                <p class="text-[11px] text-gray-500 mt-1">One row per topic. Columns in this order: time allotment, contents, essential questions, ILOs, activities, assessments, references (only the first two are needed). In Excel: Save As CSV.</p></div>
             <textarea id="cpQuickText" rows="10" style="font-size:16px" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 focus:outline-none" placeholder="Week 1 | ..."></textarea>
             <button type="button" id="cpQuickSave" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold mt-3">Add topics</button>`);
         $('cpQuickText').focus();
@@ -161,7 +166,25 @@ Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
         catch (err) { UI.error(err.message || 'Could not save the topic.'); }
     },
 
+    quickFile: async (file) => {
+        if (!file) return;
+        if (file.size > 500000) { UI.fieldError('cpQuickUpload', 'That file is too big (500 KB at most).'); return; }
+        const rows = parsePlanFile(await file.text()).slice(0, 80);
+        if (!rows.length) { UI.fieldError('cpQuickUpload', 'No topics found in that file. Use a .csv or .txt with one topic per row.'); return; }
+        const preview = rows.map(r => r.time + ' | ' + r.contents.replace(/\s*\n\s*/g, ' / ')).join('\n');
+        CoursePlan.fileRows = { rows, preview };
+        $('cpQuickText').value = preview;
+        UI.success(`${rows.length} topics read. Check them, then tap Add topics.`);
+    },
+
     quickSave: async () => {
+        const typed = $('cpQuickText')?.value || '';
+        const fr = CoursePlan.fileRows;
+        if (fr && typed === fr.preview) {   // untouched file preview: keep every column
+            try { const r = await post('/api/plan-quick-add', { courseId: CoursePlan.courseId, lines: fr.rows }); CoursePlan.fileRows = null; CoursePlan.closeForm(); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); UI.success(`${r.added} topics added.`); }
+            catch (err) { UI.error(err.message || 'Could not add the topics.'); }
+            return;
+        }
         const lines = ($('cpQuickText')?.value || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
             const i = l.indexOf('|');
             return i < 0 ? { time: '', contents: l } : { time: l.slice(0, i).trim(), contents: l.slice(i + 1).trim() };
@@ -277,6 +300,7 @@ export const initCoursePlan = () => {
         if (t.closest('#cpAdd')) { CoursePlan.topicForm(null); return; }
         if (t.closest('#cpQuick')) { CoursePlan.quickForm(); return; }
         if (t.closest('#cpQuickSave')) { await CoursePlan.quickSave(); return; }
+        if (t.closest('#cpQuickUpload')) { $('cpQuickFile').click(); return; }
         if (t.closest('#cpSave')) { await CoursePlan.saveTopic(t.closest('#cpSave').dataset.id); return; }
         if (t.closest('#cpSylAttach')) { $('cpSylFile')?.click(); return; }
         if (t.closest('#cpSylView')) { await CoursePlan.viewSyllabus(); return; }
@@ -314,6 +338,7 @@ export const initCoursePlan = () => {
         }
     });
     document.addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'cpQuickFile') { const f = e.target.files && e.target.files[0]; e.target.value = ''; CoursePlan.quickFile(f); return; }
         if (e.target && e.target.id === 'cpSylFile') { const f = e.target.files && e.target.files[0]; e.target.value = ''; CoursePlan.attach(f); }
     });
     // Escape closes an open topic form first (UI.overlay handles that); otherwise the Course Plan page itself.

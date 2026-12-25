@@ -101,6 +101,10 @@ export default async function run(h) {
     ok('add a topic', t1.s === 201 && !!t1.j.topicId, JSON.stringify(t1.j));
     const qa = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'SP', lines: [{ time: 'Week 3 & 4', contents: 'Financial Intermediaries' }, { time: 'Week 7', contents: 'Time Value of Money' }, { time: '', contents: '' }] } });
     ok('quick add keeps order and skips empty lines', qa.s === 201 && qa.j.added === 2 && (await plan(L1)).j.topics.map(t => t.time).join('|') === 'Week 2 / 3 hours|Week 3 & 4|Week 7');
+    const qf = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'SP', lines: [{ time: 'Week 9', contents: 'Bonds', questions: 'Why bonds?', outcomes: 'Price a bond', activities: 'Drill', assessments: 'Quiz', refs: 'Text 1' }] } });
+    const qft = (await plan(L1)).j.topics.find(t => t.time === 'Week 9');
+    ok('quick add from a file keeps every column', qf.s === 201 && qft && qft.questions === 'Why bonds?' && qft.outcomes === 'Price a bond' && qft.activities === 'Drill' && qft.assessments === 'Quiz' && qft.refs === 'Text 1', JSON.stringify(qft));
+    await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: 'SP', topicId: qft && qft.topicId } });
     const ids = (await plan(L1)).j.topics.map(t => t.topicId);
     ok('a topic needs a time or contents', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'SP', questions: 'x' } })).s === 400);
     ok('edit a topic', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'SP', topicId: ids[0], time: 'Week 2', contents: 'Intro' } })).s === 200 && (await plan(L1)).j.topics[0].time === 'Week 2');

@@ -1368,3 +1368,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Rule: when replacing a CSS block, diff against the previous commit (`git diff <old> -- styles.css`) and check that only the intended lines are removed.
 - Tests: phone-check now fails if the course card shortcuts are not stacked (icon above label, >= 44px tall).
 - Deploy: site files only (v245).
+
+## Course Plan: upload a file of topics (v246)
+- What: Course Plan > Quick add has "Upload a file (.csv or .txt)". One row per topic, columns in the order of the topic form: time allotment, contents, essential questions, ILOs, activities, assessments, references (only the first two are needed). Comma, tab or `|` separated; quoted cells may hold commas and line breaks; a first row of column titles is skipped; up to 80 rows, 500 KB. The rows show as `time | contents` in the box to check; if left untouched, Add topics saves every column, if edited it saves time + contents only (as before). Excel: Save As CSV.
+- Rules: parsing is in the browser (`js/plan-file.js`, pure); `/api/plan-quick-add` now also accepts `questions, outcomes, activities, assessments, refs` per line. Syllabus attach (PDF/Word/picture) is unchanged.
+- Tests: `tools/tests/plan-file.test.mjs`, "quick add from a file keeps every column" in the Course plan Worker block. Deploy: Worker + site files (v246); no Apps Script or secret change.

@@ -72,13 +72,14 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
     if (request.method === 'POST' && path === '/api/plan-quick-add') {
         // One topic per line: "Week 3 & 4 | Financial Intermediaries" (the part before | is the time allotment).
         const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 80)
-            .map(l => ({ time: clean(l && l.time, 120), contents: clean(l && l.contents, 4000) }))
+            .map(l => ({ time: clean(l && l.time, 120), contents: clean(l && l.contents, 4000), questions: clean(l && l.questions, 4000), outcomes: clean(l && l.outcomes, 4000),
+                activities: clean(l && l.activities, 4000), assessments: clean(l && l.assessments, 4000), refs: clean(l && l.refs, 4000) }))
             .filter(l => l.time || l.contents);
         if (!lines.length) return json(corsHeaders, { error: 'Nothing to add.' }, 400);
         const first = await env.DB.prepare("SELECT COALESCE(MAX(Sort_Order), 0) AS n FROM Plan_Topics WHERE Course_ID = ?").bind(courseId).first();
         const now = new Date().toISOString();
-        await env.DB.batch(lines.map((l, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Updated_At) VALUES (?, ?, ?, ?, ?, ?)")
-            .bind(crypto.randomUUID(), courseId, first.n + i + 1, l.time, l.contents, now)));
+        await env.DB.batch(lines.map((l, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, Updated_At) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(crypto.randomUUID(), courseId, first.n + i + 1, l.time, l.contents, l.questions, l.outcomes, l.activities, l.assessments, l.refs, now)));
         return json(corsHeaders, { success: true, added: lines.length }, 201);
     }
 
