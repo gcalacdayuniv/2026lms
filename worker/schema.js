@@ -373,6 +373,12 @@ export const ensureSeatLock = once(async (env) => {
 // Online class days (the default is Onsite, no row): one row per course and date, with an optional proof picture kept in Google Drive.
 export const ensureClassModes = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Class_Modes (Course_ID TEXT NOT NULL, Date TEXT NOT NULL, Mode TEXT NOT NULL, Proof_File_ID TEXT, Updated_At TEXT, PRIMARY KEY (Course_ID, Date))").run();
+    try { await env.DB.prepare("ALTER TABLE Class_Modes ADD COLUMN Meet_Link TEXT").run(); } catch (e) { /* already there */ }
+});
+
+// Accomplishment report: the lecturer's saved details (college, department, who checks and approves), one row per lecturer.
+export const ensureReportProfile = once(async (env) => {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Profile (User_ID TEXT PRIMARY KEY, Faculty_Name TEXT, College TEXT, Department TEXT, Position TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Updated_At TEXT)").run();
 });
 
 // Course syllabus file (kept in Google Drive), learning plan topics and the date -> topic links (many to many).

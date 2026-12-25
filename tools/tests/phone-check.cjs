@@ -54,6 +54,11 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
     if (p === '/api/avatar-status') { const id = new URL(u0(req)).searchParams.get('userId'); return { success: true, avatar: null, pending: id === 'S-PEND' ? { requestId: 'AR1', newAvatar: 'https://drive.google.com/uc?id=NEW1', requestedAt: '2026-11-29T02:00:00.000Z' } : null, last: id === 'S-DEN' ? { requestId: 'AR0', status: 'Denied', reason: 'Face not clear', decidedAt: '2026-11-28T02:00:00.000Z' } : null }; }
     if (p === '/api/avatar-requests') return { success: true, requests: [{ requestId: 'AR1', userId: 'S5', name: 'Cruz, Ana <b>x</b>', studentNumber: '24-0001', program: 'BSIT 1 A', currentAvatar: 'https://drive.google.com/uc?id=OLD1', newAvatar: 'https://drive.google.com/uc?id=NEW1', requestedAt: '2026-11-29T02:00:00.000Z' }, { requestId: 'AR2', userId: 'S6', name: 'Lim, Cy', studentNumber: '24-0002', program: 'BSIT 1 B', currentAvatar: null, newAvatar: 'https://drive.google.com/uc?id=NEW2', requestedAt: '2026-11-29T03:00:00.000Z' }] };
     if (p === '/api/avatar-decide') return { success: true, status: JSON.parse(req.postData() || '{}').approve ? 'Approved' : 'Denied' };
+    if (p === '/api/report-profile') return { success: true, profile: { facultyName: '', college: '', department: '', position: '', chairName: '', chairTitle: '', deanName: '', deanTitle: '' }, suggestedName: 'ANA CRUZ' };
+    if (p === '/api/accomplishment-data') return { success: true, courses: [{ code: 'IT101', title: 'IT Fundamentals 1' }], days: [
+        { courseId: 'C1', date: '2026-11-02', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetLink: 'https://meet.google.com/abc-defg-hij', hasProof: true, topics: ['Networks <b>basics</b>'], attendanceTaken: true },
+        { courseId: 'C1', date: '2026-11-09', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetLink: '', hasProof: false, topics: [], attendanceTaken: false }] };
+    if (p === '/api/class-mode-link') return req.method() === 'POST' ? { success: true } : { success: true, link: 'https://meet.google.com/abc-defg-hij' };
     if (p === '/api/lecturer-today') return { success: true, photoRequests: 2, date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 3-A', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
@@ -884,6 +889,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.querySelector('#photoReviewModal [data-pr="AR2"] [data-pr-approve]').click()); await page.waitForTimeout(500);
     const left = await page.evaluate(() => ({ cards: document.querySelectorAll('#photoReviewModal [data-pr]').length, empty: document.getElementById('photoReviewList').textContent.includes('No photo is waiting') }));
     if (left.cards !== 0 || !left.empty) errors.push('answered photo requests stay on the review screen: ' + JSON.stringify(left));
+    // Accomplishment report screen (Admin Tools tile): days, Meet link, warnings, both buttons, escaped topic text
+    const accTile = await page.evaluate(async () => { const m = await import('/js/components-dashboard.js'); return m.DashboardComponents.renderDashboard({ role: 'lecturer', Name: 'Cruz, Ana', User_ID: 'L1', isAdmin: false }).includes('id="openAccReportBtn"'); });
+    if (!accTile) errors.push('the Admin Tools page has no Accomplishment Report tile');
+    await page.evaluate(async () => { const { AccomplishmentReport } = await import('/js/accomplishment-report.js'); AccomplishmentReport.open(); }); await page.waitForTimeout(700); await look('accomplishment report');
+    const ar = await page.evaluate(() => { const m = document.getElementById('accReportModal'); if (!m) return null; const q = (s) => [...m.querySelectorAll(s)];
+        const small = q('button, input, summary').filter(e => e.getClientRects().length && e.type !== 'hidden' && e.type !== 'checkbox' && e.getBoundingClientRect().height < 43).map(e => (e.id || e.textContent.trim().slice(0, 20)) + ':' + Math.round(e.getBoundingClientRect().height));
+        return { days: q('[data-acc-pick]').length, links: q('[data-acc-link]').length, warn: /without a screenshot/.test(m.textContent) && /without a Meet link/.test(m.textContent), word: !!m.querySelector('#accWord'), pdf: !!m.querySelector('#accPdf'), escaped: !m.querySelector('#accDays b'), small, sideways: m.scrollWidth > m.clientWidth + 1 }; });
+    if (!ar || ar.days !== 2 || ar.links !== 2 || !ar.warn || !ar.word || !ar.pdf || !ar.escaped || ar.small.length || ar.sideways) errors.push('accomplishment report screen wrong: ' + JSON.stringify(ar));
+    await page.evaluate(() => document.querySelector('#accReportModal [data-overlay-close]').click()); await page.waitForTimeout(200);
     await page.evaluate(() => document.querySelector('#photoReviewModal [data-overlay-close]').click()); await page.waitForTimeout(200);
     const tf = await page.evaluate(async () => {
         const { UI } = await import('/js/ui-feedback.js'); const t = document.getElementById('toastFeedbackToggle'); if (!t) return null;

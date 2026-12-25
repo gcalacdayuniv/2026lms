@@ -42,6 +42,7 @@ import { SiteIcon } from './site-icon.js';
 import { A11y } from './a11y.js';
 import { FormUX } from './form-ux.js';
 import { ProfilePhoto } from './profile-photo.js';
+import { AccomplishmentReport } from './accomplishment-report.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -88,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     A11y.init();
     FormUX.init();
     ProfilePhoto.init();
+    AccomplishmentReport.init();
     refreshSessionRole();
     SiteIcon.init();
 });

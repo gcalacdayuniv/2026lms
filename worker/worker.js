@@ -2,6 +2,7 @@
 import { authorize } from './auth.js';
 import { handleAttendance } from './attendance.js';
 import { handleClassModes } from './class-modes.js';
+import { handleAccomplishment } from './accomplishment.js';
 import { handleStudentToday } from './student-today.js';
 import { handleLecturerToday } from './lecturer-today.js';
 import { handleRequirements } from './requirements.js';
@@ -94,6 +95,9 @@ export default {
 
             const uploadsResponse = await handleUploads(request, env, path, url, corsHeaders, gate.user);
             if (uploadsResponse) return uploadsResponse;
+
+            const accomplishmentResponse = await handleAccomplishment(request, env, path, url, corsHeaders);
+            if (accomplishmentResponse) return accomplishmentResponse;
 
             const avatarResponse = await handleAvatar(request, env, path, url, corsHeaders, gate.user);
             if (avatarResponse) return avatarResponse;

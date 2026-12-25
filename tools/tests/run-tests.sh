@@ -29,6 +29,7 @@ step "3/4 Worker tests" node tools/tests/worker.test.mjs
 step "    participation" node tools/tests/participation.test.mjs
 step "    class grade" node tools/tests/class-grade-calc.test.mjs
 step "    plan file" node tools/tests/plan-file.test.mjs
+step "    accomplishment model" node tools/tests/accomplishment-model.test.mjs
 step "    exam sets" node tools/tests/exam-sets-count.test.mjs
 step "4/4 tailwind.css up to date" sh tools/build-css.sh --check
 for a in "$@"; do

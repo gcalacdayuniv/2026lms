@@ -1,0 +1,132 @@
+// Accomplishment report: PDF, drawn with jsPDF (loaded from a CDN when needed) from the same model as the Word file.
+// Page 1 (portrait letter) is the form and continues on more portrait pages when there are many online days; each day then gets a
+// landscape page with its screenshot.
+import { CERTIFICATION, REMINDERS } from './accomplishment-model.js';
+import { toTitle } from './accomplishment-docx.js';
+
+const URL_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+let loading = null;
+export const loadJsPdf = () => {
+    if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+    if (!loading) loading = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = URL_JSPDF;
+        s.onload = () => (window.jspdf ? resolve(window.jspdf.jsPDF) : reject(new Error('The PDF library did not load.')));
+        s.onerror = () => { loading = null; reject(new Error('Could not load the PDF library. Check the connection and try again.')); };
+        document.head.appendChild(s);
+    });
+    return loading;
+};
+
+const fmt = (t) => (t === 'png' ? 'PNG' : 'JPEG');
+
+export const buildPdf = async (model, banner, shots) => {
+    const JsPDF = await loadJsPdf();
+    const doc = new JsPDF({ unit: 'pt', format: 'letter', orientation: 'portrait' });
+    const M = 29;
+    const GRAY = [217, 217, 217];
+    const box = (x, y, w, h, gray) => { if (gray) { doc.setFillColor(...GRAY); doc.rect(x, y, w, h, 'FD'); } else doc.rect(x, y, w, h, 'S'); };
+    const txt = (t, x, y, o = {}) => { doc.setFont('helvetica', o.bold && o.italic ? 'bolditalic' : o.bold ? 'bold' : o.italic ? 'italic' : 'normal'); doc.setFontSize(o.size || 8); doc.setTextColor(...(o.color || [0, 0, 0])); doc.text(String(t), x, y, { align: o.align || 'left', baseline: 'top', maxWidth: o.maxWidth }); };
+    const lines = (t, w, size, style) => { doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size); return doc.splitTextToSize(String(t || ''), w); };
+    const bannerImg = (x, y, w) => doc.addImage(banner.bytes, fmt(banner.type), x, y, w, w * banner.h / banner.w);
+
+    // ---- header strip (banner left, title right) ----
+    const header = (W, right1, right2) => {
+        const h = 34;
+        box(M, M, W, h); doc.line(M + W * 0.595, M, M + W * 0.595, M + h);
+        bannerImg(M + 6, M + 6, 200);
+        txt(right1, M + W - 6, M + 7, { bold: true, size: 9, align: 'right' });
+        txt(right2, M + W - 6, M + 19, { italic: true, size: 5.5, align: 'right' });
+        return M + h;
+    };
+
+    // ---------- page 1: the form ----------
+    const W = 612 - 2 * M, BOTTOM = 792 - M;
+    let y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024');
+    const cols = [W * 0.217, W * 0.253, W * 0.253, W * 0.277];
+    let x = M;
+    ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].forEach((t, i) => { box(x, y, cols[i], 10, true); txt(t, x + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); x += cols[i]; });
+    y += 10;
+    const vals = [model.covered, model.college, model.department, model.faculty];
+    const vl = vals.map((v, i) => lines(v, cols[i] - 10, 9, 'bold'));
+    const vh = Math.max(...vl.map(l => l.length)) * 11 + 10;
+    x = M; vl.forEach((l, i) => { box(x, y, cols[i], vh); l.forEach((ln, k) => txt(ln, x + cols[i] / 2, y + 5 + k * 11, { bold: true, size: 9, align: 'center' })); x += cols[i]; });
+    y += vh;
+    box(M, y, W, 10, true); txt('COURSE FACILITATED:', M + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); y += 10;
+    model.courses.forEach(c => { box(M, y, 90, 12); box(M + 90, y, W - 90, 12); txt(c.code, M + 45, y + 2.5, { bold: true, italic: true, size: 7.5, align: 'center' }); txt(c.title, M + 94, y + 2.5, { bold: true, size: 7.5 }); y += 12; });
+
+    const TW = [W * 0.135, W * 0.135, W * 0.36, W * 0.37];
+    const tableHead = () => {
+        let hx = M;
+        box(hx, y, TW[0], 24, true); txt('DATES', hx + TW[0] / 2, y + 9, { bold: true, size: 7.5, align: 'center' });
+        hx += TW[0]; box(hx, y, TW[1] + TW[2], 12, true); txt('INSTRUCTIONAL TASKS', hx + (TW[1] + TW[2]) / 2, y + 3, { bold: true, size: 7.5, align: 'center' });
+        box(hx, y + 12, TW[1], 12, true); txt('COURSE CODE', hx + TW[1] / 2, y + 15, { bold: true, size: 7.5, align: 'center' });
+        box(hx + TW[1], y + 12, TW[2], 12, true); txt('SPECIFIC TASK', hx + TW[1] + TW[2] / 2, y + 15, { bold: true, size: 7.5, align: 'center' });
+        hx += TW[1] + TW[2]; box(hx, y, TW[3], 24, true); txt('OUTPUT / DELIVERABLES', hx + TW[3] / 2, y + 9, { bold: true, size: 7.5, align: 'center' });
+        y += 24;
+    };
+    tableHead();
+    const SIGN_H = 74;
+    const sign = () => {
+        const sw = W / 3, labels = ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'], who = [model.sign.prepared, model.sign.checked, model.sign.approved];
+        labels.forEach((l, i) => {
+            const sx = M + i * sw;
+            box(sx, y, sw, 10, true); txt(l, sx + 4, y + 2.5, { italic: true, size: 5.5 });
+            box(sx, y + 10, sw, SIGN_H - 10);
+            const nl = lines(who[i].name, sw - 12, 8, 'bold');
+            nl.forEach((ln, k) => txt(ln, sx + sw / 2, y + 34 + k * 9.5, { bold: true, size: 8, align: 'center' }));
+            txt(who[i].title, sx + sw / 2, y + 34 + nl.length * 9.5 + 1, { italic: true, size: 7, align: 'center', maxWidth: sw - 12 });
+        });
+        y += SIGN_H;
+    };
+    if (!model.rows.length) { box(M, y, W, 22); txt('No online classes in this period.', M + W / 2, y + 7, { italic: true, size: 8, align: 'center' }); y += 22; }
+    model.rows.forEach(r => {
+        const tl = r.tasks.map(t => lines(t, TW[2] - 22, 8));
+        const ol = lines(r.output, TW[3] - 16, 8);
+        const left = 3 * 10 + 8;
+        const h = Math.max(left, tl.reduce((a, l) => a + l.length * 10 + 3, 0) + 8, ol.length * 10 + 8);
+        if (y + h > BOTTOM - 4) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024'); tableHead(); }
+        let rx = M;
+        TW.forEach(w => { box(rx, y, w, h); rx += w; });
+        [r.date, r.time, r.section].forEach((t, k) => txt(t, M + TW[0] / 2, y + 5 + k * 10, { bold: true, size: 8, align: 'center', maxWidth: TW[0] - 6 }));
+        txt(r.courseCode, M + TW[0] + TW[1] / 2, y + 5, { size: 8, align: 'center', maxWidth: TW[1] - 6 });
+        let ty = y + 5;
+        tl.forEach(l => { doc.setFillColor(0, 0, 0); doc.circle(M + TW[0] + TW[1] + 8, ty + 4, 1.6, 'F'); l.forEach((ln, k) => txt(ln, M + TW[0] + TW[1] + 16, ty + k * 10, { size: 8 })); ty += l.length * 10 + 3; });
+        ol.forEach((ln, k) => txt(ln, M + TW[0] + TW[1] + TW[2] + 8, y + 5 + k * 10, { size: 8 }));
+        y += h;
+    });
+    y += 6;
+    if (y + SIGN_H > BOTTOM) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024') + 6; }
+    sign();
+
+    // ---------- one landscape page per online day ----------
+    model.shots.forEach((s, i) => {
+        doc.addPage('letter', 'landscape');
+        const W2 = 792 - 2 * M;
+        let yy = M;
+        const h = 34;
+        box(M, yy, W2, h); doc.line(M + W2 * 0.65, yy, M + W2 * 0.65, yy + h);
+        bannerImg(M + 6, yy + 6, 200);
+        txt('ACCOMPLISHMENT REPORT', M + W2 - 6, yy + 7, { bold: true, size: 9, align: 'right' });
+        txt('Attachment Form/ Revised form 2024', M + W2 - 6, yy + 19, { italic: true, size: 6.5, align: 'right' });
+        yy += h;
+        box(M, yy, W2, 11, true); txt('Reminders: For Teaching-Related Functions.', M + 4, yy + 3, { bold: true, italic: true, size: 6.5 }); yy += 11;
+        REMINDERS.forEach(t => { box(M, yy, W2, 11); txt('•', M + 6, yy + 3, { size: 6.5 }); txt(t, M + 14, yy + 3, { italic: true, size: 6.5 }); yy += 11; });
+        yy += 8;
+        const t1 = s.title + ' ', t2 = `(${s.time})`;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+        const w1 = doc.getTextWidth(t1), w2 = doc.getTextWidth(t2), sx = M + (W2 - w1 - w2) / 2;
+        txt(t1, sx, yy, { bold: true, size: 11 }); txt(t2, sx + w1, yy, { bold: true, size: 11, color: [255, 0, 0] });
+        yy += 18;
+        const maxW = W2, maxH = 612 - M - 48 - yy;
+        const pic = shots[i];
+        if (pic) {
+            const k = Math.min(maxW / pic.w, maxH / pic.h);
+            const w = pic.w * k, hh = pic.h * k;
+            doc.addImage(pic.bytes, fmt(pic.type), M + (W2 - w) / 2, yy, w, hh); yy += hh + 6;
+        } else { txt('No screenshot saved for this day.', M + W2 / 2, yy + 60, { italic: true, size: 10, color: [136, 136, 136], align: 'center' }); yy += 140; }
+        txt(CERTIFICATION, M, 612 - M - 28, { bold: true, size: 7 });
+        txt(model.faculty ? toTitle(model.faculty) : '', M + W2, 612 - M - 12, { bold: true, size: 8, align: 'right' });
+    });
+    return doc.output('blob');
+};

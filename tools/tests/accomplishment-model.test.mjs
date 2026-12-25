@@ -1,0 +1,18 @@
+import { coveredDates, tightTime, halfMonth, rowFor, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
+let bad = 0;
+const ok = (n, c, d) => { if (!c) { bad++; console.log('FAIL ' + n, d || ''); } };
+ok('covered dates', coveredDates('2026-10-01', '2026-10-15') === 'October 1-15, 2026' && coveredDates('2026-09-28', '2026-10-03') === 'September 28 - October 3, 2026' && coveredDates('2026-12-20', '2027-01-05') === 'December 20, 2026 - January 5, 2027' && coveredDates('2026-10-15', '2026-10-15') === 'October 15, 2026');
+ok('time like the form', tightTime('7:00 AM - 10:00 AM') === '7:00AM - 10:00AM' && tightTime('9:00 AM-6:00 PM') === '9:00AM - 6:00PM');
+ok('half month', halfMonth('2026-10-20').from === '2026-10-16' && halfMonth('2026-10-20').to === '2026-10-31' && halfMonth('2026-02-03').to === '2026-02-15' && halfMonth('2028-02-29').to === '2028-02-29');
+ok('short date', shortDate('2026-10-05') === 'Oct 5, 2026');
+const day = { courseId: 'C', date: '2026-10-15', time: '7:00 AM - 10:00 AM', courseCode: 'FINMAN 7', section: 'FM 3-10', meetLink: 'https://meet.google.com/abc', topics: ['The nature of the option market.\nSecond line'], attendanceTaken: true, hasProof: true };
+const r = rowFor(day);
+ok('row: tasks', r.tasks[0] === 'Conduct online class for FM 3-10' && r.tasks[1] === 'Log attendance during the session' && r.tasks[2] === 'The nature of the option market' && r.tasks[3] === 'Second line', JSON.stringify(r.tasks));
+ok('row: output has link, topic, attendance', r.output.includes('(https://meet.google.com/abc)') && r.output.includes('to cover the nature of the option market; second line') && r.output.includes('Logged attendance'), r.output);
+const r2 = rowFor({ ...day, topics: [], attendanceTaken: false, meetLink: '' });
+ok('row without topic, attendance or link says only what is true', r2.tasks.length === 1 && r2.output === 'Conducted a synchronous class via Google Meet.', JSON.stringify(r2));
+const rep = buildReport({ from: '2026-10-01', to: '2026-10-15', days: [day], courses: [{ code: 'FINMAN 7', title: 'Capital Market' }], profile: { college: 'CABA', department: 'FM', facultyName: 'A B', chairName: 'C', deanName: 'D' } });
+ok('report model', rep.covered === 'October 1-15, 2026' && rep.rows.length === 1 && rep.shots[0].title === 'Screen Shot of Online Class held on October 15, 2026' && rep.sign.prepared.title === 'Instructor' && rep.sign.approved.title === 'Dean');
+ok('problems listed', problems([{ ...day, meetLink: '', hasProof: false, topics: [] }], {}).length === 5 && problems([day], { college: 'a', department: 'b', chairName: 'c', deanName: 'd' }).length === 0);
+if (bad) process.exit(1);
+console.log('accomplishment model ok');
