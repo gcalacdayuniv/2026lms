@@ -1,4 +1,4 @@
-import { coveredDates, tightTime, halfMonth, rowFor, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
+import { groupByCollege, coursesOf, fileName, coveredDates, tightTime, halfMonth, rowFor, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
 let bad = 0;
 const ok = (n, c, d) => { if (!c) { bad++; console.log('FAIL ' + n, d || ''); } };
 ok('covered dates', coveredDates('2026-10-01', '2026-10-15') === 'October 1-15, 2026' && coveredDates('2026-09-28', '2026-10-03') === 'September 28 - October 3, 2026' && coveredDates('2026-12-20', '2027-01-05') === 'December 20, 2026 - January 5, 2027' && coveredDates('2026-10-15', '2026-10-15') === 'October 15, 2026');
@@ -13,6 +13,10 @@ const r2 = rowFor({ ...day, topics: [], attendanceTaken: false, meetLink: '' });
 ok('row without topic, attendance or link says only what is true', r2.tasks.length === 1 && r2.output === 'Conducted a synchronous class via Google Meet.', JSON.stringify(r2));
 const rep = buildReport({ from: '2026-10-01', to: '2026-10-15', days: [day], courses: [{ code: 'FINMAN 7', title: 'Capital Market' }], profile: { college: 'CABA', department: 'FM', facultyName: 'A B', chairName: 'C', deanName: 'D' } });
 ok('report model', rep.covered === 'October 1-15, 2026' && rep.rows.length === 1 && rep.shots[0].title === 'Screen Shot of Online Class held on October 15, 2026' && rep.sign.prepared.title === 'Instructor' && rep.sign.approved.title === 'Dean');
-ok('problems listed', problems([{ ...day, meetLink: '', hasProof: false, topics: [] }], {}).length === 5 && problems([day], { college: 'a', department: 'b', chairName: 'c', deanName: 'd' }).length === 0);
+ok('problems listed', problems([{ ...day, meetLink: '', hasProof: false, topics: [] }], {}).length === 5 && problems([day], { department: 'b', chairName: 'c', deanName: 'd' }).length === 0);
+const g = groupByCollege([{ ...day, college: 'CABA' }, { ...day, date: '2026-10-16', college: 'CCS' }, { ...day, date: '2026-10-17', college: '' }, { ...day, date: '2026-10-18', college: 'Gone' }], [{ college: 'CABA' }, { college: 'CCS' }, { college: 'CAS' }]);
+ok('days grouped per college, unassigned and unknown colleges kept apart', g.groups.length === 2 && g.groups[0].college === 'CABA' && g.groups[0].days.length === 1 && g.none.length === 2, JSON.stringify(g.groups.map(x => x.college)));
+ok('courses of a college', coursesOf([{ code: 'A', college: 'CABA' }, { code: 'B', college: 'CCS' }], 'CABA').length === 1);
+ok('file name per college', fileName('CABA', '2026-10-01', '2026-10-15', 'docx') === 'AR_CABA_October_1-15,_2026.docx', fileName('CABA', '2026-10-01', '2026-10-15', 'docx'));
 if (bad) process.exit(1);
 console.log('accomplishment model ok');

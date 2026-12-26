@@ -62,7 +62,24 @@ export const buildReport = ({ from, to, days, courses, profile }) => ({
 });
 
 export const CERTIFICATION = 'I hereby certify that the above screenshot/s/ was taken during my official schedule as lecturer of PLV are true and correct.';
-export const REMINDERS = ['Ensure clear screenshot with date and time of the conducted online class.', "Make sure that lecturer's camera is ON during the class, including when capturing screenshots."];
+// Each reminder is a list of pieces; bold pieces are drawn bold (like the form).
+export const REMINDERS = [
+    [{ t: 'Ensure ' }, { t: 'clear screenshot with date and time', b: 1 }, { t: ' of the conducted online class.' }],
+    [{ t: 'Make sure that ' }, { t: "lecturer's camera is ON", b: 1 }, { t: ' during the class, including when capturing screenshots.' }]
+];
+export const reminderText = (r) => r.map(x => x.t).join('');
+
+// One report document per college. Days are grouped by the college of their course; a day whose course has no college goes to `none`.
+// `colleges` are the saved colleges of the lecturer ({ college, department, chairName, ... }).
+export const groupByCollege = (days, colleges) => {
+    const groups = (colleges || []).map(c => ({ college: c.college, details: c, days: days.filter(d => d.college === c.college) })).filter(g => g.days.length);
+    return { groups, none: days.filter(d => !d.college || !(colleges || []).some(c => c.college === d.college)) };
+};
+
+// Courses facilitated shown in a college's document: the lecturer's courses assigned to that college.
+export const coursesOf = (courses, college) => (courses || []).filter(c => c.college === college);
+
+export const fileName = (college, from, to, ext) => `AR ${college} ${coveredDates(from, to)}.${ext}`.replace(/[^\w .,-]+/g, '').replace(/\s+/g, '_');
 
 // Missing things the lecturer should fix before printing (shown on the screen, not blocking).
 export const problems = (days, profile) => {
@@ -71,7 +88,7 @@ export const problems = (days, profile) => {
     miss('a Meet link', days.filter(d => !d.meetLink).length);
     miss('a screenshot', days.filter(d => !d.hasProof).length);
     miss('a plan topic', days.filter(d => !(d.topics || []).length).length);
-    if (!profile.college || !profile.department) out.push('College or department not filled in');
+    if (!profile.department) out.push('Department not filled in');
     if (!profile.chairName || !profile.deanName) out.push('Chairperson or dean name not filled in');
     return out;
 };

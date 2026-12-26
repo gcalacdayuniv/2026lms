@@ -376,9 +376,12 @@ export const ensureClassModes = once(async (env) => {
     try { await env.DB.prepare("ALTER TABLE Class_Modes ADD COLUMN Meet_Link TEXT").run(); } catch (e) { /* already there */ }
 });
 
-// Accomplishment report: the lecturer's saved details (college, department, who checks and approves), one row per lecturer.
+// Accomplishment report: the lecturer's saved details. Name and position once per lecturer; each college has its own department,
+// chairperson and dean (one report document per college); each course is assigned to a college.
 export const ensureReportProfile = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Profile (User_ID TEXT PRIMARY KEY, Faculty_Name TEXT, College TEXT, Department TEXT, Position TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Updated_At TEXT)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Colleges (User_ID TEXT NOT NULL, College TEXT NOT NULL, Department TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Sort_Order INTEGER, PRIMARY KEY (User_ID, College))").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Course_College (Course_ID TEXT PRIMARY KEY, College TEXT)").run();
 });
 
 // Course syllabus file (kept in Google Drive), learning plan topics and the date -> topic links (many to many).

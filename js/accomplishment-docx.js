@@ -43,7 +43,7 @@ export const buildDocx = async (model, banner, shots) => {
 
     const header = (right1, right2, W) => table([new TableRow({ children: [
         cell([para(img(banner, 400, 31), { after: 0 })], W[0]),
-        cell([para(run(right1, { bold: true, size: 9 }), { align: AlignmentType.RIGHT, after: 0 }), para(run(right2, { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], W[1])
+        cell([para(run(right1, { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run(right2, { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], W[1])
     ] })], W);
 
     // ---------- page 1: the form ----------
@@ -81,27 +81,29 @@ export const buildDocx = async (model, banner, shots) => {
 
     const sections = [{
         properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
-        children: [header('ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024', [6600, 4488]), info, courses, tasks, spacer(), signs]
+        children: [header('ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024', [7800, 3288]), info, courses, tasks, spacer(), signs]
     }];
 
-    // ---------- one landscape page per online day: the screenshot ----------
+    // ---------- one landscape page per online day: ONE table (header, reminders, title, screenshot, certification, name) like the form ----------
     const W2 = 14688;
     model.shots.forEach((s, i) => {
         const pic = shots[i];
-        const reminders = table([
-            new TableRow({ children: [cell([para(run('Reminders: For Teaching-Related Functions.', { bold: true, italics: true, size: 7 }), { after: 0 })], W2, { gray: true })] }),
-            ...REMINDERS.map(t => new TableRow({ children: [cell([para(run(t, { italics: true, size: 7 }), { bullet: true, after: 0 })], W2)] }))
-        ], [W2]);
+        const rem = (r) => para(r.map(x => run(x.t, { italics: true, bold: !!x.b, size: 8 })), { bullet: true, after: 0 });
+        const rows = [
+            new TableRow({ children: [
+                cell([para(img(banner, 400, 31), { after: 0 })], 9600),
+                cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run('Attachment Form/ Revised form 2024', { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], 5088)
+            ] }),
+            new TableRow({ children: [cell([para(run('Reminders: For Teaching-Related Functions.', { bold: true, italics: true, size: 8 }), { after: 0 })], W2, { gray: true, span: 2 })] }),
+            ...REMINDERS.map(r => new TableRow({ children: [cell([rem(r)], W2, { span: 2 })] })),
+            new TableRow({ children: [cell([para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 0 })], W2, { gray: true, span: 2 })] }),
+            new TableRow({ children: [cell([pic ? para(img(pic, 860, 430), { align: C, after: 0 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 })], W2, { span: 2 })] }),
+            new TableRow({ children: [cell([para(run(CERTIFICATION, { bold: true, size: 8 }), { after: 0 })], W2, { span: 2 })] }),
+            new TableRow({ children: [cell([para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 9 }), { align: AlignmentType.RIGHT, before: 160, after: 0 })], W2, { span: 2 })] })
+        ];
         sections.push({
             properties: { page: { size: { width: 12240, height: 15840, orientation: PageOrientation.LANDSCAPE }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
-            children: [
-                header('ACCOMPLISHMENT REPORT', 'Attachment Form/ Revised form 2024', [9600, 5088]),
-                reminders,
-                para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, before: 120, after: 60 }),
-                pic ? para(img(pic, 880, 440), { align: C, after: 60 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 }),
-                para(run(CERTIFICATION, { bold: true, size: 7 }), { after: 100 }),
-                para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 8 }), { align: AlignmentType.RIGHT, after: 0 })
-            ]
+            children: [table(rows, [9600, 5088])]
         });
     });
     const doc = new Document({ creator: 'Cloudflare LMS', title: 'Accomplishment Report', sections });

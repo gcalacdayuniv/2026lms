@@ -28,14 +28,20 @@ export default async function run(h) {
     ok('a bad or too long period is refused', (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-15&to=2026-10-01', { token: L1 })).s === 400
       && (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-01-01&to=2026-12-31', { token: L1 })).s === 400);
     ok('a lecturer cannot read another lecturer\'s report data', (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-01&to=2026-10-15', { token: l2.j.token })).s === 403);
-    // saved details
+    // saved details: name + position once, details per college, courses assigned to a college
     const pr0 = await call('GET', '/api/report-profile?lecturerId=L1', { token: L1 });
-    ok('no saved details yet: empty fields and a suggested name', pr0.s === 200 && pr0.j.profile.college === '' && typeof pr0.j.suggestedName === 'string');
-    const sv = await call('POST', '/api/report-profile', { token: L1, body: { lecturerId: 'L1', facultyName: 'GENEROSO T. CALACDAY JR., MBA', college: 'ACCOUNTANCY AND BUSINESS ADMINISTRATION', department: 'FINANCIAL MANAGEMENT DEPARTMENT', chairName: 'MARICRIS A. MALTO, MBA, CFMS', chairTitle: 'Chairperson, Financial Mgmt. Dept.', deanName: 'Angeleca SJ Villena, DBA', deanTitle: 'Dean, CABA', position: 'Instructor' } });
-    const pr1 = (await call('GET', '/api/report-profile?lecturerId=L1', { token: L1 })).j.profile;
-    ok('the details are saved and read back', sv.s === 200 && pr1.college.startsWith('ACCOUNTANCY') && pr1.chairName.startsWith('MARICRIS') && pr1.position === 'Instructor');
-    ok('saving again replaces, and the other lecturer sees none of it', (await call('POST', '/api/report-profile', { token: L1, body: { lecturerId: 'L1', college: 'CABA' } })).s === 200
-      && (await call('GET', '/api/report-profile?lecturerId=L1', { token: L1 })).j.profile.college === 'CABA'
+    ok('no saved details yet: empty fields, no colleges and a suggested name', pr0.s === 200 && pr0.j.profile.facultyName === '' && pr0.j.colleges.length === 0 && typeof pr0.j.suggestedName === 'string');
+    const col = (college, extra) => ({ college, department: 'FINANCIAL MANAGEMENT DEPARTMENT', chairName: 'MARICRIS A. MALTO, MBA, CFMS', chairTitle: 'Chairperson, Financial Mgmt. Dept.', deanName: 'Angeleca SJ Villena, DBA', deanTitle: 'Dean, CABA', ...extra });
+    const sv = await call('POST', '/api/report-profile', { token: L1, body: { lecturerId: 'L1', facultyName: 'GENEROSO T. CALACDAY JR., MBA', position: 'Instructor', colleges: [col('CABA'), col('CCS', { department: 'IT DEPARTMENT' }), col('caba')] } });
+    const pr1 = (await call('GET', '/api/report-profile?lecturerId=L1', { token: L1 })).j;
+    ok('name, position and the colleges are saved (a repeated college name is dropped)', sv.s === 200 && pr1.profile.position === 'Instructor' && pr1.colleges.length === 2 && pr1.colleges[1].department === 'IT DEPARTMENT' && pr1.colleges[0].chairName.startsWith('MARICRIS'), JSON.stringify(pr1));
+    const asg = await call('POST', '/api/report-course-college', { token: L1, body: { courseId: 'AR1', college: 'CABA' } });
+    const d2 = (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-01&to=2026-10-15', { token: L1 })).j;
+    ok('a course is assigned to a college; days and the course list carry it', asg.s === 200 && d2.days[0].college === 'CABA' && d2.courses.find(c => c.courseId === 'AR1').college === 'CABA', JSON.stringify(d2.courses));
+    ok('another lecturer cannot assign my course', (await call('POST', '/api/report-course-college', { token: l2.j.token, body: { courseId: 'AR1', college: 'X' } })).s === 403);
+    await call('POST', '/api/report-profile', { token: L1, body: { lecturerId: 'L1', facultyName: 'X', position: '', colleges: [col('CCS')] } });
+    ok('removing a college also clears it from the courses', (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-01&to=2026-10-15', { token: L1 })).j.days[0].college === '');
+    ok('saving again replaces, and the other lecturer cannot read it', (await call('GET', '/api/report-profile?lecturerId=L1', { token: L1 })).j.colleges.length === 1
       && (await call('GET', '/api/report-profile?lecturerId=L1', { token: l2.j.token })).s === 403);
     { const r = await call('GET', '/api/report-profile?lecturerId=L1', { token: s1 }); ok('a student cannot open the report details', r.s === 403, JSON.stringify(r)); }
   }
