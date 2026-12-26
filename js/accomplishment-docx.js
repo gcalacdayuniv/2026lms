@@ -53,7 +53,7 @@ export const buildDocx = async (model, banner, shots) => {
                 });
             }) });
         });
-        return new Table({ rows: trs, width: { size: total, type: WidthType.DXA }, columnWidths: widths, layout: 'fixed' });
+        return new Table({ rows: trs, width: { size: total, type: WidthType.DXA }, columnWidths: widths, layout: 'fixed', indent: { size: 0, type: WidthType.DXA } });
     };
     // the small white gap the form has between its tables (4 pt)
     const gap = () => new Paragraph({ children: [new TextRun({ text: '', size: 4 })], spacing: { before: 0, after: 0, line: 80, lineRule: LineRuleType.EXACT } });
@@ -77,8 +77,8 @@ export const buildDocx = async (model, banner, shots) => {
     const headerRows = (right2, wl, wr) => [{ cells: [cell([BANNER()], wl), cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run(right2, { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], wr)] }];
     // the form is four tables with a small gap between them: header | dates, college, courses | tasks | signatures
     const form = [
-        gridTable(headerRows('For Teaching -Related Functions/ Revised form 2024', 7800, 3288)), gap(),
         gridTable([
+            ...headerRows('For Teaching -Related Functions/ Revised form 2024', 7800, 3288),
             { cells: ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].map((t, k) => label(t, IW[k])) },
             { cells: [model.covered, model.college, model.department, model.faculty].map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], IW[k])) },
             { cells: [label('COURSE FACILITATED:', W1)] },
@@ -104,17 +104,22 @@ export const buildDocx = async (model, banner, shots) => {
     const W2 = 14688;
     model.shots.forEach((s, i) => {
         const pic = shots[i];
-        const rows = [
+        // table 1: header + reminders (connected). table 2: title, screenshot, certification and name in ONE cell.
+        const top = [
+            ...headerRows('Attachment Form/ Revised form 2024', 9600, 5088),
             { cells: [cell([para(run('Reminders: For Teaching-Related Functions.', { bold: true, italics: true, size: 8 }), { after: 0 })], W2, { gray: true })] },
-            { cells: [cell(REMINDERS.map(r => para(r.map(x => run(x.t, { italics: true, bold: !!x.b, size: 8 })), { bullet: true, after: 0 })), W2)] },
-            { cells: [cell([para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 0 })], W2, { gray: true })] },
-            { cells: [cell([pic ? para(img(pic, 860, 430), { align: C, after: 0 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 })], W2)] },
-            { cells: [cell([para(run(CERTIFICATION, { bold: true, size: 8 }), { after: 0 })], W2)] },
-            { cells: [cell([para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 9 }), { align: AlignmentType.RIGHT, before: 160, after: 0 })], W2)] }
+            { cells: [cell(REMINDERS.map(r => para(r.map(x => run(x.t, { italics: true, bold: !!x.b, size: 8 })), { bullet: true, after: 0 })), W2)] }
         ];
+        const shotCell = [
+            para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 80 }),
+            pic ? para(img(pic, 860, 410), { align: C, after: 80 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 }),
+            para(run(CERTIFICATION, { bold: true, size: 8 }), { after: 60 }),
+            para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 9 }), { align: AlignmentType.RIGHT, before: 120, after: 0 })
+        ];
+        const rows = [{ cells: [cell(shotCell, W2, { v: VerticalAlign.TOP })] }];
         sections.push({
             properties: { page: { size: { width: 12240, height: 15840, orientation: PageOrientation.LANDSCAPE }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
-            children: [gridTable(headerRows('Attachment Form/ Revised form 2024', 9600, 5088)), gap(), gridTable(rows)]
+            children: [gridTable(top), gap(), gridTable(rows)]
         });
     });
     const doc = new Document({ creator: 'Cloudflare LMS', title: 'Accomplishment Report', sections });

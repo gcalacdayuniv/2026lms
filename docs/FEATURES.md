@@ -1395,3 +1395,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## Accomplishment Report: the form's small gaps between tables (v250)
 - Correction of v249 (which removed the gaps by mistake): the form keeps a small white gap (4 pt) between its tables. Page 1 = four tables: header | covered dates, college, home dept, faculty + courses facilitated | instructional tasks | Prepared / Checked / Approved by. Annex page = header table, gap, then one table with reminders (both bullets in one cell), title, screenshot, certification and name. Same in Word and PDF.
 - Deploy: site files (v250).
+
+## Accomplishment Report: connected header, one-cell screenshot block, aligned lines (v251)
+- Page 1: the header (university name + title) is now connected to the covered dates / college / home dept / faculty table and the courses facilitated (one table); the gaps stay before the tasks table and before the signatures. Annex page: the header is connected to the reminders (one table, both bullets in one cell); after a small gap, ONE cell holds the "Screen Shot of Online Class held on ..." title, the screenshot, the "I hereby certify" line and the name. All tables have the same left and right edge (Word tables get an explicit zero indent, checked by measuring the rendered page) so the lines look seamless.
+- Deploy: site files (v251).

@@ -32,19 +32,19 @@ export const buildPdf = async (model, banner, shots) => {
 
     // ---- header strip (banner left, title right) ----
     const GAP = 4;   // the small white gap the form has between its tables
-    const header = (W, right1, right2) => {
+    const header = (W, right1, right2, connected) => {
         const h = 40, cx = M + W * 0.7;
         box(M, M, W, h); doc.line(cx, M, cx, M + h);
         bannerImg(M + 6, M + 9, 200);
         const tl = lines(right1, M + W - cx - 12, 10, 'bold');
         tl.forEach((ln, k) => txt(ln, M + W - 6, M + 4 + k * 12, { bold: true, size: 10, align: 'right' }));
         txt(right2, M + W - 6, M + 4 + tl.length * 12 + 1, { italic: true, size: 5.5, align: 'right' });
-        return M + h + GAP;
+        return M + h + (connected ? 0 : GAP);
     };
 
     // ---------- page 1: the form ----------
     const W = 612 - 2 * M, BOTTOM = 792 - M;
-    let y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024');
+    let y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024', true);
     const cols = [W * 0.217, W * 0.253, W * 0.253, W * 0.277];
     let x = M;
     ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].forEach((t, i) => { box(x, y, cols[i], 10, true); txt(t, x + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); x += cols[i]; });
@@ -112,7 +112,7 @@ export const buildPdf = async (model, banner, shots) => {
         bannerImg(M + 6, yy + 6, 200);
         txt('ACCOMPLISHMENT REPORT', M + W2 - 6, yy + 7, { bold: true, size: 10, align: 'right' });
         txt('Attachment Form/ Revised form 2024', M + W2 - 6, yy + 21, { italic: true, size: 6, align: 'right' });
-        yy += h + GAP;
+        yy += h;   // connected to the reminders
         box(M, yy, W2, 12, true); txt('Reminders: For Teaching-Related Functions.', M + 4, yy + 3, { bold: true, italic: true, size: 7 }); yy += 12;
         box(M, yy, W2, 12 * REMINDERS.length);
         REMINDERS.forEach((r) => {
@@ -121,25 +121,26 @@ export const buildPdf = async (model, banner, shots) => {
             r.forEach(p => { doc.setFont('helvetica', p.b ? 'bolditalic' : 'italic'); doc.setFontSize(7); doc.setTextColor(0, 0, 0); doc.text(p.t, rx, yy + 3, { baseline: 'top' }); rx += doc.getTextWidth(p.t); });
             yy += 12;
         });
-        box(M, yy, W2, 18, true);
+        yy += GAP;
+        // second table: title, screenshot, certification and name in ONE cell
+        const pic = shots[i];
+        const top = yy;
         const t1 = s.title + ' ', t2 = `(${s.time})`;
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
         const w1 = doc.getTextWidth(t1), w2 = doc.getTextWidth(t2), sx = M + (W2 - w1 - w2) / 2;
-        txt(t1, sx, yy + 4, { bold: true, size: 11 }); txt(t2, sx + w1, yy + 4, { bold: true, size: 11, color: [255, 0, 0] });
-        yy += 18;
-        const below = 20 + 22;   // certification row + name row
-        const maxW = W2 - 8, maxH = 612 - M - below - yy - 8;
-        const pic = shots[i];
-        let ih = 120;
+        txt(t1, sx, yy + 7, { bold: true, size: 11 }); txt(t2, sx + w1, yy + 7, { bold: true, size: 11, color: [255, 0, 0] });
+        yy += 26;
+        const below = 44;   // certification + name
+        const maxW = W2 - 12, maxH = 612 - M - below - yy - 6;
         if (pic) {
             const k = Math.min(maxW / pic.w, maxH / pic.h);
-            const w = pic.w * k; ih = pic.h * k + 8;
-            box(M, yy, W2, ih);
-            doc.addImage(pic.bytes, fmt(pic.type), M + (W2 - w) / 2, yy + 4, w, pic.h * k);
-        } else { box(M, yy, W2, ih); txt('No screenshot saved for this day.', M + W2 / 2, yy + 55, { italic: true, size: 10, color: [136, 136, 136], align: 'center' }); }
-        yy += ih;
-        box(M, yy, W2, 20); txt(CERTIFICATION, M + 4, yy + 6, { bold: true, size: 7.5 }); yy += 20;
-        box(M, yy, W2, 22); txt(model.faculty ? toTitle(model.faculty) : '', M + W2 - 40, yy + 9, { bold: true, size: 8.5, align: 'right' });
+            const w = pic.w * k;
+            doc.addImage(pic.bytes, fmt(pic.type), M + (W2 - w) / 2, yy, w, pic.h * k); yy += pic.h * k + 8;
+        } else { txt('No screenshot saved for this day.', M + W2 / 2, yy + 55, { italic: true, size: 10, color: [136, 136, 136], align: 'center' }); yy += 120; }
+        txt(CERTIFICATION, M + 6, yy + 2, { bold: true, size: 7.5 });
+        txt(model.faculty ? toTitle(model.faculty) : '', M + W2 - 40, yy + 20, { bold: true, size: 8.5, align: 'right' });
+        yy += 34;
+        box(M, top, W2, yy - top);
     });
     return doc.output('blob');
 };
