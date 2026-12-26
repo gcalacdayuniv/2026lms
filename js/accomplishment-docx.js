@@ -19,7 +19,7 @@ export const loadDocx = () => {
 // banner / shots: { bytes: Uint8Array, w, h, type: 'jpg'|'png' } (shots[i] may be null = no screenshot)
 export const buildDocx = async (model, banner, shots) => {
     const D = await loadDocx();
-    const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ImageRun, AlignmentType, ShadingType, BorderStyle, VerticalAlign, PageOrientation } = D;
+    const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ImageRun, AlignmentType, ShadingType, BorderStyle, VerticalAlign, PageOrientation, LineRuleType } = D;
     const FONT = 'Arial';
     const GRAY = 'D9D9D9';
     const line = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
@@ -55,6 +55,8 @@ export const buildDocx = async (model, banner, shots) => {
         });
         return new Table({ rows: trs, width: { size: total, type: WidthType.DXA }, columnWidths: widths, layout: 'fixed' });
     };
+    // the small white gap the form has between its tables (4 pt)
+    const gap = () => new Paragraph({ children: [new TextRun({ text: '', size: 4 })], spacing: { before: 0, after: 0, line: 80, lineRule: LineRuleType.EXACT } });
     const C = AlignmentType.CENTER;
     const BANNER = (w) => para(img(banner, 400, 31), { after: 0 });
 
@@ -72,22 +74,30 @@ export const buildDocx = async (model, banner, shots) => {
         cell([para(run(r.output, { size: 8 }))], TW[3], { v: VerticalAlign.TOP })
     ] })) : [{ cells: [cell([para(run('No online classes in this period.', { italics: true, size: 8 }), { align: C })], W1)] }];
     const sigCell = (s, w) => cell([para(run(s.name, { bold: true, size: 8 }), { align: C, before: 360, after: 0 }), para(run(s.title, { italics: true, size: 7 }), { align: C, after: 0 })], w);
-    const form = gridTable([
-        { cells: [cell([BANNER()], 7800), cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run('For Teaching -Related Functions/ Revised form 2024', { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], 3288)] },
-        { cells: ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].map((t, k) => label(t, IW[k])) },
-        { cells: [model.covered, model.college, model.department, model.faculty].map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], IW[k])) },
-        { cells: [label('COURSE FACILITATED:', W1)] },
-        ...model.courses.map(c => ({ cells: [cell([para(run(c.code, { bold: true, italics: true, size: 8 }), { align: C, after: 0 })], 1700), cell([para(run(c.title, { bold: true, size: 8 }), { after: 0 })], W1 - 1700)] })),
-        { cells: [head('DATES', TW[0], { rowSpan: 2 }), head('INSTRUCTIONAL TASKS', TW[1] + TW[2]), head('OUTPUT / DELIVERABLES', TW[3], { rowSpan: 2 })] },
-        { offset: TW[0], cells: [head('COURSE CODE', TW[1]), head('SPECIFIC TASK', TW[2])] },
-        ...taskRows,
-        { cells: ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'].map((t, k) => cell([para(run(t, { italics: true, size: 6 }), { after: 0 })], SW[k], { gray: true })) },
-        { cantSplit: true, cells: [sigCell(model.sign.prepared, SW[0]), sigCell(model.sign.checked, SW[1]), sigCell(model.sign.approved, SW[2])] }
-    ]);
+    const headerRows = (right2, wl, wr) => [{ cells: [cell([BANNER()], wl), cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run(right2, { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], wr)] }];
+    // the form is four tables with a small gap between them: header | dates, college, courses | tasks | signatures
+    const form = [
+        gridTable(headerRows('For Teaching -Related Functions/ Revised form 2024', 7800, 3288)), gap(),
+        gridTable([
+            { cells: ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].map((t, k) => label(t, IW[k])) },
+            { cells: [model.covered, model.college, model.department, model.faculty].map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], IW[k])) },
+            { cells: [label('COURSE FACILITATED:', W1)] },
+            ...model.courses.map(c => ({ cells: [cell([para(run(c.code, { bold: true, italics: true, size: 8 }), { align: C, after: 0 })], 1700), cell([para(run(c.title, { bold: true, size: 8 }), { after: 0 })], W1 - 1700)] }))
+        ]), gap(),
+        gridTable([
+            { cells: [head('DATES', TW[0], { rowSpan: 2 }), head('INSTRUCTIONAL TASKS', TW[1] + TW[2]), head('OUTPUT / DELIVERABLES', TW[3], { rowSpan: 2 })] },
+            { offset: TW[0], cells: [head('COURSE CODE', TW[1]), head('SPECIFIC TASK', TW[2])] },
+            ...taskRows
+        ]), gap(),
+        gridTable([
+            { cells: ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'].map((t, k) => cell([para(run(t, { italics: true, size: 6 }), { after: 0 })], SW[k], { gray: true })) },
+            { cantSplit: true, cells: [sigCell(model.sign.prepared, SW[0]), sigCell(model.sign.checked, SW[1]), sigCell(model.sign.approved, SW[2])] }
+        ])
+    ];
 
     const sections = [{
         properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
-        children: [form]
+        children: form
     }];
 
     // ---------- one landscape page per online day: ONE table (header, reminders, title, screenshot, certification, name) ----------
@@ -95,7 +105,6 @@ export const buildDocx = async (model, banner, shots) => {
     model.shots.forEach((s, i) => {
         const pic = shots[i];
         const rows = [
-            { cells: [cell([BANNER()], 9600), cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run('Attachment Form/ Revised form 2024', { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], 5088)] },
             { cells: [cell([para(run('Reminders: For Teaching-Related Functions.', { bold: true, italics: true, size: 8 }), { after: 0 })], W2, { gray: true })] },
             { cells: [cell(REMINDERS.map(r => para(r.map(x => run(x.t, { italics: true, bold: !!x.b, size: 8 })), { bullet: true, after: 0 })), W2)] },
             { cells: [cell([para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 0 })], W2, { gray: true })] },
@@ -105,7 +114,7 @@ export const buildDocx = async (model, banner, shots) => {
         ];
         sections.push({
             properties: { page: { size: { width: 12240, height: 15840, orientation: PageOrientation.LANDSCAPE }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
-            children: [gridTable(rows)]
+            children: [gridTable(headerRows('Attachment Form/ Revised form 2024', 9600, 5088)), gap(), gridTable(rows)]
         });
     });
     const doc = new Document({ creator: 'Cloudflare LMS', title: 'Accomplishment Report', sections });

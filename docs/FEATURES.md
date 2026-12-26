@@ -1391,3 +1391,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## Accomplishment Report: no gaps between the tables (v249)
 - Page 1 of the Word file is now ONE table (header, covered dates / college / dept / faculty, courses facilitated, tasks, Prepared / Checked / Approved by) on a shared column grid, so nothing is separated by a gap; before, each part was its own table and Word showed gaps. The annex page is one table as well, and the two reminders are two bullets in ONE cell under the grey "Reminders" row. In the PDF the signature block follows the last row directly (also on the next page if it does not fit), and the reminder bullets share one cell.
 - Tests: `report-check.cjs` (files looked at as pictures); no logic change. Deploy: site files (v249).
+
+## Accomplishment Report: the form's small gaps between tables (v250)
+- Correction of v249 (which removed the gaps by mistake): the form keeps a small white gap (4 pt) between its tables. Page 1 = four tables: header | covered dates, college, home dept, faculty + courses facilitated | instructional tasks | Prepared / Checked / Approved by. Annex page = header table, gap, then one table with reminders (both bullets in one cell), title, screenshot, certification and name. Same in Word and PDF.
+- Deploy: site files (v250).

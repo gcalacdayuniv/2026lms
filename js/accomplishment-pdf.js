@@ -31,6 +31,7 @@ export const buildPdf = async (model, banner, shots) => {
     const bannerImg = (x, y, w) => doc.addImage(banner.bytes, fmt(banner.type), x, y, w, w * banner.h / banner.w);
 
     // ---- header strip (banner left, title right) ----
+    const GAP = 4;   // the small white gap the form has between its tables
     const header = (W, right1, right2) => {
         const h = 40, cx = M + W * 0.7;
         box(M, M, W, h); doc.line(cx, M, cx, M + h);
@@ -38,7 +39,7 @@ export const buildPdf = async (model, banner, shots) => {
         const tl = lines(right1, M + W - cx - 12, 10, 'bold');
         tl.forEach((ln, k) => txt(ln, M + W - 6, M + 4 + k * 12, { bold: true, size: 10, align: 'right' }));
         txt(right2, M + W - 6, M + 4 + tl.length * 12 + 1, { italic: true, size: 5.5, align: 'right' });
-        return M + h;
+        return M + h + GAP;
     };
 
     // ---------- page 1: the form ----------
@@ -56,6 +57,7 @@ export const buildPdf = async (model, banner, shots) => {
     box(M, y, W, 10, true); txt('COURSE FACILITATED:', M + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); y += 10;
     model.courses.forEach(c => { box(M, y, 90, 12); box(M + 90, y, W - 90, 12); txt(c.code, M + 45, y + 2.5, { bold: true, italic: true, size: 7.5, align: 'center' }); txt(c.title, M + 94, y + 2.5, { bold: true, size: 7.5 }); y += 12; });
 
+    y += GAP;
     const TW = [W * 0.135, W * 0.135, W * 0.36, W * 0.37];
     const tableHead = () => {
         let hx = M;
@@ -96,6 +98,7 @@ export const buildPdf = async (model, banner, shots) => {
         ol.forEach((ln, k) => txt(ln, M + TW[0] + TW[1] + TW[2] + 8, y + 5 + k * 10, { size: 8 }));
         y += h;
     });
+    y += GAP;
     if (y + SIGN_H > BOTTOM) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024'); }
     sign();
 
@@ -109,7 +112,7 @@ export const buildPdf = async (model, banner, shots) => {
         bannerImg(M + 6, yy + 6, 200);
         txt('ACCOMPLISHMENT REPORT', M + W2 - 6, yy + 7, { bold: true, size: 10, align: 'right' });
         txt('Attachment Form/ Revised form 2024', M + W2 - 6, yy + 21, { italic: true, size: 6, align: 'right' });
-        yy += h;
+        yy += h + GAP;
         box(M, yy, W2, 12, true); txt('Reminders: For Teaching-Related Functions.', M + 4, yy + 3, { bold: true, italic: true, size: 7 }); yy += 12;
         box(M, yy, W2, 12 * REMINDERS.length);
         REMINDERS.forEach((r) => {
