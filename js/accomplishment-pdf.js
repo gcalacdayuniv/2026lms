@@ -33,10 +33,11 @@ export const buildPdf = async (model, banner, shots) => {
     // ---- header strip (banner left, title right) ----
     const GAP = 4;   // the small white gap the form has between its tables
     const header = (W, right1, right2, connected) => {
-        const h = 40, cx = M + W * 0.7;
-        box(M, M, W, h); doc.line(cx, M, cx, M + h);
-        bannerImg(M + 6, M + 9, 200);
+        const cx = M + W * 0.645;
         const tl = lines(right1, M + W - cx - 12, 10, 'bold');
+        const h = Math.max(34, 4 + tl.length * 12 + 12);
+        box(M, M, W, h); doc.line(cx, M, cx, M + h);
+        bannerImg(M + 6, M + (h - 16) / 2, 200);
         tl.forEach((ln, k) => txt(ln, M + W - 6, M + 4 + k * 12, { bold: true, size: 10, align: 'right' }));
         txt(right2, M + W - 6, M + 4 + tl.length * 12 + 1, { italic: true, size: 5.5, align: 'right' });
         return M + h + (connected ? 0 : GAP);
@@ -45,7 +46,7 @@ export const buildPdf = async (model, banner, shots) => {
     // ---------- page 1: the form ----------
     const W = 612 - 2 * M, BOTTOM = 792 - M;
     let y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024', true);
-    const cols = [W * 0.217, W * 0.253, W * 0.253, W * 0.277];
+    const cols = [W * 0.215, W * 0.215, W * 0.215, W * 0.355];   // lines line up with the header split and the course code column
     let x = M;
     ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].forEach((t, i) => { box(x, y, cols[i], 10, true); txt(t, x + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); x += cols[i]; });
     y += 10;
@@ -55,10 +56,10 @@ export const buildPdf = async (model, banner, shots) => {
     x = M; vl.forEach((l, i) => { box(x, y, cols[i], vh); l.forEach((ln, k) => txt(ln, x + cols[i] / 2, y + 5 + k * 11, { bold: true, size: 9, align: 'center' })); x += cols[i]; });
     y += vh;
     box(M, y, W, 10, true); txt('COURSE FACILITATED:', M + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); y += 10;
-    model.courses.forEach(c => { box(M, y, 90, 12); box(M + 90, y, W - 90, 12); txt(c.code, M + 45, y + 2.5, { bold: true, italic: true, size: 7.5, align: 'center' }); txt(c.title, M + 94, y + 2.5, { bold: true, size: 7.5 }); y += 12; });
+    model.courses.forEach(c => { const cw = W * 0.215; box(M, y, cw, 12); box(M + cw, y, W - cw, 12); txt(c.code, M + cw / 2, y + 2.5, { bold: true, italic: true, size: 7.5, align: 'center' }); txt(c.title, M + cw + 4, y + 2.5, { bold: true, size: 7.5 }); y += 12; });
 
     y += GAP;
-    const TW = [W * 0.135, W * 0.135, W * 0.36, W * 0.37];
+    const TW = [W * 0.153, W * 0.157, W * 0.307, W * 0.383];
     const tableHead = () => {
         let hx = M;
         box(hx, y, TW[0], 24, true); txt('DATES', hx + TW[0] / 2, y + 9, { bold: true, size: 7.5, align: 'center' });
@@ -71,9 +72,9 @@ export const buildPdf = async (model, banner, shots) => {
     tableHead();
     const SIGN_H = 74;
     const sign = () => {
-        const sw = W / 3, labels = ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'], who = [model.sign.prepared, model.sign.checked, model.sign.approved];
+        const sws = [W * 0.31, W * 0.307, W * 0.383], labels = ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'], who = [model.sign.prepared, model.sign.checked, model.sign.approved];
         labels.forEach((l, i) => {
-            const sx = M + i * sw;
+            const sw = sws[i], sx = M + sws.slice(0, i).reduce((a, b) => a + b, 0);
             box(sx, y, sw, 10, true); txt(l, sx + 4, y + 2.5, { italic: true, size: 5.5 });
             box(sx, y + 10, sw, SIGN_H - 10);
             const nl = lines(who[i].name, sw - 12, 8, 'bold');
@@ -122,25 +123,25 @@ export const buildPdf = async (model, banner, shots) => {
             yy += 12;
         });
         yy += GAP;
-        // second table: title, screenshot, certification and name in ONE cell
+        // second table, three rows: grey title row | screenshot | certification + name
         const pic = shots[i];
-        const top = yy;
         const t1 = s.title + ' ', t2 = `(${s.time})`;
+        box(M, yy, W2, 18, true);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
         const w1 = doc.getTextWidth(t1), w2 = doc.getTextWidth(t2), sx = M + (W2 - w1 - w2) / 2;
-        txt(t1, sx, yy + 7, { bold: true, size: 11 }); txt(t2, sx + w1, yy + 7, { bold: true, size: 11, color: [255, 0, 0] });
-        yy += 26;
-        const below = 44;   // certification + name
-        const maxW = W2 - 12, maxH = 612 - M - below - yy - 6;
+        txt(t1, sx, yy + 4, { bold: true, size: 11 }); txt(t2, sx + w1, yy + 4, { bold: true, size: 11, color: [255, 0, 0] });
+        yy += 18;
+        const below = 36;
+        const maxW = W2 - 12, maxH = 612 - M - below - yy - 8;
         if (pic) {
             const k = Math.min(maxW / pic.w, maxH / pic.h);
-            const w = pic.w * k;
-            doc.addImage(pic.bytes, fmt(pic.type), M + (W2 - w) / 2, yy, w, pic.h * k); yy += pic.h * k + 8;
-        } else { txt('No screenshot saved for this day.', M + W2 / 2, yy + 55, { italic: true, size: 10, color: [136, 136, 136], align: 'center' }); yy += 120; }
-        txt(CERTIFICATION, M + 6, yy + 2, { bold: true, size: 7.5 });
-        txt(model.faculty ? toTitle(model.faculty) : '', M + W2 - 40, yy + 20, { bold: true, size: 8.5, align: 'right' });
-        yy += 34;
-        box(M, top, W2, yy - top);
+            const w = pic.w * k, ih = pic.h * k + 8;
+            box(M, yy, W2, ih);
+            doc.addImage(pic.bytes, fmt(pic.type), M + (W2 - w) / 2, yy + 4, w, pic.h * k); yy += ih;
+        } else { box(M, yy, W2, 120); txt('No screenshot saved for this day.', M + W2 / 2, yy + 55, { italic: true, size: 10, color: [136, 136, 136], align: 'center' }); yy += 120; }
+        box(M, yy, W2, below);
+        txt(CERTIFICATION, M + 6, yy + 5, { bold: true, size: 7.5 });
+        txt(model.faculty ? toTitle(model.faculty) : '', M + W2 - 40, yy + 21, { bold: true, size: 8.5, align: 'right' });
     });
     return doc.output('blob');
 };

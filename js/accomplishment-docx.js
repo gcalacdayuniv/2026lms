@@ -62,9 +62,10 @@ export const buildDocx = async (model, banner, shots) => {
 
     // ---------- page 1: the form, ONE table ----------
     const W1 = 11088;
-    const IW = [2400, 2800, 2800, 3088];
-    const TW = [1750, 1300, 3950, 4088];
-    const SW = [3696, 3696, 3696];
+    // column lines of the form (as fractions of the width) line up between the tables: 21.5% | 43% | 64.5% on top, 31% | 61.7% below
+    const IW = [2384, 2384, 2384, 3936];
+    const TW = [1696, 1741, 3404, 4247];
+    const SW = [3437, 3404, 4247];
     const head = (t, w, o = {}) => cell([para(run(t, { bold: true, size: 8 }), { align: C, after: 0 })], w, { gray: true, ...o });
     const label = (t, w) => cell([para(run(t, { bold: true, italics: true, size: 6 }), { after: 0 })], w, { gray: true });
     const taskRows = model.rows.length ? model.rows.map(r => ({ cantSplit: true, cells: [
@@ -78,11 +79,11 @@ export const buildDocx = async (model, banner, shots) => {
     // the form is four tables with a small gap between them: header | dates, college, courses | tasks | signatures
     const form = [
         gridTable([
-            ...headerRows('For Teaching -Related Functions/ Revised form 2024', 7800, 3288),
+            ...headerRows('For Teaching -Related Functions/ Revised form 2024', 7152, 3936),
             { cells: ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].map((t, k) => label(t, IW[k])) },
             { cells: [model.covered, model.college, model.department, model.faculty].map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], IW[k])) },
             { cells: [label('COURSE FACILITATED:', W1)] },
-            ...model.courses.map(c => ({ cells: [cell([para(run(c.code, { bold: true, italics: true, size: 8 }), { align: C, after: 0 })], 1700), cell([para(run(c.title, { bold: true, size: 8 }), { after: 0 })], W1 - 1700)] }))
+            ...model.courses.map(c => ({ cells: [cell([para(run(c.code, { bold: true, italics: true, size: 8 }), { align: C, after: 0 })], IW[0]), cell([para(run(c.title, { bold: true, size: 8 }), { after: 0 })], W1 - IW[0])] }))
         ]), gap(),
         gridTable([
             { cells: [head('DATES', TW[0], { rowSpan: 2 }), head('INSTRUCTIONAL TASKS', TW[1] + TW[2]), head('OUTPUT / DELIVERABLES', TW[3], { rowSpan: 2 })] },
@@ -110,13 +111,11 @@ export const buildDocx = async (model, banner, shots) => {
             { cells: [cell([para(run('Reminders: For Teaching-Related Functions.', { bold: true, italics: true, size: 8 }), { after: 0 })], W2, { gray: true })] },
             { cells: [cell(REMINDERS.map(r => para(r.map(x => run(x.t, { italics: true, bold: !!x.b, size: 8 })), { bullet: true, after: 0 })), W2)] }
         ];
-        const shotCell = [
-            para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 80 }),
-            pic ? para(img(pic, 860, 410), { align: C, after: 80 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 }),
-            para(run(CERTIFICATION, { bold: true, size: 8 }), { after: 60 }),
-            para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 9 }), { align: AlignmentType.RIGHT, before: 120, after: 0 })
+        const rows = [
+            { cells: [cell([para([run(s.title + ' ', { bold: true, size: 11 }), run(`(${s.time})`, { bold: true, size: 11, color: 'FF0000' })], { align: C, after: 0 })], W2, { gray: true })] },
+            { cells: [cell([pic ? para(img(pic, 860, 400), { align: C, after: 0 }) : para(run('No screenshot saved for this day.', { italics: true, size: 10, color: '888888' }), { align: C, before: 600, after: 600 })], W2)] },
+            { cells: [cell([para(run(CERTIFICATION, { bold: true, size: 8 }), { after: 0 }), para(run(model.faculty ? toTitle(model.faculty) : '', { bold: true, size: 9 }), { align: AlignmentType.RIGHT, before: 120, after: 0 })], W2)] }
         ];
-        const rows = [{ cells: [cell(shotCell, W2, { v: VerticalAlign.TOP })] }];
         sections.push({
             properties: { page: { size: { width: 12240, height: 15840, orientation: PageOrientation.LANDSCAPE }, margin: { top: 576, bottom: 576, left: 576, right: 576 } } },
             children: [gridTable(top), gap(), gridTable(rows)]

@@ -1399,3 +1399,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## Accomplishment Report: connected header, one-cell screenshot block, aligned lines (v251)
 - Page 1: the header (university name + title) is now connected to the covered dates / college / home dept / faculty table and the courses facilitated (one table); the gaps stay before the tasks table and before the signatures. Annex page: the header is connected to the reminders (one table, both bullets in one cell); after a small gap, ONE cell holds the "Screen Shot of Online Class held on ..." title, the screenshot, the "I hereby certify" line and the name. All tables have the same left and right edge (Word tables get an explicit zero indent, checked by measuring the rendered page) so the lines look seamless.
 - Deploy: site files (v251).
+
+## Accomplishment Report: column lines line up, annex in three cells (v252)
+- Page 1 column lines now line up between the tables like the form (fractions of the table width): header split = faculty name column (64.5%); covered dates | college = course code | course title (21.5%); college | home dept (43%); tasks: dates 15.3%, course code 31%, specific task 61.7%; the Prepared | Checked | Approved lines are the same 31% and 61.7%. Word and PDF.
+- Annex page: header + reminders connected; after a gap one table of three cells: grey "Screen Shot of Online Class held on ..." row, the screenshot, then "I hereby certify ..." and the name in one cell.
+- Deploy: site files (v252).
