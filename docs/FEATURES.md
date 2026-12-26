@@ -1387,3 +1387,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Data: `Report_Colleges` (per lecturer), `Report_Course_College` (course -> college), name + position stay in `Report_Profile`; removing a college clears it from the lecturer's courses. Routes: `/api/report-profile` (now `colleges`), `/api/report-course-college`, `/api/accomplishment-data` (each day carries `college`; `courses` carries `courseId`, `college`). A v247 single-college profile still shows as one college.
 - Tests: worker block `accomplishment.mjs`, `accomplishment-model.test.mjs` (grouping, file name), phone-check (college groups, course select, buttons), `report-check.cjs` (Word + PDF pictures looked at).
 - Deploy: Worker + site files (v248).
+
+## Accomplishment Report: no gaps between the tables (v249)
+- Page 1 of the Word file is now ONE table (header, covered dates / college / dept / faculty, courses facilitated, tasks, Prepared / Checked / Approved by) on a shared column grid, so nothing is separated by a gap; before, each part was its own table and Word showed gaps. The annex page is one table as well, and the two reminders are two bullets in ONE cell under the grey "Reminders" row. In the PDF the signature block follows the last row directly (also on the next page if it does not fit), and the reminder bullets share one cell.
+- Tests: `report-check.cjs` (files looked at as pictures); no logic change. Deploy: site files (v249).

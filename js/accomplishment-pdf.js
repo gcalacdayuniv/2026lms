@@ -96,8 +96,7 @@ export const buildPdf = async (model, banner, shots) => {
         ol.forEach((ln, k) => txt(ln, M + TW[0] + TW[1] + TW[2] + 8, y + 5 + k * 10, { size: 8 }));
         y += h;
     });
-    y += 6;
-    if (y + SIGN_H > BOTTOM) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024') + 6; }
+    if (y + SIGN_H > BOTTOM) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024'); }
     sign();
 
     // ---------- one landscape page per online day: ONE table like the form ----------
@@ -112,10 +111,11 @@ export const buildPdf = async (model, banner, shots) => {
         txt('Attachment Form/ Revised form 2024', M + W2 - 6, yy + 21, { italic: true, size: 6, align: 'right' });
         yy += h;
         box(M, yy, W2, 12, true); txt('Reminders: For Teaching-Related Functions.', M + 4, yy + 3, { bold: true, italic: true, size: 7 }); yy += 12;
-        REMINDERS.forEach(r => {
-            box(M, yy, W2, 12); doc.setFillColor(0, 0, 0); doc.circle(M + 8, yy + 6, 1.5, 'F');
+        box(M, yy, W2, 12 * REMINDERS.length);
+        REMINDERS.forEach((r) => {
+            doc.setFillColor(0, 0, 0); doc.circle(M + 8, yy + 6, 1.5, 'F');
             let rx = M + 16;
-            r.forEach(p => { const st = p.b ? 'bolditalic' : 'italic'; doc.setFont('helvetica', st); doc.setFontSize(7); doc.setTextColor(0, 0, 0); doc.text(p.t, rx, yy + 3, { baseline: 'top' }); rx += doc.getTextWidth(p.t); });
+            r.forEach(p => { doc.setFont('helvetica', p.b ? 'bolditalic' : 'italic'); doc.setFontSize(7); doc.setTextColor(0, 0, 0); doc.text(p.t, rx, yy + 3, { baseline: 'top' }); rx += doc.getTextWidth(p.t); });
             yy += 12;
         });
         box(M, yy, W2, 18, true);
