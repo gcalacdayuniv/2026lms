@@ -1,5 +1,5 @@
 // js/course-class.js
-import { apiFetch, AppState } from './globals.js';
+import { apiFetch, apiPost, AppState } from './globals.js';
 import { Components, getLoadableAvatarSrc } from './components.js';
 import { CourseAttendance } from './course-attendance.js';
 import { RosterTools } from './course-roster-tools.js';
@@ -612,6 +612,7 @@ const openEditClass = async (btn) => {
                 </div>
                 ${classIdentityBlock({ course: 'ecTargetCourse', year: 'ecTargetYear', section: 'ecTargetSection' }, { course: d.targetCourse, year: d.targetYear, section: d.targetSection }, { field: FIELD, label: LABEL })}
                 <button type="submit" id="ecSaveBtn" data-course-id="${escapeHtml(d.courseId)}" class="w-full bg-blue-600 text-white py-2.5 px-4 rounded-md hover:bg-blue-700 shadow-sm font-bold transition-colors">Save changes</button>
+                <button type="button" id="ecDeleteBtn" data-course-id="${escapeHtml(d.courseId)}" class="w-full min-h-[44px] mt-2 border border-red-300 text-red-700 bg-white rounded-md font-bold"><i class="fa-solid fa-trash mr-1" aria-hidden="true"></i>Delete this class for good</button>
             </form>` });
     fillClassCourseOptions('ecTargetCourse', d.targetCourse || '');
     loadUnitSelect(d.courseId);
@@ -667,7 +668,38 @@ const saveEditClass = async (form) => {
     }
 };
 
+// Delete a class (meant for test classes) with all its data. The lecturer's password confirms it.
+const askDeleteClass = (courseId) => {
+    const o = UI.overlay({
+        id: 'deleteClassModal', label: 'Delete this class', z: 200,
+        html: `<div class="p-4 max-w-md mx-auto"><h3 class="text-lg font-black text-red-700 mb-2">Delete this class for good?</h3>
+            <p class="text-sm text-gray-700 mb-3">This removes the class and everything in it: students in the class, attendance, scores, uploads, groups, notes, exams given to it, the course plan, online class days and their screenshots. It cannot be undone. Your exams in the exam bank stay.</p>
+            <label class="block text-xs font-bold text-gray-600 mb-3" for="dcPassword">Your password<input id="dcPassword" type="password" autocomplete="current-password" style="font-size:16px" class="min-h-[44px] mt-1 w-full px-3 border border-gray-300 rounded-lg text-base font-normal"></label>
+            <div class="grid grid-cols-2 gap-2"><button type="button" data-overlay-close class="min-h-[48px] rounded-md border border-gray-300 bg-white font-bold text-gray-700">Cancel</button>
+            <button type="button" id="dcConfirm" class="min-h-[48px] rounded-md bg-red-600 text-white font-bold">Delete class</button></div></div>`
+    });
+    const pw = document.getElementById('dcPassword');
+    pw.focus();
+    const go = async () => {
+        const btn = document.getElementById('dcConfirm');
+        if (!pw.value) { UI.fieldError(pw, 'Enter your password to confirm.'); return; }
+        btn.disabled = true;
+        try {
+            const r = await apiPost('/api/delete-course', { courseId, password: pw.value });
+            o.close(); closeEditClass();
+            try { localStorage.removeItem(classCacheKey(courseId)); } catch (e) { /* storage blocked */ }
+            document.dispatchEvent(new CustomEvent('course-deleted', { detail: { courseId } }));
+            window.location.hash = 'dashboard';
+            UI.success(r.driveNote ? `Class deleted. ${r.driveNote}` : 'Class deleted.', r.driveNote ? 8000 : undefined);
+        } catch (err) { btn.disabled = false; UI.fieldError(pw, err.message || 'Could not delete the class.'); }
+    };
+    document.getElementById('dcConfirm').addEventListener('click', go);
+    pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+};
+
 document.addEventListener('click', (e) => {
+    const del = e.target.closest('#ecDeleteBtn');
+    if (del) { askDeleteClass(del.dataset.courseId); return; }
     const btn = e.target.closest('#editRoomBtn');
     if (btn) { openEditClass(btn); return; }
     if (e.target.closest('#closeEditClassBtn')) closeEditClass();

@@ -38,6 +38,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | auth.js | token sign/verify, `RULES`, `OWNER_SQL`, ownership checks |
 | accounts.js | register, login/logout, password change + reset (emails temp password via GAS), prefs, current term, profile/admin edit, user list/status, year-level advance |
 | courses.js | programs, courses CRUD/duplicate/archive, enroll/join/invite, roster, student details, notes, `/api/group-members` |
+| course-delete.js | `POST /api/delete-course`: lecturer deletes a class and all its data (password confirm, Drive files to the bin); a new table with a `Course_ID` column is swept automatically |
 | seats.js | Seat Plan: `/api/set-seat` (no duplicate seats, lock), `/api/auto-seat` (eye group then last name; `planSeats`) |
 | groups.js | group sets: `/api/group-sets`, `group-set(-create/-rename/-delete/-save)`, `student-groups`; `groupNameIn()` used by uploads |
 | attendance.js | attendance dates, no-class days, attendance records, participation points |

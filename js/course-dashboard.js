@@ -486,6 +486,13 @@ document.addEventListener('click', async (e) => {
     }
 });
 
+// a class was deleted from its Edit class screen: forget it in the list that is already loaded
+document.addEventListener('course-deleted', (e) => {
+    const data = CourseDashboard.lecturerData;
+    if (data && data.courses) data.courses = data.courses.filter(c => c.Course_ID !== e.detail.courseId);
+    if (CourseDashboard.repaintLecturer) CourseDashboard.repaintLecturer();
+});
+
 export const CourseDashboard = {
     view: 'active',   // 'active' = My classes, 'archived' = Archived classes (a separate list, grouped by academic year and term)
 
