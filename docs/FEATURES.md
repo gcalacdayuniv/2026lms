@@ -1436,3 +1436,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 
 ## Report libraries served from the app (v258)
 - The PDF (jsPDF 2.5.1) and Word (docx 8.5.0) libraries are now kept in `vendor/jspdf` and `vendor/docx` and loaded from the app itself first; the CDN is only a spare. Fixes "could not load the PDF library" on networks that block cdnjs/jsdelivr. run-tests checks the files exist. Deploy: site files (v258).
+
+## AI instruction for the Course Plan import file (v259)
+- Course Plan > Quick add topics > "Copy AI instruction" copies `js/plan-ai-prompt.js` (same text in `docs/AI-PLAN-PROMPT.md`). The lecturer pastes it into any AI with a syllabus file; the AI returns `course-plan.csv` with the 9 columns `plan-file.js` reads (time, contents, questions, outcomes, activities, assessments, references, report_task, report_output). Exam weeks are rows with only time and contents. The AI is told that the attendance task, recitation and quizzes are added by the LMS and to put `{link}` once in the output. Then "Upload a file" reads it.
+- Tested with the layout of the FINMAN 7 syllabus (merged weeks, bullets, exam week) in `plan-file.test.mjs`. Deploy: site files (v259).

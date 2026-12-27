@@ -11,6 +11,7 @@ import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
 import { Skeleton } from './skeletons.js';
 import { parsePlanFile } from './plan-file.js';
+import { AI_PLAN_PROMPT } from './plan-ai-prompt.js';
 
 const $ = (id) => document.getElementById(id);
 const courseIdNow = () => window.location.hash.replace('#class-', '');
@@ -186,12 +187,28 @@ export const CoursePlan = {
         m.querySelector('textarea').focus();
     },
 
+    // Copies the instruction for any AI that turns a syllabus into the import file. Falls back to a box to copy by hand.
+    copyAiPrompt: async () => {
+        try { await navigator.clipboard.writeText(AI_PLAN_PROMPT); UI.success('Copied. Paste it into any AI together with your syllabus, then upload the CSV file it gives you.', 6000); return; }
+        catch (e) { /* clipboard blocked: show the text instead */ }
+        const o = UI.overlay({
+            id: 'cpAiPromptModal', label: 'AI instruction', z: 260,
+            html: `<div class="p-4 max-w-2xl mx-auto"><h3 class="font-black text-gray-900 mb-2">AI instruction</h3><p class="text-xs text-gray-500 mb-2">Select all, copy, and paste it into any AI with your syllabus.</p>
+                <textarea id="cpAiPromptText" aria-label="AI instruction text" readonly rows="16" class="w-full border border-gray-300 rounded-md p-2 text-xs font-mono"></textarea>
+                <button type="button" data-overlay-close class="mt-3 min-h-[44px] px-4 rounded-lg bg-gray-100 font-bold text-gray-700">Close</button></div>`
+        });
+        const ta = $('cpAiPromptText'); if (ta) { ta.value = AI_PLAN_PROMPT; ta.focus(); ta.select(); }
+        return o;
+    },
+
     quickForm: () => {
         CoursePlan.fileRows = null;
         CoursePlan.shell('Quick add topics', `<p class="text-sm text-gray-600 mb-2">One topic per line. Type the time allotment, then <b>|</b>, then the contents. Example:</p>
             <pre class="text-xs bg-gray-50 border rounded p-2 mb-3 whitespace-pre-wrap">Week 1 | Walk through the syllabus and class policies
 Week 2 | Introduction to Capital Markets
 Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
+            <div class="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200"><p class="text-xs text-gray-700 mb-2"><b>Have a syllabus?</b> Copy the instruction, paste it into any AI (ChatGPT, Gemini, Claude) with your syllabus file, then upload the CSV file it gives you below.</p>
+                <button type="button" id="cpAiCopy" class="w-full min-h-[48px] rounded-md border border-emerald-600 text-emerald-700 bg-white font-bold"><i class="fa-regular fa-copy mr-1" aria-hidden="true"></i>Copy AI instruction</button></div>
             <div class="mb-3"><input type="file" id="cpQuickFile" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden">
                 <button type="button" id="cpQuickUpload" class="w-full min-h-[48px] rounded-md border border-emerald-600 text-emerald-700 bg-white font-bold"><i class="fa-solid fa-file-arrow-up mr-1" aria-hidden="true"></i>Upload a file (.csv or .txt)</button>
                 <p class="text-[11px] text-gray-500 mt-1">One row per topic. Columns in this order: time allotment, contents, essential questions, ILOs, activities, assessments, references, report task, report output (only the first two are needed). In Excel: Save As CSV.</p></div>
@@ -341,6 +358,7 @@ export const initCoursePlan = () => {
         if (t.closest('#cpAdd')) { CoursePlan.topicForm(null); return; }
         if (t.closest('#cpQuick')) { CoursePlan.quickForm(); return; }
         if (t.closest('#cpQuickSave')) { await CoursePlan.quickSave(); return; }
+        if (t.closest('#cpAiCopy')) { await CoursePlan.copyAiPrompt(); return; }
         if (t.closest('#cpQuickUpload')) { $('cpQuickFile').click(); return; }
         if (t.closest('#cpSave')) { await CoursePlan.saveTopic(t.closest('#cpSave').dataset.id); return; }
         if (t.closest('#cpTplUse')) { await CoursePlan.useTemplate(); return; }
