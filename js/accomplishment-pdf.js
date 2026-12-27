@@ -1,20 +1,26 @@
-// Accomplishment report: PDF, drawn with jsPDF (loaded from a CDN when needed) from the same model as the Word file.
+// Accomplishment report: PDF, drawn with jsPDF (own copy in vendor/, CDN as a spare) from the same model as the Word file.
 // Page 1 (portrait letter) is the form and continues on more portrait pages when there are many online days; each day then gets a
 // landscape page with its screenshot.
 import { CERTIFICATION, REMINDERS } from './accomplishment-model.js';
 import { toTitle } from './accomplishment-docx.js';
 
-const URL_JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+// Own copy first (vendor/jspdf, works when a CDN is blocked), the CDN only as a spare.
+const URLS_JSPDF = ['vendor/jspdf/jspdf.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
 let loading = null;
+const addScript = (src) => new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => (window.jspdf ? resolve() : reject(new Error('bad file')));
+    s.onerror = () => { s.remove(); reject(new Error('not reachable')); };
+    document.head.appendChild(s);
+});
 export const loadJsPdf = () => {
     if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
-    if (!loading) loading = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = URL_JSPDF;
-        s.onload = () => (window.jspdf ? resolve(window.jspdf.jsPDF) : reject(new Error('The PDF library did not load.')));
-        s.onerror = () => { loading = null; reject(new Error('Could not load the PDF library. Check the connection and try again.')); };
-        document.head.appendChild(s);
-    });
+    if (!loading) loading = (async () => {
+        for (const u of URLS_JSPDF) { try { await addScript(u); return window.jspdf.jsPDF; } catch (e) { /* try the next one */ } }
+        loading = null;
+        throw new Error('Could not load the PDF library. Check the connection and try again.');
+    })();
     return loading;
 };
 

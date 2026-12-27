@@ -1,18 +1,24 @@
-// Accomplishment report: Word file (.docx), drawn from the model of accomplishment-model.js with the `docx` library (loaded from a CDN when needed).
+// Accomplishment report: Word file (.docx), drawn from the model of accomplishment-model.js with the `docx` library (own copy in vendor/, CDN as a spare).
 // Page 1 (portrait) is the form; each online day then gets a landscape page with its screenshot. Layout follows the faculty's revised 2024 form.
 import { CERTIFICATION, REMINDERS } from './accomplishment-model.js';
 
-const DOCX_URLS = ['https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'];
+// Own copy first (vendor/docx, works when a CDN is blocked), the CDN only as a spare.
+const DOCX_URLS = ['vendor/docx/docx.umd.js', 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js'];
 let loading = null;
+const addScript = (src) => new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => (window.docx ? resolve() : reject(new Error('bad file')));
+    s.onerror = () => { s.remove(); reject(new Error('not reachable')); };
+    document.head.appendChild(s);
+});
 export const loadDocx = () => {
     if (window.docx) return Promise.resolve(window.docx);
-    if (!loading) loading = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = DOCX_URLS[0];
-        s.onload = () => (window.docx ? resolve(window.docx) : reject(new Error('The Word library did not load.')));
-        s.onerror = () => { loading = null; reject(new Error('Could not load the Word library. Check the connection and try again.')); };
-        document.head.appendChild(s);
-    });
+    if (!loading) loading = (async () => {
+        for (const u of DOCX_URLS) { try { await addScript(u); return window.docx; } catch (e) { /* try the next one */ } }
+        loading = null;
+        throw new Error('Could not load the Word library. Check the connection and try again.');
+    })();
     return loading;
 };
 

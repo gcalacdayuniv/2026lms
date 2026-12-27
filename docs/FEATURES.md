@@ -1433,3 +1433,6 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - A class's Course Plan page has "Reusable plans" (pick one, "Use this plan in this class": the class gets its OWN copy, replacing its topics after a confirmation; changes later do not flow back) and "Keep this plan as a reusable plan". Routes in `worker/plan-templates.js`: `GET /api/plan-templates`, `POST /api/plan-template` (create/rename), `/api/plan-template-delete`, `/api/plan-apply`, `/api/plan-save-as-template`.
 - The accomplishment report still reads the class's own topics and the dates linked to them, so the report task / output typed once in the reusable plan arrive with the copy.
 - Tests: worker block `plan-templates.mjs`, phone-check (Course Plans screen). Deploy: Worker + site files (v257). No secrets.
+
+## Report libraries served from the app (v258)
+- The PDF (jsPDF 2.5.1) and Word (docx 8.5.0) libraries are now kept in `vendor/jspdf` and `vendor/docx` and loaded from the app itself first; the CDN is only a spare. Fixes "could not load the PDF library" on networks that block cdnjs/jsdelivr. run-tests checks the files exist. Deploy: site files (v258).
