@@ -41,18 +41,42 @@ export const meetUrl = (id) => (id ? `https://meet.google.com/${id}` : '');
 // "A", "A and B", "A, B and C"
 const joinList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
+// When one report row covers several topics (two weeks taught in one online day) their lines often start the same way
+// ("Discuss ...", "Facilitate an interactive discussion on ..."). Exact repeats are dropped, and lines that start with the same word
+// are merged into one: the words they share once, then what differs joined with commas and "and".
+export const mergeSimilar = (list) => {
+    const seen = new Set(), items = [];
+    list.map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(x => { const k = x.toLowerCase(); if (!seen.has(k)) { seen.add(k); items.push(x); } });
+    const groups = [];
+    items.forEach(x => {
+        const w = x.split(' ')[0].toLowerCase();
+        const g = groups.find(q => q.w === w);
+        if (g) g.items.push(x); else groups.push({ w, items: [x] });
+    });
+    return groups.map(g => {
+        if (g.items.length < 2) return g.items[0];
+        const ws = g.items.map(x => x.split(' '));
+        let n = 0;
+        while (ws.every(a => a[n] !== undefined && a[n].toLowerCase() === ws[0][n].toLowerCase())) n++;
+        const rest = ws.map(a => a.slice(n).join(' ')).filter(Boolean);
+        if (rest.length < ws.length) return g.items[0];   // one line is only the shared words: keep the first line
+        return `${ws[0].slice(0, n).join(' ')} ${joinList(rest.map((r, i) => (i ? lowerFirst(r) : r)))}`;
+    });
+};
+
 export const rowFor = (day) => {
     const topics = day.topics || [];
     const where = day.section ? ` for ${day.section}` : '';
     const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
-    topics.forEach(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).forEach(x => tasks.push(sentence(x))));
+    const taskLines = topics.map(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).map(sentence)).flat();
+    (topics.length > 1 ? mergeSimilar(taskLines) : taskLines).forEach(x => tasks.push(x));
     const url = meetUrl(day.meetId);
     // 1. Conducted a synchronous class via Google Meet (link) to cover ...  2. the Course Plan output of each topic of the day, joined with "," and "and"
     // 3. Logged attendance ... through recitation.  4. the quizzes / activities recorded from this class up to the next scheduled class.
     const contents = topics.map(t => lines(t.contents)).flat();
-    const parts = [`Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}${contents.length ? ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}` : ''}.`];
-    const planned = topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')).filter(Boolean);
-    if (planned.length) parts.push(`${joinList(planned)}.`);
+    const parts = [`Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}${contents.length ? ` to cover ${mergeSimilar(contents.map(sentence)).map(lowerFirst).join('; ')}` : ''}.`];
+    const planned = mergeSimilar(topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).map(x => x.replace(/[.!?]+$/, ''))).flat());
+    if (planned.length) parts.push(`${joinList(planned.map((x, i) => (i ? lowerFirst(x) : x)))}.`);
     parts.push('Logged attendance in the class attendance record and screenshots, and evaluated students through recitation.');
     (day.assessments || []).forEach(a => parts.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));
     const out = parts.join(' ');

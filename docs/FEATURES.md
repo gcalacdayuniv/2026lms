@@ -1451,3 +1451,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 
 ## AI instruction updated for the report output (v262)
 - `js/plan-ai-prompt.js` / `docs/AI-PLAN-PROMPT.md`: report_output is now one short past-tense sentence of what was accomplished (no Google Meet, link, attendance, recitation or quiz: the report adds the Meet sentence before it and the attendance/recitation sentence and quizzes after it; several topics of a day are joined with commas and "and"). No more `{link}`. The topic form hint says the same. Deploy: site files (v262).
+
+## Several topics in one report day are combined (v263)
+- When an online day covers more than one plan topic (two weeks in one class) `mergeSimilar` (`js/accomplishment-model.js`) drops exact repeats and merges lines that start with the same word into one ("Discuss A" + "Discuss B" = "Discuss A and B"; shared opening words are said once). Used for the Specific Task bullets (only when the day has 2+ topics), the "to cover" list and the plan output sentences (later ones start in lower case: "Explained A, solved B and reported C"). A single topic is shown exactly as typed.
+- The AI instruction asks for topic-specific task/output wording because rows may be merged. Deploy: site files (v263).
