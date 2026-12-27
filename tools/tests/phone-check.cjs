@@ -114,6 +114,12 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     const ca = await page.evaluate(() => { const b = document.querySelector('.card-action.stacked'); if (!b) return null; const cs = getComputedStyle(b); return { dir: cs.flexDirection, h: b.getBoundingClientRect().height }; });
     if (!ca) errors.push('dashboard: no course card shortcut row found');
     else if (ca.dir !== 'column' || ca.h < 44) errors.push('dashboard: course card shortcuts are broken (' + JSON.stringify(ca) + ')');
+    // a toast sits above the bottom tab bar, never over it
+    const tb = await page.evaluate(async () => { const { UI } = await import('/js/ui-feedback.js'); UI.toast('Tab bar check', 'info'); await new Promise(r => setTimeout(r, 500));
+        const h = document.getElementById('toastHost'), bar = document.getElementById('dashTabBar'); if (!h || !bar) return null;
+        const t = h.querySelector('.ux-toast'); const tr = (t || h).getBoundingClientRect(), br = bar.getBoundingClientRect();
+        return { toastBottom: Math.round(tr.bottom), barTop: Math.round(br.top), shown: !!t }; });
+    if (!tb || !tb.shown || tb.toastBottom > tb.barTop + 1) errors.push('toast covers the bottom tab bar: ' + JSON.stringify(tb));
     const ver = await page.evaluate(() => document.getElementById('appVersionLabel')?.textContent || '');
     if (!/^Version v\d+/.test(ver)) errors.push('app version label missing or wrong: ' + ver);
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');
@@ -900,6 +906,14 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return { days: q('[data-acc-pick]').length, warn: /without a screenshot/.test(m.textContent) && /without a Meet id/.test(m.textContent) && /Chairperson or dean name/.test(m.textContent), word: !!m.querySelector('[data-acc-make="docx"][data-acc-unit="U1"]'), pdf: !!m.querySelector('[data-acc-make="pdf"][data-acc-unit="U1"]'), pick: !m.querySelector("select[data-acc-course]") && !m.querySelector("[data-acc-shot]") && !m.querySelector('[data-acc-combine]') && !m.querySelector('textarea') && !!m.querySelector('#accPrev') && !!m.querySelector('#accNext') && !!m.querySelector('details[data-acc-group][open]') && /Oct|Dec|Nov|Sep|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug/.test(m.querySelector('#accPeriodLabel').textContent), escaped: !m.querySelector('#accDays b'), small, sideways: m.scrollWidth > m.clientWidth + 1 }; });
     if (!ar || ar.days !== 2 || !ar.warn || !ar.word || !ar.pdf || !ar.pick || !ar.escaped || ar.small.length || ar.sideways) errors.push('accomplishment report screen wrong: ' + JSON.stringify(ar));
     // report details form: one page per person / college-department, Previous and Next
+    // the Word and PDF buttons really make a file (a removed helper once broke this)
+    for (const kind of ['docx', 'pdf']) {
+        const dl = page.waitForEvent('download', { timeout: 20000 }).catch(() => null);
+        await page.evaluate((k) => document.querySelector(`#accReportModal [data-acc-make="${k}"][data-acc-unit="U1"]`).click(), kind);
+        const got = await dl;
+        if (!got || !got.suggestedFilename().endsWith('.' + kind)) errors.push(`report: the ${kind} button did not download a file`);
+        await page.waitForTimeout(300);
+    }
     await page.evaluate(() => document.getElementById('accDetailsBtn').click()); await page.waitForTimeout(400); await look('report details');
     const det = await page.evaluate(async () => { const m = document.getElementById('accDetailsModal'); if (!m) return null; const t0 = m.querySelector('#accDetTitle').textContent, prev0 = m.querySelector('#accDetPrev').disabled;
         m.querySelector('#accDetNext').click(); await new Promise(r => setTimeout(r, 200));

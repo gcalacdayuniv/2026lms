@@ -405,10 +405,15 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             return new Response(JSON.stringify({ error: "Invalid Student Number. Format must be 00-0000" }), { status: 400, headers: corsHeaders });
         }
 
-        const user = await env.DB.prepare("SELECT Password FROM Users WHERE User_ID = ?").bind(userId).first();
+        const user = await env.DB.prepare("SELECT Password, Email, role FROM Users WHERE User_ID = ?").bind(userId).first();
 
         if (!user || !(await verifyPassword(password, user.Password, env)).ok) {
             return new Response(JSON.stringify({ error: "Incorrect password" }), { status: 400, headers: corsHeaders });
+        }
+
+        // A student's email is their Gmail: a changed address has to be one (an old non-Gmail address may stay as it is).
+        if (String(user.role).toLowerCase() === "student" && String(email || "").trim().toLowerCase() !== String(user.Email || "").trim().toLowerCase() && !GMAIL_RE.test(String(email || "").trim())) {
+            return new Response(JSON.stringify({ error: "Enter your Gmail address (it ends with @gmail.com)." }), { status: 400, headers: corsHeaders });
         }
 
         const existing = await env.DB.prepare(

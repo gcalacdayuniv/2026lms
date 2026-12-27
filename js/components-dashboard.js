@@ -333,53 +333,53 @@ const DashboardUI = {
                         <div id="udSuccess" class="hidden bg-green-100 text-green-700 p-3 rounded text-sm font-medium"></div>
 
                         <div class="space-y-2">
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Given Name</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Given Name</label>
                                 <input type="text" id="udGivenName" readonly required value="${escapeHtml(givenName)}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Last Name</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Last Name</label>
                                 <input type="text" id="udLastName" readonly required value="${escapeHtml(lastName)}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                         </div>
                         <div class="space-y-2">
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Suffix</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Suffix</label>
                                 <input type="text" id="udSuffix" readonly value="${escapeHtml(suffix)}" placeholder="e.g. Jr. (Optional)" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Username</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Username</label>
                                 <input type="text" id="udUsername" readonly required value="${escapeHtml(user.Username || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                         </div>
                         ${(user.role || '').toLowerCase() === 'student' ? `
                         <div class="space-y-2">
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Middle Name</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Middle Name</label>
                                 <input type="text" id="udMiddleName" readonly required maxlength="60" value="${escapeHtml(user.Middle_Name || '')}" placeholder="N/A if none" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Barangay of Residence</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Barangay of Residence</label>
                                 <input type="text" id="udBarangay" readonly required maxlength="80" value="${escapeHtml(user.Barangay || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                         </div>` : ''}
-                        <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">${(user.role || '').toLowerCase() === 'student' ? 'Gmail' : 'Email'}</label>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">${(user.role || '').toLowerCase() === 'student' ? 'Gmail' : 'Email'}</label>
                                 <input type="email" id="udEmail" readonly required value="${escapeHtml(user.Email || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                         </div>
                         ${(user.role || '').toLowerCase() === 'student' ? `
-                        <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">University Email (optional)</label>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">University Email (optional)</label>
                                 <input type="email" id="udUniEmail" readonly value="${escapeHtml(user.University_Email || '')}" placeholder="name@university.edu.ph" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                         </div>` : ''}
 
                         <div class="space-y-2">
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number</label>
                                 <input type="text" id="udContact" readonly value="${escapeHtml(user.Contact_Number || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">${(user.role || '').toLowerCase() === 'lecturer' ? 'Faculty Number' : 'Student Number'}</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">${(user.role || '').toLowerCase() === 'lecturer' ? 'Faculty Number' : 'Student Number'}</label>
                                 <input type="text" id="udStudentNumber" readonly required value="${escapeHtml(user.Student_Number || '')}" maxlength="7" placeholder="00-0000" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50 font-mono">
                             </div>
                         </div>
@@ -388,16 +388,16 @@ const DashboardUI = {
                         <div>
                             <div class="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-0.5"><i class="fa-solid fa-graduation-cap mr-1"></i>Program</div>
                             <div class="space-y-2">
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Course</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Course</label>
                                 <input type="text" id="udProgramCourse" readonly value="${escapeHtml(user.Program_Course || '')}" placeholder="e.g. BSCS" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Year</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Year</label>
                                 <input type="text" id="udProgramYear" readonly value="${escapeHtml(user.Program_Year || '')}" placeholder="e.g. 2" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Section</label>
+                            <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Section</label>
                                 <input type="text" id="udProgramSection" readonly value="${escapeHtml(user.Program_Section || '')}" placeholder="e.g. A" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                             </div>

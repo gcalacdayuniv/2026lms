@@ -154,8 +154,12 @@ export async function studentSubmittedRequirements(env, studentId, courseIds, no
   for (const r of await requirementsOf(env, courseIds)) {
     const party = await partyOf(env, r, studentId);
     if (!party) continue;
-    const row = await env.DB.prepare(`SELECT MAX(Timestamp) AS at FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${party.members.map(() => '?').join(',')})`).bind(r.Course_ID, r.Requirement_ID, ...party.members).first();
-    if (row && row.at && row.at >= cutoff) out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, group: party.group, submittedAt: String(row.at).slice(0, 10) });
+    const row = await env.DB.prepare(`SELECT MAX(Timestamp) AS at, MIN(Timestamp) AS first FROM Submissions WHERE Course_ID = ? AND Requirement_ID = ? AND Student_ID IN (${party.members.map(() => '?').join(',')})`).bind(r.Course_ID, r.Requirement_ID, ...party.members).first();
+    if (row && row.at && row.at >= cutoff) {
+      // on time = the first upload came by the deadline (same rule as the lecturer's list: late only when every upload is late); no deadline = no chip
+      const dl = deadlineMs(r.Deadline), t = uploadMs(row.first);
+      out.push({ requirementId: r.Requirement_ID, courseId: r.Course_ID, title: r.Title, group: party.group, submittedAt: String(row.at).slice(0, 10), late: dl != null && t != null ? t > dl : null });
+    }
   }
   return out.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, BELL_MAX);
 }

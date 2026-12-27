@@ -131,7 +131,7 @@ const gradeRow = (g, dot) => `<li>${classButton(g.courseId, g.code, g.courseTitl
 // "Seen earlier": older scores and requirements already submitted. Collapsed, not counted in the badge.
 const earlierHtml = (e) => {
     const rows = (e.grades || []).map(g => gradeRow(g, false))
-        .concat((e.submitted || []).map(r => `<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon('green', 'fa-circle-check')}${text(`${r.code}: ${r.title} submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.submittedAt].filter(Boolean).join(' · '))}`, null)}</li>`));
+        .concat((e.submitted || []).map(r => `<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon('green', 'fa-circle-check')}${text(`${r.code}: ${r.title} submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.submittedAt].filter(Boolean).join(' · '))}${r.late === null || r.late === undefined ? '' : (r.late ? '<span class="self-center shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800">Late</span>' : '<span class="self-center shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800">On time</span>')}`, null)}</li>`));
     if (!rows.length) return '';
     return `<div class="mt-3 border-t border-gray-200 pt-1"><button type="button" id="bellEarlierBtn" aria-expanded="false" aria-controls="bellEarlierList" class="w-full min-h-[44px] flex items-center justify-between gap-2 px-2 rounded-lg text-sm font-bold text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"><span>Seen earlier (${rows.length})</span><i class="fa-solid fa-chevron-down text-xs" aria-hidden="true"></i></button><ul id="bellEarlierList" class="hidden">${rows.join('')}</ul></div>`;
 };

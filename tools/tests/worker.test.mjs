@@ -387,6 +387,17 @@ ok('registration: Gmail required, university email saved', withU.s === 201 && uR
 const noU = await reg('26-0098', { username: 'u98', email: 'u98@gmail.com', contact_number: '0998' });
 const nRow = sql.prepare("select University_Email u from Users where Student_Number='26-0098'").get();
 ok('registration: university email is optional', noU.s === 201 && nRow && nRow.u === null, JSON.stringify([noU, nRow]));
+const ud = (email, extra = {}) => call('POST', '/api/update-details', { token: uTok, body: { userId: uId, password: 'secret12', name: 'N', username: 'u97', email, contact: '0997', studentNumber: '26-0097', middleName: 'Mid', barangay: 'Poblacion', ...extra } });
+const uId = sql.prepare("select User_ID i from Users where Student_Number='26-0097'").get().i;
+sql.prepare("update Users set account_status='Active' where User_ID=?").run(uId);
+const uTok = await signToken(env, uId);
+const ue1 = await ud('u97@yahoo.com');
+ok('profile: a student cannot change the email to a non-Gmail', ue1.s === 400 && /Gmail/.test(ue1.j.error), JSON.stringify(ue1));
+const ue2 = await ud('u97new@gmail.com', { universityEmail: 'u97@plv.edu.ph' });
+ok('profile: a new Gmail and the university email save', ue2.s === 200 && sql.prepare("select Email e, University_Email u from Users where User_ID=?").get(uId).e === 'u97new@gmail.com', JSON.stringify(ue2));
+sql.prepare("update Users set Email='old@yahoo.com' where User_ID=?").run(uId);
+const ue3 = await ud('old@yahoo.com');
+ok('profile: an old non-Gmail address may stay when unchanged', ue3.s === 200, JSON.stringify(ue3));
 sql.exec("delete from Users where Student_Number in ('26-0097','26-0098')");
 ok('registration saves middle name and barangay', rres && rres.m === 'Mid' && rres.b === 'Poblacion', JSON.stringify(rres));
 ok('registration saves the program only (no class fields)', okReg.s === 201 && prow && prow.c === 'BSArch' && prow.y === '5' && prow.s === '3' && prow.cc === null, JSON.stringify([okReg, prow]));

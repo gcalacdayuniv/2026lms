@@ -483,3 +483,10 @@ input.ux-flc { min-height: 3.4rem; }
 .profile-section > summary { list-style: none; }
 .profile-section > summary::-webkit-details-marker { display: none; }
 .profile-section[open] > summary .profile-chevron { transform: rotate(180deg); }
+
+/* Profile details: each field is a rounded card, label small on top, value below (read-only until Edit) */
+#updateDetailsForm .ud-card { border: 1px solid #e5e7eb; border-radius: 1rem; background: #f9fafb; padding: .5rem .9rem .3rem; }
+#updateDetailsForm .ud-card label { display: block; margin: 0; font-size: .75rem; line-height: 1rem; font-weight: 700; color: #6b7280; text-transform: none; letter-spacing: 0; }
+#updateDetailsForm .ud-card .ud-field { border: 0; background: transparent; box-shadow: none; height: 2.25rem; min-height: 2.25rem; padding: 0; font-size: 1.05rem; color: #111827; outline: none; }
+#updateDetailsForm.is-editing .ud-card { background: #fff; border-color: #93c5fd; }
+#updateDetailsForm .ud-card:focus-within { border-color: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; }

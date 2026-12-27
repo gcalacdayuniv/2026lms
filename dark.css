@@ -175,3 +175,9 @@ html[data-theme="dark"] .ux-invalid { border-color: #f87171 !important; box-shad
 html[data-theme="dark"] .ux-field-error { color: #fca5a5; }
 html[data-theme="dark"] .ux-summary { background: #3b1219; border-color: #f87171; color: #fecaca; }
 html[data-theme="dark"] .ux-summary a { color: #fecaca; }
+
+/* Profile details cards */
+html[data-theme="dark"] #updateDetailsForm .ud-card { background: #1f2937; border-color: #374151; }
+html[data-theme="dark"] #updateDetailsForm .ud-card label { color: #9ca3af; }
+html[data-theme="dark"] #updateDetailsForm .ud-card .ud-field { color: #f3f4f6; }
+html[data-theme="dark"] #updateDetailsForm.is-editing .ud-card { background: #111827; border-color: #3b82f6; }

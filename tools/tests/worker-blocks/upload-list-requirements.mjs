@@ -249,6 +249,16 @@ export default async function run(h) {
       ok('an upload without a requirement gets no links', plain2.s === 201 && sql.prepare("select Assess_Report r from Submissions where Title='Plain 2'").get().r == null);
       const es = (await call('GET', '/api/student-today?studentId=S1', { token: s1t })).j.earlier.submitted;
       ok('seen earlier: a submitted requirement is listed with its class', es.some(r => r.requirementId === quiet.j.requirementId && r.code === 'TL1' && r.group === 'Alpha') && !es.some(r => r.requirementId === bq.j.requirementId), JSON.stringify(es));
+      const lateOf = async () => ((await call('GET', '/api/student-today?studentId=S1', { token: s1t })).j.earlier.submitted.find(r => r.requirementId === quiet.j.requirementId) || {}).late;
+      const oldDl = sql.prepare('select Deadline d from Submission_Requirements where Requirement_ID = ?').get(quiet.j.requirementId).d;
+      sql.prepare('update Submission_Requirements set Deadline = ? where Requirement_ID = ?').run('2099-01-01T08:00', quiet.j.requirementId);
+      const onT = await lateOf();
+      sql.prepare('update Submission_Requirements set Deadline = ? where Requirement_ID = ?').run('2020-01-01T08:00', quiet.j.requirementId);
+      const lateT = await lateOf();
+      sql.prepare('update Submission_Requirements set Deadline = ? where Requirement_ID = ?').run(null, quiet.j.requirementId);
+      const noneT = await lateOf();
+      sql.prepare('update Submission_Requirements set Deadline = ? where Requirement_ID = ?').run(oldDl, quiet.j.requirementId);
+      ok('seen earlier: on time / late / no deadline', onT === false && lateT === true && noneT === null, JSON.stringify([onT, lateT, noneT]));
       globalThis.fetch = realFetch;
     }
     // a requirement whose deadline has passed: one group handed in late, the other not at all -> 1 missing, 1 late

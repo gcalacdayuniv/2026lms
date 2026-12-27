@@ -1498,3 +1498,10 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## Accomplishment report: NSTP format (v272)
 - When a unit's college is NSTP (or starts with "National Service Training") the first block has three boxes: COVERED DATES | HOME DEPT | FACULTY NAME. The college box is left out and the home department box takes its width (`isNstp`, `model.nstp`; Word and PDF). Everything else is unchanged. To use it, add a college/department in Report details with college "NSTP" and the office as the department.
 - Tests: model test (`isNstp`), report-check builds an NSTP Word + PDF (`nstp.docx` / `nstp.pdf`), looked at as pictures. Deploy: site files (v272).
+
+## Bell on time / late, Gmail on profile edits, profile cards, tests (v273)
+- Student bell, "Seen earlier": a submitted requirement shows an "On time" or "Late" chip (first upload vs the deadline; no deadline = no chip). `studentSubmittedRequirements` returns `late` (true / false / null).
+- `/api/update-details`: a student who changes their email must give a Gmail address (an old non-Gmail address may stay when unchanged).
+- Profile details are rounded cards (small label on top, value below; `.ud-card`, styles.css + dark.css); IDs unchanged.
+- phone-check now taps the report Word and PDF buttons (a file must download) and checks a toast stays above `#dashTabBar`.
+- Deploy: Worker + site files (v273).
