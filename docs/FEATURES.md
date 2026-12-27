@@ -1418,3 +1418,7 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Attendance screen (online day): the camera icon is now a labelled 44px button "Add screenshot" / "Change screenshot".
 - Course Plan: each topic shows its Accomplishment report task and output on the card (not hidden under Details), or a hint to add them.
 - Deploy: site files (v254).
+
+## College / department chosen on the class (v255)
+- Edit class (class screen) has a "College / department" select (the units saved in Admin Tools > Accomplishment Report). Saving the class assigns it (`POST /api/report-course-unit`; `GET` returns the current unit). The report groups and filters its days by this choice.
+- Deploy: Worker + site files (v255).

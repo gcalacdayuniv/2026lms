@@ -41,6 +41,8 @@ export default async function run(h) {
     ok('the same college can have two departments, each with its own chairperson', sv.s === 200 && pr1.units.length === 3 && pr1.units[0].chairName.startsWith('MARICRIS') && pr1.units[1].chairName === 'JUAN DELA CRUZ' && pr1.profile.position === 'Instructor', JSON.stringify(pr1));
     const [uFm, uAcc, uCcs] = pr1.units.map(u => u.unitId);
     const asg = await call('POST', '/api/report-course-unit', { token: L1, body: { courseId: 'AR1', unitId: uFm } });
+    ok('the class screen can read the unit of a course', (await call('GET', '/api/report-course-unit?courseId=AR1', { token: L1 })).j.unitId === uFm);
+    ok('another lecturer cannot read it', (await call('GET', '/api/report-course-unit?courseId=AR1', { token: l2.j.token })).s === 403);
     const d2 = (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-01&to=2026-10-15', { token: L1 })).j;
     ok('a course class is assigned to a unit; days and the course list carry it', asg.s === 200 && d2.days[0].unitId === uFm && d2.courses.find(c => c.courseId === 'AR1').unitId === uFm, JSON.stringify(d2.courses));
     ok('another lecturer cannot assign my course, nor use my unit', (await call('POST', '/api/report-course-unit', { token: l2.j.token, body: { courseId: 'AR1', unitId: uFm } })).s === 403);

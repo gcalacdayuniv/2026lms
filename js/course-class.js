@@ -601,6 +601,7 @@ const openEditClass = async (btn) => {
                     <div><label class="${LABEL}" for="ecTime">Time Period</label><input type="text" id="ecTime" required maxlength="60" class="${FIELD}" value="${escapeHtml(d.time)}" placeholder="9:00 AM - 12:00 PM"></div>
                 </div>
                 <div><label class="${LABEL}" for="ecRoom">Classroom <span class="font-normal normal-case text-gray-400">(optional)</span></label><input type="text" id="ecRoom" maxlength="60" class="${FIELD}" value="${escapeHtml(d.room)}"></div>
+                <div><label class="${LABEL}" for="ecUnit">College / department <span class="font-normal normal-case text-gray-400">(for the accomplishment report)</span></label><select id="ecUnit" class="${FIELD}" data-unit=""><option value="">Loading...</option></select></div>
                 <div class="rounded-md border border-purple-200 bg-purple-50 p-3">
                     <p class="text-xs font-bold text-purple-800 uppercase tracking-wider mb-2">Participation points</p>
                     <div class="grid grid-cols-2 gap-3">
@@ -613,6 +614,24 @@ const openEditClass = async (btn) => {
                 <button type="submit" id="ecSaveBtn" data-course-id="${escapeHtml(d.courseId)}" class="w-full bg-blue-600 text-white py-2.5 px-4 rounded-md hover:bg-blue-700 shadow-sm font-bold transition-colors">Save changes</button>
             </form>` });
     fillClassCourseOptions('ecTargetCourse', d.targetCourse || '');
+    loadUnitSelect(d.courseId);
+};
+
+// College / department of the class (used to sort the accomplishment report); the choices are the ones saved in Admin Tools > Accomplishment Report.
+const loadUnitSelect = async (courseId) => {
+    const sel = document.getElementById('ecUnit');
+    if (!sel) return;
+    try {
+        const [prof, cur] = await Promise.all([
+            apiFetch(`/api/report-profile?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`),
+            apiFetch(`/api/report-course-unit?courseId=${encodeURIComponent(courseId)}&_t=${Date.now()}`)
+        ]);
+        const units = prof.units || [];
+        const label = (u) => [u.college, u.department].filter(Boolean).join(' - ');
+        sel.innerHTML = `<option value="">${units.length ? 'Not set' : 'Add colleges in Admin Tools > Accomplishment Report first'}</option>` + units.map(u => `<option value="${escapeHtml(u.unitId)}"${u.unitId === cur.unitId ? ' selected' : ''}>${escapeHtml(label(u))}</option>`).join('');
+        sel.dataset.unit = cur.unitId || '';
+        sel.dataset.ready = '1';
+    } catch (e) { sel.innerHTML = '<option value="">Could not load</option>'; }
 };
 
 const saveEditClass = async (form) => {
@@ -634,6 +653,8 @@ const saveEditClass = async (form) => {
                 partBase: v('ecPartBase'), partMax: v('ecPartMax')
             })
         });
+        const unitSel = document.getElementById('ecUnit');
+        if (unitSel && unitSel.dataset.ready && unitSel.value !== unitSel.dataset.unit) await apiFetch('/api/report-course-unit', { method: 'POST', body: JSON.stringify({ courseId, unitId: unitSel.value }) });
         try { localStorage.removeItem(classCacheKey(courseId)); } catch (e) { /* storage blocked */ }
         closeEditClass();
         UI.success('Class details saved');

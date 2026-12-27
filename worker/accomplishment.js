@@ -4,6 +4,7 @@
 // units; every course class is assigned to one unit; one report document is made per unit.
 //   GET  /api/report-profile?lecturerId            -> { profile: { facultyName, position }, units: [{ unitId, college, department, chairName, chairTitle, deanName, deanTitle }], suggestedName }
 //   POST /api/report-profile { lecturerId, facultyName, position, units: [...] }   saves it (units without unitId are new; units left out are removed with their course assignments)
+//   GET  /api/report-course-unit?courseId  -> { unitId }
 //   POST /api/report-course-unit { courseId, unitId }   assigns one of the lecturer's courses to a unit ('' = none)
 //   GET  /api/accomplishment-data?lecturerId&from&to  -> { days: [...online days with unitId...], courses: [{ courseId, code, title, unitId }] }
 // The proof picture of a day is read/changed with /api/class-mode-proof; the Meet id with /api/class-mode-link.
@@ -30,8 +31,14 @@ export async function handleAccomplishment(request, env, path, url, corsHeaders)
     if (path !== '/api/report-profile' && path !== '/api/accomplishment-data' && path !== '/api/report-course-unit') return null;
 
     if (path === '/api/report-course-unit') {
-        if (request.method !== 'POST') return null;
         await ensureReportProfile(env);
+        if (request.method === 'GET') {
+            const cid = url.searchParams.get('courseId');
+            if (!cid) return json(corsHeaders, { error: 'Missing courseId' }, 400);
+            const r = await env.DB.prepare('SELECT Unit_ID FROM Report_Course_Unit WHERE Course_ID = ?').bind(cid).first();
+            return json(corsHeaders, { success: true, unitId: r ? r.Unit_ID : '' });
+        }
+        if (request.method !== 'POST') return null;
         const { courseId, unitId } = await request.json();
         if (!courseId) return json(corsHeaders, { error: 'Missing courseId' }, 400);
         const course = await env.DB.prepare('SELECT Lecturer_ID FROM Courses WHERE Course_ID = ?').bind(courseId).first();
