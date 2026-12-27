@@ -120,7 +120,7 @@ const layout = () => {
     // Stay above the fixed bars at the bottom (class tab bar, round buttons, the offline pill) so a toast never hides them.
     const hr = host.getBoundingClientRect();
     let lift = 0;
-    document.querySelectorAll('#classTabBar, [data-toast-avoid]').forEach((el) => {
+    document.querySelectorAll('#classTabBar, #dashTabBar, .class-tabbar, [data-toast-avoid]').forEach((el) => {
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height || r.bottom < innerHeight * 0.5 || r.right <= hr.left || r.left >= hr.right) return;
         const cs = getComputedStyle(el);

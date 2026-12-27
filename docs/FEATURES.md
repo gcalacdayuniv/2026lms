@@ -1491,3 +1491,6 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - The profile (students) shows Gmail + University Email (optional) and saves it via `/api/update-details` (`universityEmail`); the lecturer edit-student form has the same two fields (`/api/admin-update-student`). Login and `/api/users` return `University_Email`.
 - Existing accounts keep their email as it is; the Gmail rule applies to new sign-ups only. Password reset by email still uses `Email`.
 - Tests: worker.test.mjs registration block. Deploy: Worker + site files (v270); no secrets.
+
+## Toast stays above the dashboard tab bar (v271)
+- The toast lift now also avoids `#dashTabBar` / `.class-tabbar` (it only knew `#classTabBar`), so toasts no longer cover Records / Profile style bottom tabs on the dashboard. Deploy: site files (v271).
