@@ -1472,3 +1472,6 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Report details moved to their own form (button "Report details"): page 1 = faculty name + position, then one page per college/department (college, department, chairperson, dean), Previous / Save / Next, Add and Remove.
 - Combined rows: each Meet link is followed by its section: "via Google Meet https://meet.google.com/a (BSA 1-100), https://meet.google.com/b (BSA 1-101) to cover ...".
 - Deploy: site files (v266).
+
+## Report make fix (v267)
+- Word / PDF buttons used a removed function (`readProfile`); they now use the saved report details. Deploy: site files (v267).

@@ -281,9 +281,8 @@ export const AccomplishmentReport = {
         AccomplishmentReport.busy = true; AccomplishmentReport.paintSummary();
         const label = btn.innerHTML; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Making it...';
         try {
-            const cur = AccomplishmentReport.readProfile();
             const unit = AccomplishmentReport.units.find(u => u.unitId === unitId) || {};
-            const profile = { ...cur.profile, ...unit };
+            const profile = { ...AccomplishmentReport.profile, ...unit };
             const name = unitLabel(unit);
             const from = $('accFrom').value, to = $('accTo').value;
             const model = buildReport({ from, to, days, courses: coursesOf(AccomplishmentReport.courses, unitId), profile, combine: true });
