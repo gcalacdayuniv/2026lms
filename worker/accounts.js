@@ -35,6 +35,7 @@ function nextYearLevel(v, maxYear) {
 const TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const makeTempPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => TEMP_ALPHABET[b % TEMP_ALPHABET.length]).join("");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GMAIL_RE = /^[^\s@]+@gmail\.com$/i;
 
 // Emails a temporary password. Returns true only when the Apps Script accepted the mail.
 async function emailTempPassword(env, target, tempPassword, intro) {
@@ -94,6 +95,14 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             return new Response(JSON.stringify({ error: "Middle name and barangay of residence are required. Type N/A if you have no middle name." }), { status: 400, headers: corsHeaders });
         }
 
+        // Students give a Gmail address (required) and may add a university address.
+        const gmail = String(body.email || '').trim(), uni = String(body.university_email || '').trim();
+        if (!GMAIL_RE.test(gmail)) return new Response(JSON.stringify({ error: "Enter your Gmail address (it ends with @gmail.com)." }), { status: 400, headers: corsHeaders });
+        if (uni && (!EMAIL_RE.test(uni) || uni.length > 120)) return new Response(JSON.stringify({ error: "The university email is not a valid email address." }), { status: 400, headers: corsHeaders });
+        if (uni && uni.toLowerCase() === gmail.toLowerCase()) return new Response(JSON.stringify({ error: "The university email must be different from your Gmail." }), { status: 400, headers: corsHeaders });
+        body.email = gmail; body.university_email = uni || null;
+        await ensureReactivationColumns(env);
+
         const studentNoFormat = /^\d{2}-\d{4}$/;
         if (!studentNoFormat.test(body.student_number)) {
             return new Response(JSON.stringify({ error: "Invalid Student Number. Format must be 00-0000" }), { status: 400, headers: corsHeaders });
@@ -103,18 +112,19 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         }
 
         const existing = await env.DB.prepare(
-            `SELECT Username, Student_Number, Email, Contact_Number FROM Users
+            `SELECT Username, Student_Number, Email, University_Email, Contact_Number FROM Users
              WHERE Username COLLATE NOCASE = ?
              OR Student_Number COLLATE NOCASE = ?
              OR Email COLLATE NOCASE = ?
+             OR University_Email COLLATE NOCASE = ?
              OR Contact_Number = ?`
-        ).bind(body.username, body.student_number, body.email, body.contact_number).first();
+        ).bind(body.username, body.student_number, body.email, body.email, body.contact_number).first();
 
         if (existing) {
             const conflicts = [];
             if (existing.Username && body.username && existing.Username.toLowerCase() === body.username.toLowerCase()) conflicts.push("Username");
             if (existing.Student_Number && body.student_number && existing.Student_Number.toLowerCase() === body.student_number.toLowerCase()) conflicts.push("Student Number");
-            if (existing.Email && body.email && existing.Email.toLowerCase() === body.email.toLowerCase()) conflicts.push("Email");
+            if ((existing.Email && existing.Email.toLowerCase() === body.email.toLowerCase()) || (existing.University_Email && existing.University_Email.toLowerCase() === body.email.toLowerCase())) conflicts.push("Email");
             if (existing.Contact_Number && body.contact_number && existing.Contact_Number === body.contact_number) conflicts.push("Contact Number");
 
             return new Response(JSON.stringify({ error: `The following is already registered to another account: ${conflicts.join(', ')}.` }), { status: 400, headers: corsHeaders });
@@ -180,14 +190,14 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
 
         await ensureReactivationColumns(env);
         await env.DB.prepare(
-            `INSERT INTO Users (User_ID, Username, Password, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, eye_condition, role, Program_Course, Program_Year, Program_Section, Middle_Name, Barangay, registration_timestamp)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+            `INSERT INTO Users (User_ID, Username, Password, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, eye_condition, role, Program_Course, Program_Year, Program_Section, Middle_Name, Barangay, University_Email, registration_timestamp)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
         ).bind(
             userId, body.username, hashedPassword, body.name, finalAvatarUrl,
             body.email, body.contact_number, body.student_number,
             joinClass ? 'Active' : 'Inactive', null, null, null, body.eye_condition ? body.eye_condition.trim() : null, 'Student',
             body.program_course.trim(), body.program_year.trim(), body.program_section.trim(),
-            body.middle_name.trim(), body.barangay.trim()
+            body.middle_name.trim(), body.barangay.trim(), body.university_email
         ).run();
 
         if (joinClass) await ensureEnrolled(env, joinClass.Course_ID, userId);
@@ -205,7 +215,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         await ensureReactivationColumns(env);
         const user = (id && body.password)
             ? await findUserByCredentials(env, id, body.password,
-                "User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, role, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Middle_Name, Barangay")
+                "User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, role, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Middle_Name, Barangay, University_Email")
             : null;
 
         if (!user) {
@@ -382,7 +392,10 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         const body = await request.json();
         const { userId, password, name, username, email, contact, studentNumber, programCourse, programYear, programSection } = body;
         const resid = (v) => v === undefined ? undefined : String(v == null ? "" : v).trim();
-        const middleName = resid(body.middleName), barangay = resid(body.barangay);
+        const middleName = resid(body.middleName), barangay = resid(body.barangay), uniEmail = resid(body.universityEmail);
+        if (uniEmail && (!EMAIL_RE.test(uniEmail) || uniEmail.length > 120 || uniEmail.toLowerCase() === String(email || '').trim().toLowerCase())) {
+            return new Response(JSON.stringify({ error: "The university email must be a valid email address, different from your Gmail." }), { status: 400, headers: corsHeaders });
+        }
         if ((middleName !== undefined && (!middleName || middleName.length > 60)) || (barangay !== undefined && (!barangay || barangay.length > 80))) {
             return new Response(JSON.stringify({ error: "Middle name and barangay are required (type N/A if you have no middle name)." }), { status: 400, headers: corsHeaders });
         }
@@ -421,6 +434,10 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             `UPDATE Users SET Name = ?, Username = ?, Email = ?, Contact_Number = ?, Student_Number = ? WHERE User_ID = ?`
         ).bind(name, username, email, contact, studentNumber, userId).run();
 
+        if (uniEmail !== undefined) {
+            await ensureReactivationColumns(env);
+            await env.DB.prepare("UPDATE Users SET University_Email = ? WHERE User_ID = ?").bind(uniEmail || null, userId).run();
+        }
         if (middleName !== undefined || barangay !== undefined) {
             await ensureReactivationColumns(env);
             await env.DB.prepare("UPDATE Users SET Middle_Name = ?, Barangay = ? WHERE User_ID = ?").bind(middleName ?? null, barangay ?? null, userId).run();
@@ -471,6 +488,12 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             if (f.Email && clash.Email && clash.Email.toLowerCase() === f.Email.toLowerCase()) c.push("Email");
             if (f.Contact_Number && clash.Contact_Number === f.Contact_Number) c.push("Contact Number");
             return new Response(JSON.stringify({ error: `Already used by another account: ${c.join(", ")}.` }), { status: 400, headers: corsHeaders });
+        }
+        if (body.universityEmail !== undefined) {
+            const ue = String(body.universityEmail || "").trim();
+            if (ue && (!EMAIL_RE.test(ue) || ue.length > 120)) return new Response(JSON.stringify({ error: "The university email is not a valid email address." }), { status: 400, headers: corsHeaders });
+            await ensureReactivationColumns(env);
+            await env.DB.prepare("UPDATE Users SET University_Email = ? WHERE User_ID = ?").bind(ue || null, stu.User_ID).run();
         }
         if (body.examSecure !== undefined) {
             if (!["", "on", "off"].includes(String(body.examSecure))) {
@@ -702,7 +725,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         await ensureReactivationColumns(env);
         await ensureExamSecurity(env);
         const users = await env.DB.prepare(
-            `SELECT User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Exam_Secure, role, registration_timestamp, Reactivation_Requested, Middle_Name, Barangay
+            `SELECT User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Exam_Secure, role, registration_timestamp, Reactivation_Requested, Middle_Name, Barangay, University_Email
              FROM Users ORDER BY Name ASC`
         ).all();
         return new Response(JSON.stringify({ success: true, users: users.results }), { status: 200, headers: corsHeaders });

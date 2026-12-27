@@ -1485,3 +1485,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Role, student/faculty number and course-year-section are one line under @username (`#profileRoleLine`), the old three-column row is gone.
 - Every detail field (name, suffix, username, middle name, barangay, email, contact, number, course, year, section) is on its own line.
 - The "Unsaved on this device" button is removed from the profile (still in the menu tiles and the bell). Deploy: site files (v269).
+
+## Registration: Gmail required, university email optional (v270)
+- Students register with a Gmail address (`Email`, must end @gmail.com, required) and an optional university email (`Users.University_Email`, added lazily in `ensureReactivationColumns`; must be a valid address different from the Gmail). Duplicate checks cover both columns.
+- The profile (students) shows Gmail + University Email (optional) and saves it via `/api/update-details` (`universityEmail`); the lecturer edit-student form has the same two fields (`/api/admin-update-student`). Login and `/api/users` return `University_Email`.
+- Existing accounts keep their email as it is; the Gmail rule applies to new sign-ups only. Password reset by email still uses `Email`.
+- Tests: worker.test.mjs registration block. Deploy: Worker + site files (v270); no secrets.

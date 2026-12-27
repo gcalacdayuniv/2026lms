@@ -161,8 +161,12 @@ export const AuthUI = {
                             <input type="text" id="regUsername" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Email</label>
-                            <input type="email" id="regEmail" autocomplete="email" inputmode="email" autocapitalize="none" enterkeyhint="next" required class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                            <label class="block text-sm font-medium text-gray-700" for="regEmail">Gmail address</label>
+                            <input type="email" id="regEmail" placeholder="name@gmail.com" pattern="[^@\s]+@[Gg][Mm][Aa][Ii][Ll]\.[Cc][Oo][Mm]" title="Your Gmail address, ending with @gmail.com" autocomplete="email" inputmode="email" autocapitalize="none" enterkeyhint="next" required class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700" for="regUniEmail">University email <span class="font-normal text-gray-500">(optional)</span></label>
+                            <input type="email" id="regUniEmail" placeholder="name@university.edu.ph" autocomplete="off" inputmode="email" autocapitalize="none" enterkeyhint="next" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                         </div>
                     </div>
                     

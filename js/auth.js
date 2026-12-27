@@ -120,6 +120,7 @@ export const AuthModule = {
                     middle_name: document.getElementById('regMiddleName').value.trim(),
                     barangay: document.getElementById('regBarangay').value.trim(),
                     email: document.getElementById('regEmail').value.trim(),
+                    university_email: document.getElementById('regUniEmail').value.trim() || undefined,
                     contact_number: document.getElementById('regContact').value.trim(),
                     student_number: document.getElementById('regStudentNo').value.trim(),
                     program_course: document.getElementById('regPCourse').value,
@@ -192,6 +193,7 @@ export const AuthModule = {
                 contact: document.getElementById('udContact').value.trim(),
                 studentNumber: document.getElementById('udStudentNumber').value.trim()
             };
+            if (document.getElementById('udUniEmail')) payload.universityEmail = document.getElementById('udUniEmail').value.trim();
             if (document.getElementById('udMiddleName')) {
                 payload.middleName = document.getElementById('udMiddleName').value.trim();
                 payload.barangay = document.getElementById('udBarangay').value.trim();
@@ -212,6 +214,7 @@ export const AuthModule = {
                 AppState.user.Name = payload.name;
                 AppState.user.Username = payload.username;
                 AppState.user.Email = payload.email;
+                if (payload.universityEmail !== undefined) AppState.user.University_Email = payload.universityEmail || null;
                 AppState.user.Contact_Number = payload.contact;
                 AppState.user.Student_Number = payload.studentNumber;
                 if (payload.middleName !== undefined) { AppState.user.Middle_Name = payload.middleName; AppState.user.Barangay = payload.barangay; }

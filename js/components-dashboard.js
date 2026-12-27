@@ -364,9 +364,14 @@ const DashboardUI = {
                             </div>
                         </div>` : ''}
                         <div>
-                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Email</label>
+                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">${(user.role || '').toLowerCase() === 'student' ? 'Gmail' : 'Email'}</label>
                                 <input type="email" id="udEmail" readonly required value="${escapeHtml(user.Email || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                         </div>
+                        ${(user.role || '').toLowerCase() === 'student' ? `
+                        <div>
+                                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">University Email (optional)</label>
+                                <input type="email" id="udUniEmail" readonly value="${escapeHtml(user.University_Email || '')}" placeholder="name@university.edu.ph" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                        </div>` : ''}
 
                         <div class="space-y-2">
                             <div>
