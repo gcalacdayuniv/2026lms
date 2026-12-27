@@ -1413,3 +1413,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Units: college + department, each with its own chairperson and dean, all editable (`Report_Units`); each course class is assigned to a unit (`Report_Course_Unit`, `/api/report-course-unit`). One Word + PDF per unit. Old college rows are copied once.
 - Tests: worker block `accomplishment.mjs`, `accomplishment-model.test.mjs`, phone-check, `report-check.cjs`. No secrets changed.
 - Deploy: Worker + site files (v253).
+
+## Screenshot + report details on the class and plan screens (v254)
+- Attendance screen (online day): the camera icon is now a labelled 44px button "Add screenshot" / "Change screenshot".
+- Course Plan: each topic shows its Accomplishment report task and output on the card (not hidden under Details), or a hint to add them.
+- Deploy: site files (v254).

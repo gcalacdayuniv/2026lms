@@ -109,8 +109,9 @@ export const CoursePlan = {
                 </div>
             </div>
             ${t.dates.length ? `<p class="mt-1 text-[11px] text-indigo-700 font-bold"><i class="fa-regular fa-calendar-check mr-1" aria-hidden="true"></i>Taught: ${t.dates.map(d => esc(niceDate(d))).join(', ')}</p>` : '<p class="mt-1 text-[11px] text-gray-400">Not linked to a date yet</p>'}
-            ${FIELD_DEFS.slice(2).some(([k]) => t[k]) ? `<details class="mt-1"><summary class="text-xs font-bold text-gray-500 cursor-pointer min-h-[32px] flex items-center">Details</summary>
-                ${FIELD_DEFS.slice(2).filter(([k]) => t[k]).map(([k, label]) => `<p class="mt-1 text-[11px] font-bold text-gray-500 uppercase">${esc(label)}</p><p class="text-sm text-gray-700 whitespace-pre-line break-words">${esc(t[k])}</p>`).join('')}</details>` : ''}
+            ${FIELD_DEFS.slice(2).some(([k]) => t[k] && !k.startsWith('ar')) ? `<details class="mt-1"><summary class="text-xs font-bold text-gray-500 cursor-pointer min-h-[32px] flex items-center">Details</summary>
+                ${FIELD_DEFS.slice(2).filter(([k]) => t[k] && !k.startsWith('ar')).map(([k, label]) => `<p class="mt-1 text-[11px] font-bold text-gray-500 uppercase">${esc(label)}</p><p class="text-sm text-gray-700 whitespace-pre-line break-words">${esc(t[k])}</p>`).join('')}</details>` : ''}
+            ${(t.arTask || t.arOutput) ? `<div class="mt-2 rounded-lg bg-indigo-50 border border-indigo-100 p-2"><p class="text-[11px] font-bold text-indigo-700 uppercase"><i class="fa-solid fa-file-signature mr-1" aria-hidden="true"></i>Accomplishment report</p>${t.arTask ? `<p class="text-sm text-gray-700 whitespace-pre-line break-words mt-1"><b>Task:</b> ${esc(t.arTask)}</p>` : ''}${t.arOutput ? `<p class="text-sm text-gray-700 whitespace-pre-line break-words mt-1"><b>Output:</b> ${esc(t.arOutput)}</p>` : ''}</div>` : '<p class="mt-1 text-[11px] text-gray-400">No accomplishment report task yet (Edit to add)</p>'}
             <div class="flex gap-2 mt-2">
                 <button type="button" class="cp-edit ${btn} border-gray-300 bg-white text-gray-700"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
                 <button type="button" class="cp-del ${btn} border-red-300 bg-white text-red-700"><i class="fa-regular fa-trash-can mr-1" aria-hidden="true"></i>Delete</button>
