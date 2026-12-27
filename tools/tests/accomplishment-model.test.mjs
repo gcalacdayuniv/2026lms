@@ -12,9 +12,11 @@ ok('task: attendance is always there, then the topic when no task was set', r.ta
 ok('output without a plan output: sentence with the Meet link', r.output.includes('(https://meet.google.com/abc-defg-hij)') && r.output.includes('to cover the nature of the option market; second line') && r.output.includes('Logged attendance'), r.output);
 const planned = rowFor({ ...day, attendanceTaken: false, topics: [{ contents: 'Options', task: 'Explain the nature of options\nCompare options and forwards', output: 'Conducted a class on options {link}. Evaluated students.' }] });
 ok('plan task lines replace the contents, attendance stays', planned.tasks.join('|') === 'Conduct online class for FM 3-10|Log attendance during the session|Explain the nature of options|Compare options and forwards', planned.tasks.join('|'));
-ok('the usual sentence stays, then the plan output is added (the link is only in the usual sentence)', planned.output.startsWith('Conducted a synchronous class via Google Meet (https://meet.google.com/abc-defg-hij) to cover options. Logged attendance') && planned.output.endsWith('interactive discussion. Conducted a class on options. Evaluated students.'), planned.output);
-ok('a plan output without {link} is added as it is; the link is never doubled', rowFor({ ...day, topics: [{ contents: '', task: '', output: 'Delivered the lesson' }] }).output.endsWith('discussion. Delivered the lesson.') && (rowFor({ ...day, topics: [{ contents: '', task: '', output: 'Class {link} done.' }] }).output.match(/meet\.google\.com/g) || []).length === 1
-  );
+ok('order: Meet sentence, plan output, attendance + recitation sentence', planned.output === 'Conducted a synchronous class via Google Meet (https://meet.google.com/abc-defg-hij) to cover options. Conducted a class on options. Evaluated students. Logged attendance in the class attendance record and screenshots, and evaluated students through recitation.', planned.output);
+ok('a plan output without {link} is kept; the link is never doubled', rowFor({ ...day, topics: [{ contents: '', task: '', output: 'Delivered the lesson' }] }).output.includes('. Delivered the lesson. Logged attendance') && (rowFor({ ...day, topics: [{ contents: '', task: '', output: 'Class {link} done.' }] }).output.match(/meet\.google\.com/g) || []).length === 1);
+const two = rowFor({ ...day, topics: [{ contents: 'A', task: '', output: 'Explained A.' }, { contents: 'B', task: '', output: 'Solved B' }, { contents: 'C', task: '', output: 'Reported C' }] });
+ok('outputs of several topics of one day are joined with commas and "and"', two.output.includes('. Explained A, Solved B and Reported C. Logged attendance'), two.output);
+ok('two topics are joined with "and"', rowFor({ ...day, topics: [{ contents: '', task: '', output: 'X' }, { contents: '', task: '', output: 'Y' }] }).output.includes('. X and Y. Logged'));
 const r2 = rowFor({ ...day, topics: [], attendanceTaken: false, meetId: '' });
 ok('a day with no plan topic and no id still has both tasks', r2.tasks.length === 2 && r2.tasks[1] === 'Log attendance during the session' && r2.output.startsWith('Conducted a synchronous class via Google Meet.'), JSON.stringify(r2));
 const rep = buildReport({ from: '2026-10-01', to: '2026-10-15', days: [day], courses: [{ code: 'FINMAN 7', title: 'Capital Market' }], profile: { college: 'CABA', department: 'FM', facultyName: 'A B', chairName: 'C', deanName: 'D' } });
@@ -26,11 +28,10 @@ ok('days grouped per unit (same college, two departments = two documents); unass
 ok('unit label', unitLabel(units[2]) === 'CAS');
 ok('courses of a unit, a repeated course code once', coursesOf([{ code: 'A', title: 'a', unitId: 'U1' }, { code: 'A', title: 'a', unitId: 'U1' }, { code: 'B', title: 'b', unitId: 'U2' }], 'U1').length === 1);
 ok('file name per unit', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx') === 'AR_CABA_-_FM_October_1-15,_2026.docx', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx'));
+{
+    const x = rowFor({ ...day, assessments: [{ title: 'Quiz 2: Options', category: 'Quiz' }, { title: 'Role play', category: 'Activity' }] });
+    ok('each quiz / activity comes last, after the attendance + recitation sentence', x.output.endsWith('through recitation. Administered Quiz 2: Options. Administered activity: Role play.'), x.output);
+    ok('no quiz adds nothing', !rowFor(day).output.includes('Administered'));
+}
 if (bad) process.exit(1);
 console.log('accomplishment model ok');
-
-{
-    const x = rowFor({ ...day, recitation: true, assessments: [{ title: 'Quiz 2: Options', category: 'Quiz' }, { title: 'Role play', category: 'Activity' }] });
-    ok('recitation and each quiz / activity of the day are added to the output', x.output.includes('Conducted recitation') && x.output.includes('Administered Quiz 2: Options.') && x.output.includes('Administered activity: Role play.'), x.output);
-    ok('no recitation and no quiz adds nothing', !rowFor(day).output.includes('recitation') && !rowFor(day).output.includes('Administered'));
-}

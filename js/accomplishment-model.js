@@ -37,26 +37,25 @@ export const meetUrl = (id) => (id ? `https://meet.google.com/${id}` : '');
 
 // One row of the report table for one online day. day.topics = [{ contents, task, output }] from the Course Plan of that day.
 //  Specific task: "Conduct online class", "Log attendance during the session" (always), then the task lines set on the plan topic
-//  (or the topic's contents when none was set). Output: always the usual sentence (Google Meet link, contents covered, attendance,
-//  interactive discussion), then the plan topic's output, recitation, and the quizzes / activities up to the next class.
+//  (or the topic's contents when none was set). Output: Google Meet sentence, plan outputs, attendance + recitation sentence, quizzes / activities.
+// "A", "A and B", "A, B and C"
+const joinList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+
 export const rowFor = (day) => {
     const topics = day.topics || [];
     const where = day.section ? ` for ${day.section}` : '';
     const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
     topics.forEach(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).forEach(x => tasks.push(sentence(x))));
     const url = meetUrl(day.meetId);
-    // The usual sentence is always kept; then what the Course Plan says about the topic (its output), the recitation held that day,
-    // and every quiz / activity recorded from this class up to the next scheduled class are added.
+    // 1. Conducted a synchronous class via Google Meet (link) to cover ...  2. the Course Plan output of each topic of the day, joined with "," and "and"
+    // 3. Logged attendance ... through recitation.  4. the quizzes / activities recorded from this class up to the next scheduled class.
     const contents = topics.map(t => lines(t.contents)).flat();
-    let out = `Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}`;
-    if (contents.length) out += ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}`;
-    out += '. Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
-    const planned = topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-    if (planned.length) out += ` ${planned.map(o => (/[.!?]$/.test(o) ? o : `${o}.`)).join(' ')}`;
-    const extra = [];
-    if (day.recitation) extra.push('Conducted recitation to assess students\' understanding of the topic.');
-    (day.assessments || []).forEach(a => extra.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));
-    if (extra.length) out = `${out.replace(/\s+$/, '')} ${extra.join(' ')}`;
+    const parts = [`Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}${contents.length ? ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}` : ''}.`];
+    const planned = topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')).filter(Boolean);
+    if (planned.length) parts.push(`${joinList(planned)}.`);
+    parts.push('Logged attendance in the class attendance record and screenshots, and evaluated students through recitation.');
+    (day.assessments || []).forEach(a => parts.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));
+    const out = parts.join(' ');
     return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', courseCode: day.courseCode || '', tasks, output: out };
 };
 
