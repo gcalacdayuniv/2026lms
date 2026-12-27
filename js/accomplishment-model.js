@@ -37,25 +37,22 @@ export const meetUrl = (id) => (id ? `https://meet.google.com/${id}` : '');
 
 // One row of the report table for one online day. day.topics = [{ contents, task, output }] from the Course Plan of that day.
 //  Specific task: "Conduct online class", "Log attendance during the session" (always), then the task lines set on the plan topic
-//  (or the topic's contents when none was set). Output: the plan topic's output with {link} replaced by the Google Meet link
-//  (the link is the only thing assigned per day); without a plan output, a sentence made from the contents.
+//  (or the topic's contents when none was set). Output: always the usual sentence (Google Meet link, contents covered, attendance,
+//  interactive discussion), then the plan topic's output, recitation, and the quizzes / activities up to the next class.
 export const rowFor = (day) => {
     const topics = day.topics || [];
     const where = day.section ? ` for ${day.section}` : '';
     const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
     topics.forEach(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).forEach(x => tasks.push(sentence(x))));
     const url = meetUrl(day.meetId);
-    const planned = topics.map(t => String(t.output || '').trim()).filter(Boolean);
-    let out;
-    if (planned.length) {
-        out = planned.map(o => (o.includes('{link}') ? o.replace(/\s*\{link\}/g, url ? ` (${url})` : '') : (url ? `${o} (${url})` : o))).join(' ').replace(/\s+/g, ' ').trim();
-    } else {
-        const contents = topics.map(t => lines(t.contents)).flat();
-        out = `Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}`;
-        if (contents.length) out += ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}`;
-        out += '. Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
-    }
-    // Added on top of either wording: recitation held that day, and every quiz / activity recorded for that date.
+    // The usual sentence is always kept; then what the Course Plan says about the topic (its output), the recitation held that day,
+    // and every quiz / activity recorded from this class up to the next scheduled class are added.
+    const contents = topics.map(t => lines(t.contents)).flat();
+    let out = `Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}`;
+    if (contents.length) out += ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}`;
+    out += '. Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
+    const planned = topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (planned.length) out += ` ${planned.map(o => (/[.!?]$/.test(o) ? o : `${o}.`)).join(' ')}`;
     const extra = [];
     if (day.recitation) extra.push('Conducted recitation to assess students\' understanding of the topic.');
     (day.assessments || []).forEach(a => extra.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));

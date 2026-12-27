@@ -1440,3 +1440,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## AI instruction for the Course Plan import file (v259)
 - Course Plan > Quick add topics > "Copy AI instruction" copies `js/plan-ai-prompt.js` (same text in `docs/AI-PLAN-PROMPT.md`). The lecturer pastes it into any AI with a syllabus file; the AI returns `course-plan.csv` with the 9 columns `plan-file.js` reads (time, contents, questions, outcomes, activities, assessments, references, report_task, report_output). Exam weeks are rows with only time and contents. The AI is told that the attendance task, recitation and quizzes are added by the LMS and to put `{link}` once in the output. Then "Upload a file" reads it.
 - Tested with the layout of the FINMAN 7 syllabus (merged weeks, bullets, exam week) in `plan-file.test.mjs`. Deploy: site files (v259).
+
+## Report: signatures tight, plain labels, usual output sentence kept (v260)
+- Signature block: labels are "Checked by:" and "Approved by:"; the box ends right under the position (no empty space below it), in Word and PDF.
+- Output: the usual sentence ("Conducted a synchronous class via Google Meet (link) to cover ... Logged attendance ... interactive discussion.") is always kept. After it come the Course Plan output of the topic (its {link} is dropped: the link is already in the sentence), the recitation of that day, and every quiz / activity dated from that class up to (not including) the next scheduled class of the course (`nextClassDate` in `worker/accomplishment.js`, from `Courses.ScheduleDay`; a week later when unreadable).
+- Deploy: Worker + site files (v260).

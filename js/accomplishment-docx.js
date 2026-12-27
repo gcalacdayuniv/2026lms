@@ -55,7 +55,7 @@ export const buildDocx = async (model, banner, shots) => {
                 return new TableCell({
                     children: c.kids, width: { size: c.w, type: WidthType.DXA }, borders, verticalAlign: c.o.v || VerticalAlign.CENTER,
                     shading: c.o.gray ? { type: ShadingType.CLEAR, fill: GRAY, color: 'auto' } : undefined, columnSpan: b - a > 1 ? b - a : undefined, rowSpan: c.o.rowSpan,
-                    margins: { top: 50, bottom: 50, left: 90, right: 90 }
+                    margins: { top: 50, bottom: c.o.mb == null ? 50 : c.o.mb, left: 90, right: 90 }
                 });
             }) });
         });
@@ -80,7 +80,7 @@ export const buildDocx = async (model, banner, shots) => {
         cell(r.tasks.map(t => para(run(t, { size: 8 }), { bullet: true })), TW[2], { v: VerticalAlign.TOP }),
         cell([para(run(r.output, { size: 8 }))], TW[3], { v: VerticalAlign.TOP })
     ] })) : [{ cells: [cell([para(run('No online classes in this period.', { italics: true, size: 8 }), { align: C })], W1)] }];
-    const sigCell = (s, w) => cell([para(run(s.name, { bold: true, size: 8 }), { align: C, before: 360, after: 0 }), para(run(s.title, { italics: true, size: 7 }), { align: C, after: 0 })], w);
+    const sigCell = (s, w) => cell([para(run(s.name, { bold: true, size: 8 }), { align: C, before: 360, after: 0 }), para(run(s.title, { italics: true, size: 7 }), { align: C, after: 0 })], w, { mb: 0, v: VerticalAlign.TOP });
     const headerRows = (right2, wl, wr) => [{ cells: [cell([BANNER()], wl), cell([para(run('ACCOMPLISHMENT REPORT', { bold: true, size: 10 }), { align: AlignmentType.RIGHT, after: 0 }), para(run(right2, { italics: true, size: 6 }), { align: AlignmentType.RIGHT, after: 0 })], wr)] }];
     // the form is four tables with a small gap between them: header | dates, college, courses | tasks | signatures
     const form = [
@@ -97,7 +97,7 @@ export const buildDocx = async (model, banner, shots) => {
             ...taskRows
         ]), gap(),
         gridTable([
-            { cells: ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'].map((t, k) => cell([para(run(t, { italics: true, size: 6 }), { after: 0 })], SW[k], { gray: true })) },
+            { cells: ['Prepared by:', 'Checked by:', 'Approved by:'].map((t, k) => cell([para(run(t, { italics: true, size: 6 }), { after: 0 })], SW[k], { gray: true })) },
             { cantSplit: true, cells: [sigCell(model.sign.prepared, SW[0]), sigCell(model.sign.checked, SW[1]), sigCell(model.sign.approved, SW[2])] }
         ])
     ];

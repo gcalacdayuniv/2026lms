@@ -78,16 +78,18 @@ export const buildPdf = async (model, banner, shots) => {
     tableHead();
     const SIGN_H = 74;
     const sign = () => {
-        const sws = [W * 0.31, W * 0.307, W * 0.383], labels = ['Prepared by:', 'Checked by: (Chairperson)', 'Approved by: (College Dean)'], who = [model.sign.prepared, model.sign.checked, model.sign.approved];
+        const sws = [W * 0.31, W * 0.307, W * 0.383], labels = ['Prepared by:', 'Checked by:', 'Approved by:'], who = [model.sign.prepared, model.sign.checked, model.sign.approved];
+        const nls = who.map((p, i) => lines(p.name, sws[i] - 12, 8, 'bold'));
+        // the box ends right under the position (no empty space below it)
+        const signH = 34 + Math.max(...nls.map(n => n.length)) * 9.5 + 1 + 7 + 2;
         labels.forEach((l, i) => {
             const sw = sws[i], sx = M + sws.slice(0, i).reduce((a, b) => a + b, 0);
             box(sx, y, sw, 10, true); txt(l, sx + 4, y + 2.5, { italic: true, size: 5.5 });
-            box(sx, y + 10, sw, SIGN_H - 10);
-            const nl = lines(who[i].name, sw - 12, 8, 'bold');
-            nl.forEach((ln, k) => txt(ln, sx + sw / 2, y + 34 + k * 9.5, { bold: true, size: 8, align: 'center' }));
-            txt(who[i].title, sx + sw / 2, y + 34 + nl.length * 9.5 + 1, { italic: true, size: 7, align: 'center', maxWidth: sw - 12 });
+            box(sx, y + 10, sw, signH - 10);
+            nls[i].forEach((ln, k) => txt(ln, sx + sw / 2, y + 34 + k * 9.5, { bold: true, size: 8, align: 'center' }));
+            txt(who[i].title, sx + sw / 2, y + 34 + nls[i].length * 9.5 + 1, { italic: true, size: 7, align: 'center', maxWidth: sw - 12 });
         });
-        y += SIGN_H;
+        y += signH;
     };
     if (!model.rows.length) { box(M, y, W, 22); txt('No online classes in this period.', M + W / 2, y + 7, { italic: true, size: 8, align: 'center' }); y += 22; }
     model.rows.forEach(r => {

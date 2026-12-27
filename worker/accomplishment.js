@@ -27,6 +27,20 @@ export const reportName = (stored) => {
 };
 const unitOut = (r) => ({ unitId: r.Unit_ID, college: r.College, department: r.Department || '', chairName: r.Chair_Name || '', chairTitle: r.Chair_Title || '', deanName: r.Dean_Name || '', deanTitle: r.Dean_Title || '' });
 
+// The date of the next class of a course after `date`: the first day (within 14) whose weekday is in ScheduleDay ("Mon/Thu", "Monday"...);
+// a week later when the schedule cannot be read.
+export const nextClassDate = (date, scheduleDay) => {
+    const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const sched = String(scheduleDay || '').toLowerCase();
+    const days = names.map((n, i) => (sched.includes(n) ? i : -1)).filter(i => i >= 0);
+    const d = new Date(`${date}T12:00:00Z`);
+    for (let k = 1; k <= 14; k++) {
+        const x = new Date(d.getTime() + k * 86400000);
+        if (days.includes(x.getUTCDay()) || (!days.length && k === 7)) return x.toISOString().slice(0, 10);
+    }
+    return new Date(d.getTime() + 7 * 86400000).toISOString().slice(0, 10);
+};
+
 export async function handleAccomplishment(request, env, path, url, corsHeaders) {
     if (path !== '/api/report-profile' && path !== '/api/accomplishment-data' && path !== '/api/report-course-unit') return null;
 
@@ -101,7 +115,7 @@ export async function handleAccomplishment(request, env, path, url, corsHeaders)
     await Promise.all([ensureClassModes(env), ensureCoursePlan(env), ensureReportProfile(env)]);
 
     const rows = (await env.DB.prepare(
-        `SELECT m.Course_ID, m.Date, m.Proof_File_ID, m.Meet_Link, c.CourseCode, c.CourseTitle, c.Target_Course, c.Target_Year, c.Target_Section, c.TimePeriod, ru.Unit_ID
+        `SELECT m.Course_ID, m.Date, m.Proof_File_ID, m.Meet_Link, c.CourseCode, c.CourseTitle, c.Target_Course, c.Target_Year, c.Target_Section, c.TimePeriod, c.ScheduleDay, ru.Unit_ID
          FROM Class_Modes m JOIN Courses c ON c.Course_ID = m.Course_ID LEFT JOIN Report_Course_Unit ru ON ru.Course_ID = c.Course_ID
          WHERE c.Lecturer_ID = ? AND m.Mode = 'online' AND m.Date >= ? AND m.Date <= ? ORDER BY m.Date, c.TimePeriod LIMIT ${MAX_ROWS}`
     ).bind(lecturerId, from, to).all()).results || [];
@@ -114,7 +128,9 @@ export async function handleAccomplishment(request, env, path, url, corsHeaders)
         ).bind(r.Course_ID, r.Date).all()).results || [];
         const att = await env.DB.prepare("SELECT COUNT(*) AS n FROM Attendance WHERE Course_ID = ? AND Date = ?").bind(r.Course_ID, r.Date).first();
         const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM Attendance WHERE Course_ID = ? AND Date = ? AND COALESCE(Performance_Points, 0) > 0").bind(r.Course_ID, r.Date).first();
-        const asm = (await env.DB.prepare("SELECT Title, Category FROM Assessments WHERE Course_ID = ? AND Date = ? ORDER BY Created_At").bind(r.Course_ID, r.Date).all()).results || [];
+        // quizzes / activities dated from this class up to (not including) the next scheduled class of the course
+        const next = nextClassDate(r.Date, r.ScheduleDay);
+        const asm = (await env.DB.prepare("SELECT Title, Category FROM Assessments WHERE Course_ID = ? AND Date >= ? AND Date < ? ORDER BY Date, Created_At").bind(r.Course_ID, r.Date, next).all()).results || [];
         const meetId = String(r.Meet_Link || '').replace(/^https?:\/\/meet\.google\.com\//i, '');
         days.push({
             courseId: r.Course_ID, date: r.Date, courseCode: r.CourseCode || '', courseTitle: r.CourseTitle || '',

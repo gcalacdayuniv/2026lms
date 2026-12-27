@@ -1,11 +1,12 @@
 // Worker tests: accomplishment report data (part of tools/tests/worker.test.mjs; run through it, in order).
 import { signToken } from '../../../worker/auth.js';
+import { nextClassDate } from '../../../worker/accomplishment.js';
 export default async function run(h) {
   const { l2, L1, call, ok, sql, env } = h;
   const s1 = await signToken(env, 'S1');
   // ---- Accomplishment report: Meet link per online day, saved report details, online days of a period
   {
-    sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID,TimePeriod,Target_Course,Target_Year,Target_Section) values('AR1','FINMAN 7','Capital Market','L1','7:00 AM - 10:00 AM','FM','3','10')`);
+    sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID,TimePeriod,ScheduleDay,Target_Course,Target_Year,Target_Section) values('AR1','FINMAN 7','Capital Market','L1','7:00 AM - 10:00 AM','Thursday','FM','3','10')`);
     const on = (c, d) => call('POST', '/api/class-mode', { token: L1, body: { courseId: c, date: d, mode: 'online' } });
     await on('AR1', '2026-10-15'); await on('AR1', '2026-10-22'); await on('AR1', '2026-09-01');
     const lk = await call('POST', '/api/class-mode-link', { token: L1, body: { courseId: 'AR1', date: '2026-10-15', link: 'VTK-prjc-wgj' } });
@@ -23,12 +24,14 @@ export default async function run(h) {
     await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'AR1', date: '2026-10-15', topicIds: [tp.j.topicId] } });
     sql.exec(`insert into Attendance values('ARA1','AR1','S1','2026-10-15','Present',2)`);
     sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('ARQ1','AR1','MidTerm','Quiz','Quiz 2: Options',10,'2026-10-15')`);
+    sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('ARQ2','AR1','MidTerm','Activity','Case study',10,'2026-10-18'),('ARQ3','AR1','MidTerm','Quiz','Quiz next class',10,'2026-10-22'),('ARQ4','AR1','MidTerm','Quiz','Quiz before',10,'2026-10-14')`);
     const d = await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-01&to=2026-10-15', { token: L1 });
     const day = (d.j.days || [])[0];
     ok('the period lists only the online days inside it, with section, time, link, topic and attendance',
       d.s === 200 && d.j.days.length === 1 && day.date === '2026-10-15' && day.courseCode === 'FINMAN 7' && day.section === 'FM 3-10' && day.time === '7:00 AM - 10:00 AM'
       && day.meetId === 'vtk-prjc-wgj' && day.topics[0].contents === 'Option market as a hedging tool' && day.topics[0].task === 'Explain the nature of the option market' && day.topics[0].output.includes('{link}') && day.attendanceTaken === true && day.hasProof === false, JSON.stringify(d.j));
-    ok('the day carries recitation (participation points) and the quiz of that date', day.recitation === true && day.assessments.length === 1 && day.assessments[0].title === 'Quiz 2: Options' && day.assessments[0].category === 'Quiz', JSON.stringify(day));
+    ok('next class date: weekday list, same weekday a week later, unreadable schedule a week later', nextClassDate('2026-10-15', 'Mon/Thu') === '2026-10-19' && nextClassDate('2026-10-15', 'Thursday') === '2026-10-22' && nextClassDate('2026-10-15', '') === '2026-10-22');
+    ok('the day carries recitation, and the quiz / activity from that class up to (not including) the next class', day.recitation === true && day.assessments.length === 2 && day.assessments[0].title === 'Quiz 2: Options' && day.assessments[1].title === 'Case study', JSON.stringify(day));
     ok('the course list for the form comes back', (d.j.courses || []).some(c => c.code === 'FINMAN 7' && c.section === 'FM 3-10'));
     ok('an online day nobody planned has no topic and no attendance', (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-16&to=2026-10-31', { token: L1 })).j.days[0].topics.length === 0);
     ok('a bad or too long period is refused', (await call('GET', '/api/accomplishment-data?lecturerId=L1&from=2026-10-15&to=2026-10-01', { token: L1 })).s === 400

@@ -15,7 +15,7 @@ import { shrink } from './class-mode.js';
 const $ = (id) => document.getElementById(id);
 const UNIT_FIELDS = [
     ['college', 'College', 'ACCOUNTANCY AND BUSINESS ADMINISTRATION'], ['department', 'Home department', 'FINANCIAL MANAGEMENT DEPARTMENT'],
-    ['chairName', 'Checked by (chairperson)', 'Name'], ['chairTitle', 'Chairperson title', 'Chairperson, Financial Mgmt. Dept.'],
+    ['chairName', 'Checked by (chairperson name)', 'Name'], ['chairTitle', 'Chairperson title', 'Chairperson, Financial Mgmt. Dept.'],
     ['deanName', 'Approved by (dean)', 'Name'], ['deanTitle', 'Dean title', 'Dean, CABA']
 ];
 const MIME = { jpg: 'image/jpeg', png: 'image/png' };
