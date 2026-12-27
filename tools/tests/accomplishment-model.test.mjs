@@ -1,4 +1,4 @@
-import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, mergeSimilar, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
+import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, mergeSimilar, combineDays, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
 let bad = 0;
 const ok = (n, c, d) => { if (!c) { bad++; console.log('FAIL ' + n, d || ''); } };
 ok('covered dates', coveredDates('2026-10-01', '2026-10-15') === 'October 1-15, 2026' && coveredDates('2026-09-28', '2026-10-03') === 'September 28 - October 3, 2026' && coveredDates('2026-12-20', '2027-01-05') === 'December 20, 2026 - January 5, 2027' && coveredDates('2026-10-15', '2026-10-15') === 'October 15, 2026');
@@ -39,6 +39,21 @@ ok('file name per unit', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx
     ok('one line stays as it is', mergeSimilar(['Explain the Lending Act']).join() === 'Explain the Lending Act');
     const wk = rowFor({ ...day, topics: [{ contents: '', task: 'Discuss the definition of credit\nFacilitate an interactive discussion on credit', output: 'Explained credit and its role. Students recited.' }, { contents: '', task: 'Discuss the sources of credit\nFacilitate an interactive discussion on lending', output: 'Explained credit sources. Students recited.' }] });
     ok('two weeks in one day: tasks and output are combined, not repeated', wk.tasks.filter(t => /^Discuss/.test(t)).length === 1 && wk.tasks.filter(t => /^Facilitate/.test(t)).length === 1 && (wk.output.match(/recited/g) || []).length === 1 && wk.output.includes('Explained credit and its role'), JSON.stringify(wk));
+}
+{
+    const tp = [{ contents: 'Credit', task: 'Discuss credit', output: 'Explained credit' }];
+    const dd = [
+        { courseId: 'C2', date: '2026-12-11', time: '9:00 PM - 12:00 AM', section: 'BSA 1-101', courseCode: 'FINMAN 6', meetId: 'bbb-bbbb-bbb', topics: tp },
+        { courseId: 'C1', date: '2026-12-04', time: '9:00 PM - 3:00 AM', section: 'BSA 1-100', courseCode: 'FINMAN 6', meetId: 'aaa-aaaa-aaa', topics: tp },
+        { courseId: 'C3', date: '2026-12-05', time: '8:00 AM - 11:00 AM', section: 'BSA 1-102', courseCode: 'FINMAN 6', meetId: 'ccc-cccc-ccc', topics: [{ contents: 'Other', task: '', output: '' }] }
+    ];
+    const g = combineDays(dd);
+    ok('same course + same topics = one group, oldest first; other topic stays apart', g.length === 2 && g[0].map(d => d.section).join() === 'BSA 1-100,BSA 1-101' && g[1][0].section === 'BSA 1-102', JSON.stringify(g.map(x => x.map(d => d.date))));
+    const rep = buildReport({ from: '2026-12-01', to: '2026-12-15', days: dd, courses: [], profile: {}, combine: true });
+    const r0 = rep.rows[0];
+    ok('combined row: sections in the first task line, every schedule in the dates cell (oldest first)', r0.tasks[0] === 'Conduct online class for BSA 1-100 and BSA 1-101' && r0.dateLines.join('|') === 'Dec 4, 2026|9:00PM - 3:00AM|BSA 1-100||Dec 11, 2026|9:00PM - 12:00AM|BSA 1-101', JSON.stringify(r0));
+    ok('combined row names both Meet links once and the plan text once', r0.output.includes('(https://meet.google.com/aaa-aaaa-aaa, https://meet.google.com/bbb-bbbb-bbb)') && (r0.output.match(/Explained credit/g) || []).length === 1);
+    ok('not combined: one row per day', buildReport({ from: '2026-12-01', to: '2026-12-15', days: dd, courses: [], profile: {} }).rows.length === 3);
 }
 if (bad) process.exit(1);
 console.log('accomplishment model ok');

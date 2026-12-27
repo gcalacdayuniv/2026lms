@@ -44,12 +44,20 @@ const srv = http.createServer((q, s) => {
         const shots = days.map((d, i) => (i === 1 ? null : shot));
         const toB64 = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
         const one = await Promise.all([buildDocx(model, banner, shots), buildPdf(model, banner, shots)]);
+        // the same topic taught to three sections on different days = one combined row
+        const cd = [day('2026-10-12', ['Credit and its role in the economy'], 'aaa-bbbb-ccc'), { ...day('2026-10-05', ['Credit and its role in the economy'], 'ddd-eeee-fff'), section: 'FM 3-11' }, { ...day('2026-10-08', ['Credit and its role in the economy'], 'ggg-hhhh-iii'), section: 'FM 3-12' }];
+        cd.forEach(d => { d.topics = [{ contents: 'Credit and its role in the economy', task: 'Discuss the definition of credit', output: 'Explained credit and its role' }]; });
+        const combined = buildReport({ from: '2026-10-01', to: '2026-10-15', days: cd, courses: [], combine: true, profile: { facultyName: 'A B', college: 'CABA', department: 'FM', chairName: 'C', deanName: 'D' } });
+        const cOne = await Promise.all([buildDocx(combined, banner, cd.map(() => shot)), buildPdf(combined, banner, cd.map(() => shot))]);
         const small = buildReport({ from: '2026-10-15', to: '2026-10-15', days: [days[0]], courses: [], profile: {} });
         const empty = await buildPdf(buildReport({ from: '2026-10-01', to: '2026-10-15', days: [], courses: [], profile: {} }), banner, []);
-        return { docx: await toB64(one[0]), pdf: await toB64(one[1]), emptyPdf: await toB64(empty), shots: small.shots.length };
+        return { docx: await toB64(one[0]), pdf: await toB64(one[1]), emptyPdf: await toB64(empty), cDocx: await toB64(cOne[0]), cPdf: await toB64(cOne[1]), cRows: combined.rows.length, shots: small.shots.length };
     });
     fs.writeFileSync(path.join(OUT, 'report.docx'), Buffer.from(res.docx, 'base64'));
     fs.writeFileSync(path.join(OUT, 'report.pdf'), Buffer.from(res.pdf, 'base64'));
+    fs.writeFileSync(path.join(OUT, 'combined.docx'), Buffer.from(res.cDocx, 'base64'));
+    fs.writeFileSync(path.join(OUT, 'combined.pdf'), Buffer.from(res.cPdf, 'base64'));
+    if (res.cRows !== 1) problems.push('combined days should make one row, found ' + res.cRows);
     const docx = Buffer.from(res.docx, 'base64'), pdf = Buffer.from(res.pdf, 'base64');
     if (docx.slice(0, 2).toString() !== 'PK') problems.push('the Word file is not a zip');
     if (pdf.slice(0, 5).toString() !== '%PDF-') problems.push('the PDF file is not a PDF');

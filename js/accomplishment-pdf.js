@@ -95,12 +95,12 @@ export const buildPdf = async (model, banner, shots) => {
     model.rows.forEach(r => {
         const tl = r.tasks.map(t => lines(t, TW[2] - 22, 8));
         const ol = lines(r.output, TW[3] - 16, 8);
-        const left = 3 * 10 + 8;
+        const left = r.dateLines.length * 10 + 8;
         const h = Math.max(left, tl.reduce((a, l) => a + l.length * 10 + 3, 0) + 8, ol.length * 10 + 8);
         if (y + h > BOTTOM - 4) { doc.addPage('letter', 'portrait'); y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024'); tableHead(); }
         let rx = M;
         TW.forEach(w => { box(rx, y, w, h); rx += w; });
-        [r.date, r.time, r.section].forEach((t, k) => txt(t, M + TW[0] / 2, y + 5 + k * 10, { bold: true, size: 8, align: 'center', maxWidth: TW[0] - 6 }));
+        r.dateLines.forEach((t, k) => txt(t, M + TW[0] / 2, y + 5 + k * 10, { bold: true, size: 8, align: 'center', maxWidth: TW[0] - 6 }));
         txt(r.courseCode, M + TW[0] + TW[1] / 2, y + 5, { size: 8, align: 'center', maxWidth: TW[1] - 6 });
         let ty = y + 5;
         tl.forEach(l => { doc.setFillColor(0, 0, 0); doc.circle(M + TW[0] + TW[1] + 8, ty + 4, 1.6, 'F'); l.forEach((ln, k) => txt(ln, M + TW[0] + TW[1] + 16, ty + k * 10, { size: 8 })); ty += l.length * 10 + 3; });

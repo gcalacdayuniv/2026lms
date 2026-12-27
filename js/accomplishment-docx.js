@@ -75,7 +75,7 @@ export const buildDocx = async (model, banner, shots) => {
     const head = (t, w, o = {}) => cell([para(run(t, { bold: true, size: 8 }), { align: C, after: 0 })], w, { gray: true, ...o });
     const label = (t, w) => cell([para(run(t, { bold: true, italics: true, size: 6 }), { after: 0 })], w, { gray: true });
     const taskRows = model.rows.length ? model.rows.map(r => ({ cantSplit: true, cells: [
-        cell([para(run(r.date, { bold: true, size: 8 }), { align: C }), para(run(r.time, { bold: true, size: 8 }), { align: C }), para(run(r.section, { bold: true, size: 8 }), { align: C })], TW[0]),
+        cell(r.dateLines.map(t => para(run(t, { bold: true, size: 8 }), { align: C })), TW[0], r.dateLines.length > 3 ? { v: VerticalAlign.TOP } : {}),
         cell([para(run(r.courseCode, { size: 8 }), { align: C })], TW[1]),
         cell(r.tasks.map(t => para(run(t, { size: 8 }), { bullet: true })), TW[2], { v: VerticalAlign.TOP }),
         cell([para(run(r.output, { size: 8 }))], TW[3], { v: VerticalAlign.TOP })

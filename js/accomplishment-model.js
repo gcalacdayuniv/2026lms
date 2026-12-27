@@ -64,31 +64,59 @@ export const mergeSimilar = (list) => {
     });
 };
 
-export const rowFor = (day) => {
+// Days that cover the same topics of the same course (several class sections, different schedules) can share one row.
+// Each group is sorted from the oldest date to the newest; groups follow the order of their oldest day.
+const sameTopics = (d) => `${d.courseCode}|${(d.topics || []).map(t => [t.contents, t.task, t.output].join('~')).join('||')}`;
+export const combineDays = (days) => {
+    const sorted = [...days].sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
+    const groups = [];
+    sorted.forEach(d => {
+        const k = sameTopics(d);
+        const g = (d.topics || []).length ? groups.find(q => q.k === k) : null;
+        if (g) g.days.push(d); else groups.push({ k, days: [d] });
+    });
+    return groups.map(g => g.days);
+};
+
+export const rowFor = (day) => rowGroup([day]);
+
+// One row for one day, or for several days that share the topics (their sections are named in the first task line,
+// every schedule is listed in the dates cell, every Meet link is named in the first sentence).
+export const rowGroup = (ds) => {
+    const day = ds[0];
     const topics = day.topics || [];
-    const where = day.section ? ` for ${day.section}` : '';
+    const sections = [...new Set(ds.map(d => d.section).filter(Boolean))];
+    const where = sections.length ? ` for ${joinList(sections)}` : '';
     const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
     const taskLines = topics.map(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).map(sentence)).flat();
     (topics.length > 1 ? mergeSimilar(taskLines) : taskLines).forEach(x => tasks.push(x));
-    const url = meetUrl(day.meetId);
+    const urls = [...new Set(ds.map(d => meetUrl(d.meetId)).filter(Boolean))];
     // 1. Conducted a synchronous class via Google Meet (link) to cover ...  2. the Course Plan output of each topic of the day, joined with "," and "and"
     // 3. Logged attendance ... through recitation.  4. the quizzes / activities recorded from this class up to the next scheduled class.
     const contents = topics.map(t => lines(t.contents)).flat();
-    const parts = [`Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}${contents.length ? ` to cover ${mergeSimilar(contents.map(sentence)).map(lowerFirst).join('; ')}` : ''}.`];
+    const parts = [`Conducted a synchronous class via Google Meet${urls.length ? ` (${urls.join(', ')})` : ''}${contents.length ? ` to cover ${mergeSimilar(contents.map(sentence)).map(lowerFirst).join('; ')}` : ''}.`];
     const planned = mergeSimilar(topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).map(x => x.replace(/[.!?]+$/, ''))).flat());
     if (planned.length) parts.push(`${joinList(planned.map((x, i) => (i ? lowerFirst(x) : x)))}.`);
     parts.push('Logged attendance in the class attendance record and screenshots, and evaluated students through recitation.');
-    (day.assessments || []).forEach(a => parts.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));
+    const seen = new Set();
+    ds.map(d => d.assessments || []).flat().forEach(a => {
+        const k = `${a.category}|${a.title}`.toLowerCase();
+        if (seen.has(k)) return;
+        seen.add(k);
+        parts.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`);
+    });
     const out = parts.join(' ');
-    return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', courseCode: day.courseCode || '', tasks, output: out };
+    // the dates cell: date, time and section of every day, a blank line between days
+    const dateLines = ds.map(d => [shortDate(d.date), tightTime(d.time), d.section || ''].filter((x, i) => x || i < 2)).reduce((acc, l, i) => (i ? [...acc, '', ...l] : l), []);
+    return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', dateLines, courseCode: day.courseCode || '', tasks, output: out };
 };
 
 // What the builders draw. `days` are the days to include (already sorted), `profile` the saved details.
-export const buildReport = ({ from, to, days, courses, profile }) => ({
+export const buildReport = ({ from, to, days, courses, profile, combine }) => ({
     covered: coveredDates(from, to),
     college: profile.college || '', department: profile.department || '', faculty: profile.facultyName || '',
     courses: (courses || []).filter(c => c.code || c.title),
-    rows: days.map(rowFor),
+    rows: (combine ? combineDays(days) : days.map(d => [d])).map(rowGroup),
     sign: {
         prepared: { name: profile.facultyName || '', title: profile.position || 'Instructor' },
         checked: { name: profile.chairName || '', title: profile.chairTitle || 'Chairperson' },

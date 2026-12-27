@@ -38,7 +38,7 @@ const download = (blob, name) => {
 };
 
 export const AccomplishmentReport = {
-    o: null, days: [], courses: [], profile: {}, units: [], busy: false, token: 0,
+    o: null, days: [], courses: [], profile: {}, units: [], combine: {}, busy: false, token: 0,
 
     init: () => {
         document.addEventListener('click', (e) => {
@@ -59,6 +59,7 @@ export const AccomplishmentReport = {
             if (t.id === 'accFrom' || t.id === 'accTo') AccomplishmentReport.load();
             else if (t.matches && t.matches('[data-acc-pick]')) AccomplishmentReport.paintDays();
             else if (t.matches && t.matches('[data-acc-shotfile]')) AccomplishmentReport.changeShot(t);
+            else if (t.matches && t.matches('[data-acc-combine]')) AccomplishmentReport.combine[t.dataset.accCombine] = t.checked;
         });
     },
 
@@ -221,6 +222,7 @@ export const AccomplishmentReport = {
             const id = esc(grp.unit.unitId);
             html += `<section class="mb-5" data-acc-group="${id}"><h4 class="text-sm font-extrabold text-gray-800 mb-2">${esc(grp.label)} <span class="font-normal text-gray-500">· ${grp.days.length} online day${grp.days.length === 1 ? '' : 's'}</span></h4>
                 ${probs.length ? `<div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs p-3 mb-3"><p class="font-bold mb-1">Check before you print</p><ul class="list-disc ml-4">${probs.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+                ${grp.days.length > 1 ? `<label class="flex items-start gap-3 min-h-[44px] mb-3 p-3 rounded-lg bg-indigo-50 border border-indigo-100 text-sm text-gray-700"><input type="checkbox" data-acc-combine="${id}" ${AccomplishmentReport.combine[grp.unit.unitId] ? 'checked' : ''} class="mt-0.5 w-5 h-5"><span>Combine days that cover the same topic into one row <span class="block text-xs text-gray-500">Their dates and sections are listed together, oldest first.</span></span></label>` : ''}
                 ${grp.days.map(AccomplishmentReport.dayCard).join('')}
                 <div class="grid grid-cols-2 gap-2"><button type="button" data-acc-make="docx" data-acc-unit="${id}" class="min-h-[48px] rounded-md bg-blue-700 text-white font-bold disabled:opacity-40"><i class="fa-solid fa-file-word mr-1" aria-hidden="true"></i>Word file</button>
                 <button type="button" data-acc-make="pdf" data-acc-unit="${id}" class="min-h-[48px] rounded-md bg-red-700 text-white font-bold disabled:opacity-40"><i class="fa-solid fa-file-pdf mr-1" aria-hidden="true"></i>PDF file</button></div></section>`;
@@ -265,7 +267,7 @@ export const AccomplishmentReport = {
             const profile = { ...cur.profile, ...unit };
             const name = unitLabel(unit);
             const from = $('accFrom').value, to = $('accTo').value;
-            const model = buildReport({ from, to, days, courses: coursesOf(AccomplishmentReport.courses, unitId), profile });
+            const model = buildReport({ from, to, days, courses: coursesOf(AccomplishmentReport.courses, unitId), profile, combine: !!AccomplishmentReport.combine[unitId] });
             const bannerRes = await fetch('img/plv-banner.jpg');
             if (!bannerRes.ok) throw new Error('The header picture is missing.');
             const banner = await picture(new Uint8Array(await bannerRes.arrayBuffer()), 'image/jpeg');

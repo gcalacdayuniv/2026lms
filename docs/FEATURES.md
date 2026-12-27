@@ -1455,3 +1455,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## Several topics in one report day are combined (v263)
 - When an online day covers more than one plan topic (two weeks in one class) `mergeSimilar` (`js/accomplishment-model.js`) drops exact repeats and merges lines that start with the same word into one ("Discuss A" + "Discuss B" = "Discuss A and B"; shared opening words are said once). Used for the Specific Task bullets (only when the day has 2+ topics), the "to cover" list and the plan output sentences (later ones start in lower case: "Explained A, solved B and reported C"). A single topic is shown exactly as typed.
 - The AI instruction asks for topic-specific task/output wording because rows may be merged. Deploy: site files (v263).
+
+## Report: same topic for several sections = one row (v264)
+- Report screen, per college/department with 2+ online days: checkbox "Combine days that cover the same topic into one row" (off by default). Days of the same course code with the same plan topics (contents, task, output) become one row (`combineDays` / `rowGroup` in `js/accomplishment-model.js`), oldest date first.
+- The dates cell lists every schedule (date, time, section; a blank line between), the first task line names all sections ("Conduct online class for FM 3-11, FM 3-12 and FM 3-10"), the Meet sentence names every link, plan text and quizzes appear once. Screenshot pages stay one per day. Word and PDF.
+- Tests: accomplishment-model.test.mjs, report-check.cjs (combined.docx/pdf). Deploy: site files (v264).
