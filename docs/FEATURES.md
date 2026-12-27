@@ -1465,3 +1465,10 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Edit class > "Delete this class for good" asks for the lecturer's password (`POST /api/delete-course`, `worker/course-delete.js`; 5 wrong passwords lock it for an hour). It removes the class and everything in it: roster, attendance, assessments + scores + bonus, uploads, requirements, groups, notes, practical grades, exams given to it (class exams, assignments, photos, scan sessions + sheets), course plan + calendar links, syllabus, online class days + screenshots, report unit assignment. Any other table with a `Course_ID` column is swept too. The lecturer's exams (question bank) and reusable plans stay.
 - Drive files (screenshots, syllabus, uploads, exam photos) are moved to the Drive bin with the existing Apps Script `trash` action; if that fails the class is still deleted and a note says so.
 - Tests: worker block `course-delete.mjs` (wrong/missing password, other lecturer, data gone, other class untouched, Drive ids sent). Deploy: Worker + site files (v265). No secrets.
+
+## Accomplishment report screen simplified (v266)
+- Period: < and > move by half months (1st-15th, 16th-end); "Custom period" keeps the From / To dates (`shiftHalf` in the model).
+- Days: a plain list of days to include per college/department, each group in a collapsible window (the only group starts open). No change-screenshot button (screenshot and Meet id are set on the class screen; days missing them are flagged), no output note, no combine checkbox: days of the same course with the same topics always share one row.
+- Report details moved to their own form (button "Report details"): page 1 = faculty name + position, then one page per college/department (college, department, chairperson, dean), Previous / Save / Next, Add and Remove.
+- Combined rows: each Meet link is followed by its section: "via Google Meet https://meet.google.com/a (BSA 1-100), https://meet.google.com/b (BSA 1-101) to cover ...".
+- Deploy: site files (v266).

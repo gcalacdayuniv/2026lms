@@ -23,6 +23,17 @@ export const coveredDates = (from, to) => {
 export const tightTime = (t) => String(t || '').replace(/\s*(AM|PM)/gi, (m, ap) => ap.toUpperCase()).replace(/\s*-\s*/, ' - ').trim();
 
 // Default period: the half of the month that today falls in (1-15 or 16-end), as ISO dates.
+// The half month before (-1) or after (1) the one that holds `iso`: 1st to 15th, 16th to the end of the month.
+export const shiftHalf = (iso, dir) => {
+    const p = parts(iso), pad = (n) => String(n).padStart(2, '0');
+    const first = p.d <= 15;
+    let y = p.y, m = p.m, firstHalf;
+    if (dir > 0) { if (first) firstHalf = false; else { firstHalf = true; m += 1; } }
+    else if (first) { firstHalf = false; m -= 1; } else firstHalf = true;
+    if (m > 12) { m = 1; y += 1; } else if (m < 1) { m = 12; y -= 1; }
+    return halfMonth(`${y}-${pad(m)}-${firstHalf ? '01' : '20'}`);
+};
+
 export const halfMonth = (todayIso) => {
     const p = parts(todayIso), pad = (n) => String(n).padStart(2, '0');
     const last = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate();
@@ -90,11 +101,12 @@ export const rowGroup = (ds) => {
     const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
     const taskLines = topics.map(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).map(sentence)).flat();
     (topics.length > 1 ? mergeSimilar(taskLines) : taskLines).forEach(x => tasks.push(x));
-    const urls = [...new Set(ds.map(d => meetUrl(d.meetId)).filter(Boolean))];
+    // several days share the row: every link is followed by the section it was used for
+    const urls = [...new Set(ds.map(d => (meetUrl(d.meetId) ? `${meetUrl(d.meetId)}${ds.length > 1 && d.section ? ` (${d.section})` : ''}` : '')).filter(Boolean))];
     // 1. Conducted a synchronous class via Google Meet (link) to cover ...  2. the Course Plan output of each topic of the day, joined with "," and "and"
     // 3. Logged attendance ... through recitation.  4. the quizzes / activities recorded from this class up to the next scheduled class.
     const contents = topics.map(t => lines(t.contents)).flat();
-    const parts = [`Conducted a synchronous class via Google Meet${urls.length ? ` (${urls.join(', ')})` : ''}${contents.length ? ` to cover ${mergeSimilar(contents.map(sentence)).map(lowerFirst).join('; ')}` : ''}.`];
+    const parts = [`Conducted a synchronous class via Google Meet${urls.length ? (ds.length > 1 ? ` ${urls.join(', ')}` : ` (${urls[0]})`) : ''}${contents.length ? ` to cover ${mergeSimilar(contents.map(sentence)).map(lowerFirst).join('; ')}` : ''}.`];
     const planned = mergeSimilar(topics.map(t => String(t.output || '').replace(/\s*\{link\}/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).map(x => x.replace(/[.!?]+$/, ''))).flat());
     if (planned.length) parts.push(`${joinList(planned.map((x, i) => (i ? lowerFirst(x) : x)))}.`);
     parts.push('Logged attendance in the class attendance record and screenshots, and evaluated students through recitation.');

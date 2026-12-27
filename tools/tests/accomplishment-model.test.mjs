@@ -1,4 +1,4 @@
-import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, mergeSimilar, combineDays, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
+import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, shiftHalf, mergeSimilar, combineDays, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
 let bad = 0;
 const ok = (n, c, d) => { if (!c) { bad++; console.log('FAIL ' + n, d || ''); } };
 ok('covered dates', coveredDates('2026-10-01', '2026-10-15') === 'October 1-15, 2026' && coveredDates('2026-09-28', '2026-10-03') === 'September 28 - October 3, 2026' && coveredDates('2026-12-20', '2027-01-05') === 'December 20, 2026 - January 5, 2027' && coveredDates('2026-10-15', '2026-10-15') === 'October 15, 2026');
@@ -52,8 +52,14 @@ ok('file name per unit', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx
     const rep = buildReport({ from: '2026-12-01', to: '2026-12-15', days: dd, courses: [], profile: {}, combine: true });
     const r0 = rep.rows[0];
     ok('combined row: sections in the first task line, every schedule in the dates cell (oldest first)', r0.tasks[0] === 'Conduct online class for BSA 1-100 and BSA 1-101' && r0.dateLines.join('|') === 'Dec 4, 2026|9:00PM - 3:00AM|BSA 1-100||Dec 11, 2026|9:00PM - 12:00AM|BSA 1-101', JSON.stringify(r0));
-    ok('combined row names both Meet links once and the plan text once', r0.output.includes('(https://meet.google.com/aaa-aaaa-aaa, https://meet.google.com/bbb-bbbb-bbb)') && (r0.output.match(/Explained credit/g) || []).length === 1);
+    ok('combined row names each Meet link followed by its section and the plan text once', r0.output.includes('via Google Meet https://meet.google.com/aaa-aaaa-aaa (BSA 1-100), https://meet.google.com/bbb-bbbb-bbb (BSA 1-101) to cover') && (r0.output.match(/Explained credit/g) || []).length === 1);
     ok('not combined: one row per day', buildReport({ from: '2026-12-01', to: '2026-12-15', days: dd, courses: [], profile: {} }).rows.length === 3);
+}
+{
+    const j = (iso, d) => JSON.stringify(shiftHalf(iso, d));
+    ok('next half month: 1st-15th -> 16th-end -> 1st-15th of next month, over the year end', j('2026-10-05', 1) === JSON.stringify({ from: '2026-10-16', to: '2026-10-31' }) && j('2026-10-20', 1) === JSON.stringify({ from: '2026-11-01', to: '2026-11-15' }) && j('2026-12-20', 1) === JSON.stringify({ from: '2027-01-01', to: '2027-01-15' }));
+    ok('previous half month, February end and year start', j('2026-10-05', -1) === JSON.stringify({ from: '2026-09-16', to: '2026-09-30' }) && j('2026-10-20', -1) === JSON.stringify({ from: '2026-10-01', to: '2026-10-15' }) && j('2026-03-02', -1) === JSON.stringify({ from: '2026-02-16', to: '2026-02-28' }) && j('2027-01-03', -1) === JSON.stringify({ from: '2026-12-16', to: '2026-12-31' }));
+    ok('a custom period moves from the half month of its start date', j('2026-10-09', 1) === JSON.stringify({ from: '2026-10-16', to: '2026-10-31' }));
 }
 if (bad) process.exit(1);
 console.log('accomplishment model ok');
