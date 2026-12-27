@@ -86,8 +86,9 @@ export const buildDocx = async (model, banner, shots) => {
     const form = [
         gridTable([
             ...headerRows('For Teaching -Related Functions/ Revised form 2024', 7152, 3936),
-            { cells: ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].map((t, k) => label(t, IW[k])) },
-            { cells: [model.covered, model.college, model.department, model.faculty].map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], IW[k])) },
+            // NSTP has no college: the home department box is as wide as the college and department boxes together
+            { cells: (model.nstp ? ['COVERED DATES:', 'HOME DEPT:', 'FACULTY NAME:'] : ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:']).map((t, k) => label(t, model.nstp ? [IW[0], IW[1] + IW[2], IW[3]][k] : IW[k])) },
+            { cells: (model.nstp ? [model.covered, model.department, model.faculty] : [model.covered, model.college, model.department, model.faculty]).map((t, k) => cell([para(run(t, { bold: true, size: 9 }), { align: C, after: 0 })], model.nstp ? [IW[0], IW[1] + IW[2], IW[3]][k] : IW[k])) },
             { cells: [label('COURSE FACILITATED:', W1)] },
             ...model.courses.map(c => ({ cells: [cell([para(run(c.code, { bold: true, italics: true, size: 8 }), { align: C, after: 0 })], IW[0]), cell([para(run(c.title, { bold: true, size: 8 }), { after: 0 })], W1 - IW[0])] }))
         ]), gap(),

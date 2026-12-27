@@ -52,11 +52,11 @@ export const buildPdf = async (model, banner, shots) => {
     // ---------- page 1: the form ----------
     const W = 612 - 2 * M, BOTTOM = 792 - M;
     let y = header(W, 'ACCOMPLISHMENT REPORT', 'For Teaching -Related Functions/ Revised form 2024', true);
-    const cols = [W * 0.215, W * 0.215, W * 0.215, W * 0.355];   // lines line up with the header split and the course code column
+    const cols = model.nstp ? [W * 0.215, W * 0.43, W * 0.355] : [W * 0.215, W * 0.215, W * 0.215, W * 0.355];   // lines line up with the header split and the course code column
     let x = M;
-    ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:'].forEach((t, i) => { box(x, y, cols[i], 10, true); txt(t, x + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); x += cols[i]; });
+    (model.nstp ? ['COVERED DATES:', 'HOME DEPT:', 'FACULTY NAME:'] : ['COVERED DATES:', 'COLLEGE:', 'HOME DEPT:', 'FACULTY NAME:']).forEach((t, i) => { box(x, y, cols[i], 10, true); txt(t, x + 4, y + 2.5, { bold: true, italic: true, size: 5.5 }); x += cols[i]; });
     y += 10;
-    const vals = [model.covered, model.college, model.department, model.faculty];
+    const vals = model.nstp ? [model.covered, model.department, model.faculty] : [model.covered, model.college, model.department, model.faculty];
     const vl = vals.map((v, i) => lines(v, cols[i] - 10, 9, 'bold'));
     const vh = Math.max(...vl.map(l => l.length)) * 11 + 10;
     x = M; vl.forEach((l, i) => { box(x, y, cols[i], vh); l.forEach((ln, k) => txt(ln, x + cols[i] / 2, y + 5 + k * 11, { bold: true, size: 9, align: 'center' })); x += cols[i]; });

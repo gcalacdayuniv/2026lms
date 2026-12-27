@@ -1,4 +1,4 @@
-import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, shiftHalf, mergeSimilar, combineDays, buildReport, problems, shortDate } from '../../js/accomplishment-model.js';
+import { groupByUnit, unitLabel, coursesOf, fileName, meetUrl, coveredDates, tightTime, halfMonth, rowFor, shiftHalf, mergeSimilar, combineDays, buildReport, problems, shortDate, isNstp } from '../../js/accomplishment-model.js';
 let bad = 0;
 const ok = (n, c, d) => { if (!c) { bad++; console.log('FAIL ' + n, d || ''); } };
 ok('covered dates', coveredDates('2026-10-01', '2026-10-15') === 'October 1-15, 2026' && coveredDates('2026-09-28', '2026-10-03') === 'September 28 - October 3, 2026' && coveredDates('2026-12-20', '2027-01-05') === 'December 20, 2026 - January 5, 2027' && coveredDates('2026-10-15', '2026-10-15') === 'October 15, 2026');
@@ -62,4 +62,6 @@ ok('file name per unit', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx
     ok('a custom period moves from the half month of its start date', j('2026-10-09', 1) === JSON.stringify({ from: '2026-10-16', to: '2026-10-31' }));
 }
 if (bad) process.exit(1);
+ok('NSTP is recognised, other colleges are not', isNstp('NSTP') && isNstp(' National Service Training Program') && !isNstp('CABA') && !isNstp(''));
+ok('an NSTP report has no college box', buildReport({ from: '2026-10-01', to: '2026-10-15', days: [], courses: [], profile: { college: 'NSTP', department: 'NSTP OFFICE' } }).nstp === true && buildReport({ from: '2026-10-01', to: '2026-10-15', days: [], courses: [], profile: { college: 'CABA' } }).nstp === false);
 console.log('accomplishment model ok');

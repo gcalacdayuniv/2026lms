@@ -123,10 +123,13 @@ export const rowGroup = (ds) => {
     return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', dateLines, courseCode: day.courseCode || '', tasks, output: out };
 };
 
+// NSTP is not tied to a college: the college box is left out and the home department box takes its place.
+export const isNstp = (college) => /^\s*(nstp|national service training)/i.test(String(college || ''));
+
 // What the builders draw. `days` are the days to include (already sorted), `profile` the saved details.
 export const buildReport = ({ from, to, days, courses, profile, combine }) => ({
     covered: coveredDates(from, to),
-    college: profile.college || '', department: profile.department || '', faculty: profile.facultyName || '',
+    nstp: isNstp(profile.college), college: profile.college || '', department: profile.department || '', faculty: profile.facultyName || '',
     courses: (courses || []).filter(c => c.code || c.title),
     rows: (combine ? combineDays(days) : days.map(d => [d])).map(rowGroup),
     sign: {
