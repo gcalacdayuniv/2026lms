@@ -32,18 +32,29 @@ export const halfMonth = (todayIso) => {
 const sentence = (s) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.replace(/[.\s]+$/, ''); };
 const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);   // keep acronyms and names as typed
 
-// One row of the report table for one online day.
+const lines = (t) => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
+export const meetUrl = (id) => (id ? `https://meet.google.com/${id}` : '');
+
+// One row of the report table for one online day. day.topics = [{ contents, task, output }] from the Course Plan of that day.
+//  Specific task: "Conduct online class", "Log attendance during the session" (always), then the task lines set on the plan topic
+//  (or the topic's contents when none was set). Output: the plan topic's output with {link} replaced by the Google Meet link
+//  (the link is the only thing assigned per day); without a plan output, a sentence made from the contents.
 export const rowFor = (day) => {
-    const topics = (day.topics || []).map(t => String(t).split('\n').map(x => x.trim()).filter(Boolean)).flat();
+    const topics = day.topics || [];
     const where = day.section ? ` for ${day.section}` : '';
-    const tasks = [`Conduct online class${where}`];
-    if (day.attendanceTaken) tasks.push('Log attendance during the session');
-    topics.forEach(t => tasks.push(sentence(t)));
-    const link = day.meetLink ? ` (${day.meetLink})` : '';
-    let out = `Conducted a synchronous class via Google Meet${link}`;
-    if (topics.length) out += ` to cover ${topics.map(t => lowerFirst(sentence(t))).join('; ')}`;
-    out += '.';
-    if (day.attendanceTaken) out += ' Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
+    const tasks = [`Conduct online class${where}`, 'Log attendance during the session'];
+    topics.forEach(t => (lines(t.task).length ? lines(t.task) : lines(t.contents)).forEach(x => tasks.push(sentence(x))));
+    const url = meetUrl(day.meetId);
+    const planned = topics.map(t => String(t.output || '').trim()).filter(Boolean);
+    let out;
+    if (planned.length) {
+        out = planned.map(o => (o.includes('{link}') ? o.replace(/\s*\{link\}/g, url ? ` (${url})` : '') : (url ? `${o} (${url})` : o))).join(' ').replace(/\s+/g, ' ').trim();
+    } else {
+        const contents = topics.map(t => lines(t.contents)).flat();
+        out = `Conducted a synchronous class via Google Meet${url ? ` (${url})` : ''}`;
+        if (contents.length) out += ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}`;
+        out += '. Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
+    }
     return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', courseCode: day.courseCode || '', tasks, output: out };
 };
 
@@ -69,23 +80,27 @@ export const REMINDERS = [
 ];
 export const reminderText = (r) => r.map(x => x.t).join('');
 
-// One report document per college. Days are grouped by the college of their course; a day whose course has no college goes to `none`.
-// `colleges` are the saved colleges of the lecturer ({ college, department, chairName, ... }).
-export const groupByCollege = (days, colleges) => {
-    const groups = (colleges || []).map(c => ({ college: c.college, details: c, days: days.filter(d => d.college === c.college) })).filter(g => g.days.length);
-    return { groups, none: days.filter(d => !d.college || !(colleges || []).some(c => c.college === d.college)) };
+// One report document per unit (college + department, with its own chairperson and dean). Days are grouped by the unit of their course class;
+// a day whose course has no unit goes to `none`. `units` are the saved units of the lecturer ({ unitId, college, department, ... }).
+export const unitLabel = (u) => [u.college, u.department].filter(Boolean).join(' - ');
+export const groupByUnit = (days, units) => {
+    const groups = (units || []).map(u => ({ unit: u, label: unitLabel(u), days: days.filter(d => d.unitId === u.unitId) })).filter(g => g.days.length);
+    return { groups, none: days.filter(d => !d.unitId || !(units || []).some(u => u.unitId === d.unitId)) };
 };
 
-// Courses facilitated shown in a college's document: the lecturer's courses assigned to that college.
-export const coursesOf = (courses, college) => (courses || []).filter(c => c.college === college);
+// Courses facilitated shown in a unit's document: the lecturer's course classes assigned to that unit (one line per course code).
+export const coursesOf = (courses, unitId) => {
+    const seen = new Set();
+    return (courses || []).filter(c => c.unitId === unitId).filter(c => { const k = `${c.code}|${c.title}`; if (seen.has(k)) return false; seen.add(k); return true; });
+};
 
-export const fileName = (college, from, to, ext) => `AR ${college} ${coveredDates(from, to)}.${ext}`.replace(/[^\w .,-]+/g, '').replace(/\s+/g, '_');
+export const fileName = (label, from, to, ext) => `AR ${label} ${coveredDates(from, to)}.${ext}`.replace(/[^\w .,-]+/g, '').replace(/\s+/g, '_');
 
 // Missing things the lecturer should fix before printing (shown on the screen, not blocking).
 export const problems = (days, profile) => {
     const out = [];
     const miss = (label, n) => { if (n) out.push(`${n} online day${n > 1 ? 's' : ''} without ${label}`); };
-    miss('a Meet link', days.filter(d => !d.meetLink).length);
+    miss('a Meet id', days.filter(d => !d.meetId).length);
     miss('a screenshot', days.filter(d => !d.hasProof).length);
     miss('a plan topic', days.filter(d => !(d.topics || []).length).length);
     if (!profile.department) out.push('Department not filled in');

@@ -9,7 +9,7 @@ import { ensureCoursePlan } from './schema.js';
 
 const SYLLABUS_MAX_B64 = 6000000;       // about 4.5 MB of file
 const SYLLABUS_TYPES = { 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'image/jpeg': 'jpg', 'image/png': 'png' };
-const FIELDS = [['time', 'Time_Allot', 120], ['contents', 'Contents', 4000], ['questions', 'Questions', 4000], ['outcomes', 'Outcomes', 4000], ['activities', 'Activities', 4000], ['assessments', 'Assessments', 2000], ['refs', 'Refs', 6000]];
+const FIELDS = [['time', 'Time_Allot', 120], ['contents', 'Contents', 4000], ['questions', 'Questions', 4000], ['outcomes', 'Outcomes', 4000], ['activities', 'Activities', 4000], ['assessments', 'Assessments', 2000], ['refs', 'Refs', 6000], ['arTask', 'AR_Task', 2000], ['arOutput', 'AR_Output', 2000]];
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 const clean = (v, max) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max);
 
@@ -47,7 +47,7 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
             syllabus: syl ? { name: syl.File_Name, mimeType: syl.Mime_Type, updatedAt: syl.Updated_At } : null,
             topics: (topics.results || []).map(t => ({
                 topicId: t.Topic_ID, time: t.Time_Allot || '', contents: t.Contents || '', questions: t.Questions || '', outcomes: t.Outcomes || '',
-                activities: t.Activities || '', assessments: t.Assessments || '', refs: t.Refs || '', dates: byTopic.get(t.Topic_ID) || []
+                activities: t.Activities || '', assessments: t.Assessments || '', refs: t.Refs || '', arTask: t.AR_Task || '', arOutput: t.AR_Output || '', dates: byTopic.get(t.Topic_ID) || []
             }))
         });
     }
@@ -73,13 +73,13 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
         // One topic per line: "Week 3 & 4 | Financial Intermediaries" (the part before | is the time allotment).
         const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 80)
             .map(l => ({ time: clean(l && l.time, 120), contents: clean(l && l.contents, 4000), questions: clean(l && l.questions, 4000), outcomes: clean(l && l.outcomes, 4000),
-                activities: clean(l && l.activities, 4000), assessments: clean(l && l.assessments, 4000), refs: clean(l && l.refs, 4000) }))
+                activities: clean(l && l.activities, 4000), assessments: clean(l && l.assessments, 4000), refs: clean(l && l.refs, 4000), arTask: clean(l && l.arTask, 2000), arOutput: clean(l && l.arOutput, 2000) }))
             .filter(l => l.time || l.contents);
         if (!lines.length) return json(corsHeaders, { error: 'Nothing to add.' }, 400);
         const first = await env.DB.prepare("SELECT COALESCE(MAX(Sort_Order), 0) AS n FROM Plan_Topics WHERE Course_ID = ?").bind(courseId).first();
         const now = new Date().toISOString();
-        await env.DB.batch(lines.map((l, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, Updated_At) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(crypto.randomUUID(), courseId, first.n + i + 1, l.time, l.contents, l.questions, l.outcomes, l.activities, l.assessments, l.refs, now)));
+        await env.DB.batch(lines.map((l, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, AR_Task, AR_Output, Updated_At) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(crypto.randomUUID(), courseId, first.n + i + 1, l.time, l.contents, l.questions, l.outcomes, l.activities, l.assessments, l.refs, l.arTask, l.arOutput, now)));
         return json(corsHeaders, { success: true, added: lines.length }, 201);
     }
 
@@ -137,8 +137,8 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
             if (topics.length) {
                 const has = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Topics WHERE Course_ID = ?").bind(to).first();
                 if (has.n > 0) { planSkipped++; continue; }
-                await env.DB.batch(topics.map((x, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, Updated_At) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                    .bind(crypto.randomUUID(), to, i + 1, x.Time_Allot, x.Contents, x.Questions, x.Outcomes, x.Activities, x.Assessments, x.Refs, now)));
+                await env.DB.batch(topics.map((x, i) => env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, AR_Task, AR_Output, Updated_At) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                    .bind(crypto.randomUUID(), to, i + 1, x.Time_Allot, x.Contents, x.Questions, x.Outcomes, x.Activities, x.Assessments, x.Refs, x.AR_Task || null, x.AR_Output || null, now)));
                 planCopied++;
             }
         }

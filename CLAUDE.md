@@ -45,7 +45,7 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | requirements.js | submission requirements (title, term, category, deadline, who: group set or each student), who has not submitted / late / duplicate, `link-submission` (`Submission_Requirements`, `Submissions.Requirement_ID`); lecturer-only |
 | lecturer-today.js | `GET /api/lecturer-today`: the lecturer's bell (own classes that meet today with attendance taken or not, no-class/online, uploads waiting for a grade, requirements not submitted) |
 | class-modes.js | online/onsite class days + proof picture (Drive) + Meet link, `Class_Modes` |
-| accomplishment.js | accomplishment report data: online days of a period with topic/attendance/link/college, saved report details (`Report_Profile`, `Report_Colleges`, `Report_Course_College`) |
+| accomplishment.js | accomplishment report data: online days of a period with plan topic task/output, Meet id, unit (college + department, own chair + dean); saved report details (`Report_Profile`, `Report_Units`, `Report_Course_Unit`) |
 | course-plan.js | syllabus file (Drive) + learning plan topics + date→topic links (`Course_Syllabus`, `Plan_Topics`, `Plan_Day_Links`) |
 | scores.js | assessments, scores (capped at max; extra points can carry to a second assessment: `Carry_To`; two bonus sets per assessment: `Assessment_Bonus`, `/api/assessment-bonus`; `effectiveScores`), `/api/student-summary`, `/api/class-summary` |
 | practicals.js | practical / major-term activity grades with criteria, notes + timer (`Practical_Grades`), optional copy to an assessment; lecturer-only |

@@ -1404,3 +1404,12 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Page 1 column lines now line up between the tables like the form (fractions of the table width): header split = faculty name column (64.5%); covered dates | college = course code | course title (21.5%); college | home dept (43%); tasks: dates 15.3%, course code 31%, specific task 61.7%; the Prepared | Checked | Approved lines are the same 31% and 61.7%. Word and PDF.
 - Annex page: header + reminders connected; after a gap one table of three cells: grey "Screen Shot of Online Class held on ..." row, the screenshot, then "I hereby certify ..." and the name in one cell.
 - Deploy: site files (v252).
+
+## Accomplishment Report: units, Meet id, plan task/output, change screenshot (v253)
+- Tasks column always starts with "Conduct online class for <section>" and "Log attendance during the session"; then the plan topic's report task (or its contents lines if none).
+- Course Plan: two new fields per topic, "Accomplishment report: specific task" and "output / deliverable" (`Plan_Topics.AR_Task/AR_Output`; CSV columns 8 and 9). `{link}` in the output is replaced by the day's Meet link; no output = a default sentence.
+- Only the Google Meet id is supplied per day (`abc-defg-hij`; a pasted meet.google.com link also works). It is stored as `https://meet.google.com/<id>` in `Class_Modes.Meet_Link`; anything else is refused.
+- Screenshot of a day can be changed from the report screen (Change screenshot).
+- Units: college + department, each with its own chairperson and dean, all editable (`Report_Units`); each course class is assigned to a unit (`Report_Course_Unit`, `/api/report-course-unit`). One Word + PDF per unit. Old college rows are copied once.
+- Tests: worker block `accomplishment.mjs`, `accomplishment-model.test.mjs`, phone-check, `report-check.cjs`. No secrets changed.
+- Deploy: Worker + site files (v253).

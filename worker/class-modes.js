@@ -4,7 +4,7 @@
 //   GET  /api/class-modes?courseId             -> { modes: [{ date, mode, hasProof }] }   (lecturer or enrolled student)
 //   POST /api/class-mode        { courseId, date, mode }               (lecturer: 'online' | 'onsite')
 //   POST /api/class-mode-proof  { courseId, date, base64, mimeType }   (lecturer: sets the day online and stores the picture)
-//   POST /api/class-mode-link  { courseId, date, link }                (lecturer: the video meeting link of an online day, printed in the accomplishment report)
+//   POST /api/class-mode-link  { courseId, date, link }                (lecturer: the Google Meet id of an online day, like abc-defg-hij; a pasted meet.google.com link is accepted; saved as https://meet.google.com/<id>)
 //   GET  /api/class-mode-link?courseId&date                            (lecturer only: { link }; never part of the list students can read)
 //   GET  /api/class-mode-proof?courseId&date                           (lecturer: the picture)
 import { json } from './http.js';
@@ -12,6 +12,13 @@ import { callGas } from './gas.js';
 import { ensureClassModes } from './schema.js';
 
 const PROOF_MAX_B64 = 1500000;     // about 1.1 MB, under the 2 MB the auth gate reads to check the course owner; the app sends a picture shrunk to 1280 px
+// '' = none, a string = the id, null = not a Meet id. Accepts 'abc-defg-hij', 'meet.google.com/abc-defg-hij' or the https link.
+export const normalizeMeetId = (v) => {
+    let t = String(v == null ? '' : v).trim();
+    if (!t) return '';
+    t = t.replace(/^https?:\/\//i, '').replace(/^meet\.google\.com\//i, '').split(/[?#\s]/)[0].replace(/\/+$/, '');
+    return /^[a-z0-9-]{6,40}$/i.test(t) ? t.toLowerCase() : null;
+};
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 
 export async function handleClassModes(request, env, path, url, corsHeaders) {
@@ -55,9 +62,11 @@ export async function handleClassModes(request, env, path, url, corsHeaders) {
 
     if (request.method === 'POST' && path === '/api/class-mode-link') {
         const { courseId, date, link } = await request.json();
-        const l = String(link == null ? '' : link).trim();
+        // Always Google Meet: the lecturer gives only the meeting id (abc-defg-hij); a pasted meet.google.com link is accepted too.
+        const meetId = normalizeMeetId(link);
         if (!courseId || !isDate(date)) return json(corsHeaders, { error: 'Missing or invalid details.' }, 400);
-        if (l && (l.length > 300 || !/^https:\/\/[^\s]+$/i.test(l))) return json(corsHeaders, { error: 'Enter a link that starts with https://', field: 'link' }, 400);
+        if (meetId === null) return json(corsHeaders, { error: 'Enter the Meet id, like abc-defg-hij', field: 'link' }, 400);
+        const l = meetId ? `https://meet.google.com/${meetId}` : '';
         await env.DB.prepare("INSERT INTO Class_Modes (Course_ID, Date, Mode, Meet_Link, Updated_At) VALUES (?, ?, 'online', ?, ?) ON CONFLICT(Course_ID, Date) DO UPDATE SET Mode = 'online', Meet_Link = excluded.Meet_Link, Updated_At = excluded.Updated_At")
             .bind(courseId, date, l || null, new Date().toISOString()).run();
         return json(corsHeaders, { success: true });
@@ -68,7 +77,7 @@ export async function handleClassModes(request, env, path, url, corsHeaders) {
         const date = url.searchParams.get('date');
         if (!courseId || !isDate(date)) return json(corsHeaders, { error: 'Missing parameters' }, 400);
         const row = await env.DB.prepare("SELECT Meet_Link FROM Class_Modes WHERE Course_ID = ? AND Date = ?").bind(courseId, date).first();
-        return json(corsHeaders, { success: true, link: (row && row.Meet_Link) || '' });
+        return json(corsHeaders, { success: true, link: (row && row.Meet_Link) || '', meetId: String((row && row.Meet_Link) || '').replace(/^https?:\/\/meet\.google\.com\//i, '') });
     }
 
     if (request.method === 'GET' && path === '/api/class-mode-proof') {

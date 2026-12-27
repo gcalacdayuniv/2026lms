@@ -9,7 +9,7 @@ import { escapeHtml as esc } from './html-utils.js';
 const $ = (id) => document.getElementById(id);
 
 // Shrinks a picture to at most 1280 px on the long side (JPEG) so a phone screenshot of several MB becomes a few hundred KB.
-const shrink = async (file) => {
+export const shrink = async (file) => {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
@@ -64,7 +64,7 @@ export const ClassMode = {
         const slot = $('cmProofSlot');
         if (slot) {
             const cls = ClassMode.hasProof ? 'border-indigo-300 text-indigo-700' : 'border-amber-400 text-amber-700 bg-amber-50';
-            slot.innerHTML = on ? `<button type="button" id="cmProofBtn" class="min-h-[32px] min-w-[32px] px-2 rounded-md border bg-white text-xs ${cls}" aria-label="${ClassMode.hasProof ? 'Replace proof picture' : 'Add proof picture (no screenshot of the meeting yet)'}"><i class="fa-solid fa-camera" aria-hidden="true"></i></button>${ClassMode.hasProof ? '<button type="button" id="cmViewProof" class="min-h-[32px] min-w-[32px] px-2 rounded-md border border-gray-300 bg-white text-gray-700 text-xs" aria-label="View proof picture"><i class="fa-regular fa-image" aria-hidden="true"></i></button>' : ''}<button type="button" id="cmLinkBtn" class="min-h-[32px] min-w-[32px] px-2 rounded-md border border-gray-300 bg-white text-gray-700 text-xs" aria-label="Meet link of this online class"><i class="fa-solid fa-link" aria-hidden="true"></i></button><input type="file" id="cmProofFile" accept="image/*" class="hidden">` : '';
+            slot.innerHTML = on ? `<button type="button" id="cmProofBtn" class="min-h-[32px] min-w-[32px] px-2 rounded-md border bg-white text-xs ${cls}" aria-label="${ClassMode.hasProof ? 'Replace proof picture' : 'Add proof picture (no screenshot of the meeting yet)'}"><i class="fa-solid fa-camera" aria-hidden="true"></i></button>${ClassMode.hasProof ? '<button type="button" id="cmViewProof" class="min-h-[32px] min-w-[32px] px-2 rounded-md border border-gray-300 bg-white text-gray-700 text-xs" aria-label="View proof picture"><i class="fa-regular fa-image" aria-hidden="true"></i></button>' : ''}<button type="button" id="cmLinkBtn" class="min-h-[32px] min-w-[32px] px-2 rounded-md border border-gray-300 bg-white text-gray-700 text-xs" aria-label="Google Meet id of this online class"><i class="fa-solid fa-link" aria-hidden="true"></i></button><input type="file" id="cmProofFile" accept="image/*" class="hidden">` : '';
         }
     },
 
@@ -117,17 +117,17 @@ export const ClassMode = {
     // The video meeting link of the day (printed in the accomplishment report). Only the lecturer can read it.
     editLink: async () => {
         let current = '';
-        try { current = (await apiFetch(`/api/class-mode-link?courseId=${encodeURIComponent(ClassMode.courseId)}&date=${encodeURIComponent(ClassMode.date)}&_t=${Date.now()}`)).link || ''; } catch (e) { /* none yet */ }
+        try { current = (await apiFetch(`/api/class-mode-link?courseId=${encodeURIComponent(ClassMode.courseId)}&date=${encodeURIComponent(ClassMode.date)}&_t=${Date.now()}`)).meetId || ''; } catch (e) { /* none yet */ }
         const o = UI.overlay({
             id: 'cmLinkDialog', label: 'Meet link', z: 160,
-            html: `<h3 class="text-lg font-bold text-gray-800 mb-1">Meet link</h3><p class="text-xs text-gray-500 mb-3">Online class on ${esc(ClassMode.date)}. It is printed in the accomplishment report.</p>
-                <label class="block text-xs font-bold text-gray-600">Link<input type="url" inputmode="url" id="cmLinkInput" value="${esc(current)}" placeholder="https://meet.google.com/..." class="min-h-[44px] mt-1 w-full px-2 border border-gray-300 rounded-lg text-base font-normal"></label>
+            html: `<h3 class="text-lg font-bold text-gray-800 mb-1">Google Meet id</h3><p class="text-xs text-gray-500 mb-3">Online class on ${esc(ClassMode.date)}. Only the id: the link is always https://meet.google.com/ plus the id. It is printed in the accomplishment report.</p>
+                <label class="block text-xs font-bold text-gray-600">Meet id<input type="text" autocapitalize="none" autocorrect="off" spellcheck="false" id="cmLinkInput" value="${esc(current)}" placeholder="abc-defg-hij" class="min-h-[44px] mt-1 w-full px-2 border border-gray-300 rounded-lg text-base font-normal"></label>
                 <div class="grid grid-cols-2 gap-2 mt-4"><button type="button" data-overlay-close class="min-h-[48px] rounded-md border border-gray-300 font-bold text-gray-700">Cancel</button>
                 <button type="button" id="cmLinkSave" class="min-h-[48px] rounded-md bg-indigo-600 text-white font-bold">Save</button></div>`
         });
         $('cmLinkSave').addEventListener('click', async () => {
-            try { await post('/api/class-mode-link', { courseId: ClassMode.courseId, date: ClassMode.date, link: $('cmLinkInput').value }); ClassMode.mode = 'online'; o.close(); UI.success('Meet link saved.'); ClassMode.paint(); }
-            catch (err) { UI.fieldError('cmLinkInput', err.message || 'Could not save the link.'); }
+            try { await post('/api/class-mode-link', { courseId: ClassMode.courseId, date: ClassMode.date, link: $('cmLinkInput').value }); ClassMode.mode = 'online'; o.close(); UI.success('Meet id saved.'); ClassMode.paint(); }
+            catch (err) { UI.fieldError('cmLinkInput', err.message || 'Could not save the Meet id.'); }
         });
     },
 

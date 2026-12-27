@@ -376,12 +376,20 @@ export const ensureClassModes = once(async (env) => {
     try { await env.DB.prepare("ALTER TABLE Class_Modes ADD COLUMN Meet_Link TEXT").run(); } catch (e) { /* already there */ }
 });
 
-// Accomplishment report: the lecturer's saved details. Name and position once per lecturer; each college has its own department,
-// chairperson and dean (one report document per college); each course is assigned to a college.
+// Accomplishment report: the lecturer's saved details. Name and position once per lecturer. A "unit" is a college + department with
+// its own chairperson and dean (one report document per unit; a lecturer shared to several colleges or departments has several);
+// each course class is assigned to a unit. (Report_Colleges / Report_Course_College of v248 are copied into units once.)
 export const ensureReportProfile = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Profile (User_ID TEXT PRIMARY KEY, Faculty_Name TEXT, College TEXT, Department TEXT, Position TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Updated_At TEXT)").run();
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Colleges (User_ID TEXT NOT NULL, College TEXT NOT NULL, Department TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Sort_Order INTEGER, PRIMARY KEY (User_ID, College))").run();
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Course_College (Course_ID TEXT PRIMARY KEY, College TEXT)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Units (Unit_ID TEXT PRIMARY KEY, User_ID TEXT NOT NULL, College TEXT NOT NULL, Department TEXT, Chair_Name TEXT, Chair_Title TEXT, Dean_Name TEXT, Dean_Title TEXT, Sort_Order INTEGER)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_report_units_user ON Report_Units (User_ID)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Report_Course_Unit (Course_ID TEXT PRIMARY KEY, Unit_ID TEXT)").run();
+    const old = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Report_Colleges'").first();
+    if (old) {
+        await env.DB.prepare("INSERT OR IGNORE INTO Report_Units (Unit_ID, User_ID, College, Department, Chair_Name, Chair_Title, Dean_Name, Dean_Title, Sort_Order) SELECT User_ID || '|' || College, User_ID, College, Department, Chair_Name, Chair_Title, Dean_Name, Dean_Title, Sort_Order FROM Report_Colleges").run();
+        const oldMap = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Report_Course_College'").first();
+        if (oldMap) await env.DB.prepare("INSERT OR IGNORE INTO Report_Course_Unit (Course_ID, Unit_ID) SELECT rc.Course_ID, c.Lecturer_ID || '|' || rc.College FROM Report_Course_College rc JOIN Courses c ON c.Course_ID = rc.Course_ID WHERE EXISTS (SELECT 1 FROM Report_Units u WHERE u.Unit_ID = c.Lecturer_ID || '|' || rc.College)").run();
+    }
 });
 
 // Course syllabus file (kept in Google Drive), learning plan topics and the date -> topic links (many to many).
@@ -389,6 +397,7 @@ export const ensureCoursePlan = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Course_Syllabus (Course_ID TEXT PRIMARY KEY, File_ID TEXT, File_Name TEXT, Mime_Type TEXT, Updated_At TEXT)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Topics (Topic_ID TEXT PRIMARY KEY, Course_ID TEXT NOT NULL, Sort_Order INTEGER, Time_Allot TEXT, Contents TEXT, Questions TEXT, Outcomes TEXT, Activities TEXT, Assessments TEXT, Refs TEXT, Updated_At TEXT)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_plan_topics_course ON Plan_Topics (Course_ID, Sort_Order)").run();
+    for (const col of ['AR_Task', 'AR_Output']) { try { await env.DB.prepare(`ALTER TABLE Plan_Topics ADD COLUMN ${col} TEXT`).run(); } catch (e) { /* already there */ } }   // accomplishment report: specific task + output of the topic
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Day_Links (Course_ID TEXT NOT NULL, Date TEXT NOT NULL, Topic_ID TEXT NOT NULL, PRIMARY KEY (Course_ID, Date, Topic_ID))").run();
 });
 

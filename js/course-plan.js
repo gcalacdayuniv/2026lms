@@ -25,7 +25,9 @@ const FIELD_DEFS = [
     ['outcomes', 'Intended learning outcomes (ILOs)', 'One per line', 3],
     ['activities', 'Suggested teaching-learning activities', 'Interactive discussion, brainstorming...', 2],
     ['assessments', 'Suggested assessment tasks', 'Quiz, seatwork...', 2],
-    ['refs', 'References / teaching-learning materials', '', 3]
+    ['refs', 'References / teaching-learning materials', '', 3],
+    ['arTask', 'Accomplishment report: specific task (online class)', 'One task per line. "Log attendance during the session" is always added', 3],
+    ['arOutput', 'Accomplishment report: output / deliverable', 'Put {link} where the Google Meet link goes', 3]
 ];
 
 export const CoursePlan = {
@@ -153,7 +155,7 @@ Week 2 | Introduction to Capital Markets
 Weeks 11-12 | Swaps, Caps and Floors Markets</pre>
             <div class="mb-3"><input type="file" id="cpQuickFile" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden">
                 <button type="button" id="cpQuickUpload" class="w-full min-h-[48px] rounded-md border border-emerald-600 text-emerald-700 bg-white font-bold"><i class="fa-solid fa-file-arrow-up mr-1" aria-hidden="true"></i>Upload a file (.csv or .txt)</button>
-                <p class="text-[11px] text-gray-500 mt-1">One row per topic. Columns in this order: time allotment, contents, essential questions, ILOs, activities, assessments, references (only the first two are needed). In Excel: Save As CSV.</p></div>
+                <p class="text-[11px] text-gray-500 mt-1">One row per topic. Columns in this order: time allotment, contents, essential questions, ILOs, activities, assessments, references, report task, report output (only the first two are needed). In Excel: Save As CSV.</p></div>
             <textarea id="cpQuickText" rows="10" style="font-size:16px" class="w-full px-3 py-2 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-400 focus:outline-none" placeholder="Week 1 | ..."></textarea>
             <button type="button" id="cpQuickSave" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold mt-3">Add topics</button>`);
         $('cpQuickText').focus();
