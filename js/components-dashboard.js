@@ -195,23 +195,10 @@ const DashboardUI = {
                     <div class="min-w-0">
                         <h2 id="profileNameText" class="text-xl font-bold text-gray-800 break-words">${escapeHtml(user.Name)}</h2>
                         <p class="text-sm font-medium text-gray-500 break-all">@<span id="profileUsernameText">${escapeHtml(user.Username || 'N/A')}</span></p>
+                        <p id="profileRoleLine" class="text-xs font-bold text-blue-700 mt-1 break-words">${escapeHtml([user.isAdmin ? 'Admin' : (user.role || ''), user.Student_Number, displayCourse].filter(v => v && String(v).trim()).join(' · '))}</p>
                     </div>
                 </div>
                 <p id="photoStatus" role="status" class="hidden mt-2 text-sm font-semibold"></p>
-
-                <div class="mt-5 px-2">
-                    <div class="flex justify-between items-start border-b border-gray-200 pb-4">
-                        <div class="flex-1 pr-1">
-                            <span class="block text-xs sm:text-sm font-bold text-blue-600">${escapeHtml(user.isAdmin ? 'Admin' : (user.role || 'N/A'))}</span>
-                        </div>
-                        <div class="flex-1 text-center border-x border-gray-200 px-1">
-                            <span class="block text-xs sm:text-sm font-medium text-gray-800 break-all">${escapeHtml(user.Student_Number || 'N/A')}</span>
-                        </div>
-                        <div class="flex-1 text-right pl-1">
-                            <span class="block text-xs sm:text-sm font-medium text-gray-800">${escapeHtml(displayCourse)}</span>
-                        </div>
-                    </div>
-                </div>
 
                 <details id="profileAccount" class="profile-section mt-2 border-b border-gray-200" open>
                     <summary class="flex items-center gap-3 min-h-[56px] cursor-pointer text-lg font-bold text-gray-800"><i class="fa-solid fa-user text-gray-400 w-6 text-center" aria-hidden="true"></i><span class="flex-1">My account</span><i class="fa-solid fa-chevron-down text-gray-400 text-sm profile-chevron" aria-hidden="true"></i></summary>
@@ -345,7 +332,7 @@ const DashboardUI = {
                         <div id="udError" class="hidden bg-red-100 text-red-700 p-3 rounded text-sm font-medium"></div>
                         <div id="udSuccess" class="hidden bg-green-100 text-green-700 p-3 rounded text-sm font-medium"></div>
 
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="space-y-2">
                             <div>
                                 <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Given Name</label>
                                 <input type="text" id="udGivenName" readonly required value="${escapeHtml(givenName)}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
@@ -355,7 +342,7 @@ const DashboardUI = {
                                 <input type="text" id="udLastName" readonly required value="${escapeHtml(lastName)}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                         </div>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="space-y-2">
                             <div>
                                 <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Suffix</label>
                                 <input type="text" id="udSuffix" readonly value="${escapeHtml(suffix)}" placeholder="e.g. Jr. (Optional)" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
@@ -366,7 +353,7 @@ const DashboardUI = {
                             </div>
                         </div>
                         ${(user.role || '').toLowerCase() === 'student' ? `
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="space-y-2">
                             <div>
                                 <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Middle Name</label>
                                 <input type="text" id="udMiddleName" readonly required maxlength="60" value="${escapeHtml(user.Middle_Name || '')}" placeholder="N/A if none" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
@@ -381,7 +368,7 @@ const DashboardUI = {
                                 <input type="email" id="udEmail" readonly required value="${escapeHtml(user.Email || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                         </div>
 
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="space-y-2">
                             <div>
                                 <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number</label>
                                 <input type="text" id="udContact" readonly value="${escapeHtml(user.Contact_Number || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
@@ -395,7 +382,7 @@ const DashboardUI = {
                         ${(user.role || '').toLowerCase() === 'student' ? `
                         <div>
                             <div class="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-0.5"><i class="fa-solid fa-graduation-cap mr-1"></i>Program</div>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="space-y-2">
                             <div>
                                 <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Course</label>
                                 <input type="text" id="udProgramCourse" readonly value="${escapeHtml(user.Program_Course || '')}" placeholder="e.g. BSCS" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
@@ -735,10 +722,6 @@ export const DashboardComponents = {
         let lecturerBtns = '';
         const appearanceHtml = `
             <div class="mt-6">
-                <button type="button" id="openUnsavedBtn" class="open-unsaved w-full mb-5 flex items-center justify-between py-2.5 px-3 border border-gray-300 rounded-md text-sm font-bold text-gray-700 bg-white hover:bg-gray-50">
-                    <span><i class="fa-solid fa-cloud-arrow-up mr-2" aria-hidden="true"></i>Unsaved on this device</span>
-                    <span class="unsaved-badge hidden min-w-[1.4rem] text-center px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-xs">0</span>
-                </button>
                 <div class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Appearance</div>
                 <div class="grid grid-cols-3 gap-2" role="group" aria-label="Appearance">
                     <button type="button" class="theme-choice" data-theme-choice="auto" aria-pressed="false"><i class="fa-solid fa-circle-half-stroke mr-1" aria-hidden="true"></i>Auto</button>

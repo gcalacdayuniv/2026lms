@@ -1480,3 +1480,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Profile panel: avatar with a camera badge (Change photo) beside name and @username; role / number / course row; collapsible "My account" (details form, open) and "My settings" (Change Password, unsaved, appearance, install). Log Out and the version stay at the bottom. All element IDs kept.
 - The version at the bottom is a button (`#appVersionLabel`): tap = check the live sw.js now (`VersionCheck.manual`); latest = toast, newer = the usual safe update (banner + reload, never over unsaved work), offline / unreadable = error toast.
 - Deploy: site files (v268).
+
+## Profile page: one field per line, role under the name (v269)
+- Role, student/faculty number and course-year-section are one line under @username (`#profileRoleLine`), the old three-column row is gone.
+- Every detail field (name, suffix, username, middle name, barangay, email, contact, number, course, year, section) is on its own line.
+- The "Unsaved on this device" button is removed from the profile (still in the menu tiles and the bell). Deploy: site files (v269).

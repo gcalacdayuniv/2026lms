@@ -89,6 +89,11 @@ export const ProfileEdit = {
             const u = AppState.user;
             if (!u) return;
             const name = $('profileNameText'); if (name) name.textContent = u.Name;
+            const rl = $('profileRoleLine');
+            if (rl) {
+                const course = [u.Program_Course, u.Program_Year, u.Program_Section ? '- ' + u.Program_Section : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+                rl.textContent = [u.isAdmin ? 'Admin' : (u.role || ''), u.Student_Number, course].filter(v => v && String(v).trim()).join(' · ');
+            }
             const un = $('profileUsernameText'); if (un) un.textContent = u.Username || 'N/A';
             document.querySelectorAll('#profileToggleBtn span.sm\\:block').forEach(el => { el.textContent = u.Name; });
         });
