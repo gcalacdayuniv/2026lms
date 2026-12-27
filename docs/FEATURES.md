@@ -1422,3 +1422,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 ## College / department chosen on the class (v255)
 - Edit class (class screen) has a "College / department" select (the units saved in Admin Tools > Accomplishment Report). Saving the class assigns it (`POST /api/report-course-unit`; `GET` returns the current unit). The report groups and filters its days by this choice.
 - Deploy: Worker + site files (v255).
+
+## Report: college on the class only, output made automatically (v256)
+- The per-class college select was removed from the accomplishment report; the college / department comes from Edit class. Classes without one are listed with a hint.
+- The report no longer has the Meet id field or an editable output: the Meet id is set on the class screen, and the output is made from the Course Plan topic output, plus recitation (participation points given that day) and every quiz / activity (Assessments dated that day). `/api/accomplishment-data` days carry `recitation` and `assessments`.
+- Deploy: Worker + site files (v256).

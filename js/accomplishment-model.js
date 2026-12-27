@@ -55,6 +55,11 @@ export const rowFor = (day) => {
         if (contents.length) out += ` to cover ${contents.map(t => lowerFirst(sentence(t))).join('; ')}`;
         out += '. Logged attendance in the class attendance record and screenshots, and evaluated students through interactive discussion.';
     }
+    // Added on top of either wording: recitation held that day, and every quiz / activity recorded for that date.
+    const extra = [];
+    if (day.recitation) extra.push('Conducted recitation to assess students\' understanding of the topic.');
+    (day.assessments || []).forEach(a => extra.push(`Administered ${a.category && !new RegExp(a.category, 'i').test(a.title) ? `${a.category.toLowerCase()}: ` : ''}${sentence(a.title)}.`));
+    if (extra.length) out = `${out.replace(/\s+$/, '')} ${extra.join(' ')}`;
     return { date: shortDate(day.date), time: tightTime(day.time), section: day.section || '', courseCode: day.courseCode || '', tasks, output: out };
 };
 
@@ -100,7 +105,7 @@ export const fileName = (label, from, to, ext) => `AR ${label} ${coveredDates(fr
 export const problems = (days, profile) => {
     const out = [];
     const miss = (label, n) => { if (n) out.push(`${n} online day${n > 1 ? 's' : ''} without ${label}`); };
-    miss('a Meet id', days.filter(d => !d.meetId).length);
+    miss('a Meet id (set it on the class screen)', days.filter(d => !d.meetId).length);
     miss('a screenshot', days.filter(d => !d.hasProof).length);
     miss('a plan topic', days.filter(d => !(d.topics || []).length).length);
     if (!profile.department) out.push('Department not filled in');

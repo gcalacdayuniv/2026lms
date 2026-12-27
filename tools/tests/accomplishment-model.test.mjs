@@ -28,3 +28,9 @@ ok('courses of a unit, a repeated course code once', coursesOf([{ code: 'A', tit
 ok('file name per unit', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx') === 'AR_CABA_-_FM_October_1-15,_2026.docx', fileName('CABA - FM', '2026-10-01', '2026-10-15', 'docx'));
 if (bad) process.exit(1);
 console.log('accomplishment model ok');
+
+{
+    const x = rowFor({ ...day, recitation: true, assessments: [{ title: 'Quiz 2: Options', category: 'Quiz' }, { title: 'Role play', category: 'Activity' }] });
+    ok('recitation and each quiz / activity of the day are added to the output', x.output.includes('Conducted recitation') && x.output.includes('Administered Quiz 2: Options.') && x.output.includes('Administered activity: Role play.'), x.output);
+    ok('no recitation and no quiz adds nothing', !rowFor(day).output.includes('recitation') && !rowFor(day).output.includes('Administered'));
+}

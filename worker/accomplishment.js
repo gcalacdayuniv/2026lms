@@ -113,13 +113,16 @@ export async function handleAccomplishment(request, env, path, url, corsHeaders)
              WHERE l.Course_ID = ? AND l.Date = ? ORDER BY t.Sort_Order`
         ).bind(r.Course_ID, r.Date).all()).results || [];
         const att = await env.DB.prepare("SELECT COUNT(*) AS n FROM Attendance WHERE Course_ID = ? AND Date = ?").bind(r.Course_ID, r.Date).first();
+        const rec = await env.DB.prepare("SELECT COUNT(*) AS n FROM Attendance WHERE Course_ID = ? AND Date = ? AND COALESCE(Performance_Points, 0) > 0").bind(r.Course_ID, r.Date).first();
+        const asm = (await env.DB.prepare("SELECT Title, Category FROM Assessments WHERE Course_ID = ? AND Date = ? ORDER BY Created_At").bind(r.Course_ID, r.Date).all()).results || [];
         const meetId = String(r.Meet_Link || '').replace(/^https?:\/\/meet\.google\.com\//i, '');
         days.push({
             courseId: r.Course_ID, date: r.Date, courseCode: r.CourseCode || '', courseTitle: r.CourseTitle || '',
             section: [r.Target_Course, [r.Target_Year, r.Target_Section].filter(Boolean).join('-')].filter(Boolean).join(' '),
             unitId: r.Unit_ID || '', time: r.TimePeriod || '', meetId, hasProof: !!r.Proof_File_ID,
             topics: topics.map(t => ({ contents: String(t.Contents || '').trim(), task: String(t.AR_Task || '').trim(), output: String(t.AR_Output || '').trim() })).filter(t => t.contents || t.task || t.output),
-            attendanceTaken: !!(att && att.n)
+            attendanceTaken: !!(att && att.n), recitation: !!(rec && rec.n),
+            assessments: asm.map(a => ({ title: clean(a.Title, 120), category: clean(a.Category, 40) })).filter(a => a.title)
         });
     }
     const cs = (await env.DB.prepare(

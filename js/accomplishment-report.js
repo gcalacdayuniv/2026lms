@@ -1,15 +1,15 @@
 // js/accomplishment-report.js
 // Lecturer: Admin Tools > Accomplishment Report. Lists the online class days of a period (marked on the attendance screen, with their
-// Meet link and screenshot), lets the lecturer check the wording, and makes a Word and a PDF file like the faculty's revised 2024 form.
+// Meet id and screenshot, set on the class screen), and makes a Word and a PDF file like the faculty's revised 2024 form.
 // One document per unit = college + department, each with its own chairperson and dean (a lecturer may be shared to several colleges or departments,
-// and the people change, so everything stays editable); every course class is assigned to a unit here. The Meet id and the screenshot of a day can be set/changed here too.
-// Data: GET /api/accomplishment-data, GET/POST /api/report-profile, POST /api/report-course-unit, POST /api/class-mode-link, GET/POST /api/class-mode-proof.
+// and the people change, so everything stays editable); every course class gets its unit in Edit class (class screen). The screenshot of a day can be changed here too; the Meet id is set on the class screen. The output text is made automatically.
+// Data: GET /api/accomplishment-data, GET/POST /api/report-profile, POST /api/class-mode-link, GET/POST /api/class-mode-proof.
 import { apiFetch, apiPost, AppState } from './globals.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
 import { getLocalDateString } from './date-utils.js';
-import { halfMonth, buildReport, rowFor, problems, shortDate, groupByUnit, unitLabel, coursesOf, fileName } from './accomplishment-model.js';
+import { halfMonth, buildReport, problems, shortDate, groupByUnit, unitLabel, coursesOf, fileName } from './accomplishment-model.js';
 import { shrink } from './class-mode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ const download = (blob, name) => {
 };
 
 export const AccomplishmentReport = {
-    o: null, days: [], courses: [], profile: {}, units: [], outputs: {}, busy: false, token: 0,
+    o: null, days: [], courses: [], profile: {}, units: [], busy: false, token: 0,
 
     init: () => {
         document.addEventListener('click', (e) => {
@@ -57,10 +57,7 @@ export const AccomplishmentReport = {
             if (!AccomplishmentReport.o || !AccomplishmentReport.o.el.isConnected) return;
             const t = e.target;
             if (t.id === 'accFrom' || t.id === 'accTo') AccomplishmentReport.load();
-            else if (t.matches && t.matches('[data-acc-link]')) AccomplishmentReport.saveLink(t);
             else if (t.matches && t.matches('[data-acc-pick]')) AccomplishmentReport.paintDays();
-            else if (t.matches && t.matches('[data-acc-out]')) AccomplishmentReport.outputs[t.dataset.accOut] = t.value;
-            else if (t.matches && t.matches('[data-acc-course]')) AccomplishmentReport.assign(t);
             else if (t.matches && t.matches('[data-acc-shotfile]')) AccomplishmentReport.changeShot(t);
         });
     },
@@ -91,7 +88,6 @@ export const AccomplishmentReport = {
                 </div>`
         });
         AccomplishmentReport.o.panel.style.paddingTop = 'max(1rem, env(safe-area-inset-top))';
-        AccomplishmentReport.outputs = {};
         await AccomplishmentReport.loadProfile();
         await AccomplishmentReport.load();
     },
@@ -197,21 +193,8 @@ export const AccomplishmentReport = {
         return AccomplishmentReport.days.filter(d => (d.unitId || '') === unitId && !off.has(AccomplishmentReport.key(d)));
     },
 
-    // the college / department chosen for a course class (saved at once)
-    assign: async (sel) => {
-        const courseId = sel.dataset.accCourse, unitId = sel.value;
-        try {
-            await apiPost('/api/report-course-unit', { courseId, unitId });
-            AccomplishmentReport.courses.forEach(c => { if (c.courseId === courseId) c.unitId = unitId; });
-            AccomplishmentReport.days.forEach(d => { if (d.courseId === courseId) d.unitId = unitId; });
-            UI.success(unitId ? 'Class assigned.' : 'Class has no college now.');
-            AccomplishmentReport.paintDays();
-        } catch (err) { UI.fieldError(sel, err.message || 'Could not save the college.'); }
-    },
-
     dayCard: (d) => {
         const k = AccomplishmentReport.key(d);
-        const out = AccomplishmentReport.outputs[k] ?? rowFor(d).output;
         return `<div class="border border-gray-200 rounded-lg p-3 mb-3">
             <label class="flex items-start gap-3 min-h-[44px]"><input type="checkbox" data-acc-pick="${esc(k)}" checked class="mt-1 w-5 h-5">
                 <span class="min-w-0"><span class="block font-bold text-gray-800">${esc(shortDate(d.date))} <span class="font-normal text-gray-500">${esc(d.time)}</span></span>
@@ -219,8 +202,7 @@ export const AccomplishmentReport = {
                 <span class="block text-xs ${d.hasProof ? 'text-green-700' : 'text-amber-700'} font-bold mt-0.5"><i class="fa-solid ${d.hasProof ? 'fa-image' : 'fa-triangle-exclamation'} mr-1" aria-hidden="true"></i>${d.hasProof ? 'Screenshot saved' : 'No screenshot yet'}</span></span></label>
             <button type="button" data-acc-shot="${esc(k)}" class="min-h-[44px] mt-1 px-3 rounded-md border border-gray-300 bg-white text-sm font-bold text-gray-700"><i class="fa-solid fa-camera mr-1" aria-hidden="true"></i>${d.hasProof ? 'Change screenshot' : 'Add screenshot'}</button>
             <input type="file" accept="image/*" data-acc-shotfile="${esc(k)}" class="hidden" aria-label="Screenshot file">
-            <label class="block mt-2 text-xs font-bold text-gray-600">Google Meet id <span class="font-normal">(meet.google.com/…)</span><input type="text" autocapitalize="none" autocomplete="off" data-acc-link="${esc(k)}" value="${esc(d.meetId)}" placeholder="abc-defg-hij" maxlength="120" class="min-h-[44px] mt-1 w-full px-2 border border-gray-300 rounded-lg text-base font-normal"></label>
-            <label class="block mt-2 text-xs font-bold text-gray-600">Output (you can edit it)<textarea data-acc-out="${esc(k)}" rows="4" style="font-size:16px" class="mt-1 w-full px-2 py-2 border border-gray-300 rounded-lg text-base font-normal">${esc(out)}</textarea></label>
+            <p class="mt-2 text-xs text-gray-500">Output is made from the Course Plan, recitation and the quizzes / activities of that day.</p>
         </div>`;
     },
 
@@ -229,15 +211,8 @@ export const AccomplishmentReport = {
         if (!box) return;
         // keep unticked days unticked while the list is painted again
         const off = new Set([...box.querySelectorAll('[data-acc-pick]:not(:checked)')].map(el => el.dataset.accPick));
-        const { days, courses, units } = AccomplishmentReport;
+        const { days, units } = AccomplishmentReport;
         let html = '';
-        if (days.length || courses.length) {
-            html += `<details class="mb-3 border border-gray-200 rounded-lg" ${units.length && courses.every(c => c.unitId) ? '' : 'open'}><summary class="px-3 py-3 text-sm font-bold text-gray-700 cursor-pointer min-h-[44px]">College and department of each class</summary><div class="px-3 pb-3">`
-                + (units.length ? courses.map(c => `<label class="block mb-2 text-xs font-bold text-gray-600">${esc(c.code)} <span class="font-normal">${esc(c.title)}${c.section ? ' · ' + esc(c.section) : ''}</span>
-                    <select data-acc-course="${esc(c.courseId)}" class="min-h-[44px] mt-1 w-full px-2 border border-gray-300 rounded-lg text-base font-normal bg-white"><option value="">Not set</option>${units.map(u => `<option value="${esc(u.unitId)}" ${c.unitId === u.unitId ? 'selected' : ''}>${esc(unitLabel(u))}</option>`).join('')}</select></label>`).join('')
-                    : '<p class="text-xs text-gray-500">Add a college and department in "Report details" first, then choose it for each class here.</p>')
-                + '</div></details>';
-        }
         const g = groupByUnit(days, units);
         if (!days.length) html += emptyState({ icon: 'fa-solid fa-video', title: 'No online classes in this period', hint: 'On the attendance screen, switch the day to Online, then add its screenshot and Meet id.' });
         g.groups.forEach(grp => {
@@ -251,7 +226,7 @@ export const AccomplishmentReport = {
                 <button type="button" data-acc-make="pdf" data-acc-unit="${id}" class="min-h-[48px] rounded-md bg-red-700 text-white font-bold disabled:opacity-40"><i class="fa-solid fa-file-pdf mr-1" aria-hidden="true"></i>PDF file</button></div></section>`;
         });
         if (g.none.length) html += `<section class="mb-5"><h4 class="text-sm font-extrabold text-amber-800 mb-2">No college chosen <span class="font-normal">· ${g.none.length} online day${g.none.length === 1 ? '' : 's'}</span></h4>
-            <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">${esc([...new Set(g.none.map(d => d.courseCode))].join(', '))}: choose the college and department of ${g.none.length === 1 ? 'this class' : 'these classes'} above to put ${g.none.length === 1 ? 'it' : 'them'} in a report.</p></section>`;
+            <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">${esc([...new Set(g.none.map(d => d.courseCode))].join(', '))}: open ${g.none.length === 1 ? 'this class' : 'these classes'} and choose the College / department in Edit class to put ${g.none.length === 1 ? 'it' : 'them'} in a report.</p></section>`;
         box.innerHTML = html;
         box.querySelectorAll('[data-acc-pick]').forEach(el => { if (off.has(el.dataset.accPick)) el.checked = false; });
         AccomplishmentReport.paintSummary();
@@ -259,23 +234,6 @@ export const AccomplishmentReport = {
 
     paintSummary: () => {
         document.querySelectorAll('#accDays [data-acc-make]').forEach(b => { b.disabled = AccomplishmentReport.busy || !AccomplishmentReport.picked(b.dataset.accUnit).length; });
-    },
-
-    saveLink: async (input) => {
-        const [courseId, date] = input.dataset.accLink.split('|');
-        const link = input.value.trim();
-        const day = AccomplishmentReport.days.find(d => d.courseId === courseId && d.date === date);
-        if (day && (day.meetId || '') === link) return;
-        try {
-            const r = await apiPost('/api/class-mode-link', { courseId, date, link });
-            const id = (r && r.meetId) || (link ? link : '');
-            if (day) day.meetId = id;
-            input.value = id;
-            delete AccomplishmentReport.outputs[`${courseId}|${date}`];
-            const out = document.querySelector(`[data-acc-out="${CSS.escape(courseId + '|' + date)}"]`);
-            if (out && day) out.value = rowFor(day).output;
-            UI.success('Meet id saved.');
-        } catch (err) { UI.fieldError(input, err.message || 'Enter the Meet id, like abc-defg-hij.'); }
     },
 
     // replace the screenshot of one online day
@@ -308,7 +266,6 @@ export const AccomplishmentReport = {
             const name = unitLabel(unit);
             const from = $('accFrom').value, to = $('accTo').value;
             const model = buildReport({ from, to, days, courses: coursesOf(AccomplishmentReport.courses, unitId), profile });
-            model.rows.forEach((r, i) => { const o = AccomplishmentReport.outputs[AccomplishmentReport.key(days[i])]; if (o && o.trim()) r.output = o.trim(); });
             const bannerRes = await fetch('img/plv-banner.jpg');
             if (!bannerRes.ok) throw new Error('The header picture is missing.');
             const banner = await picture(new Uint8Array(await bannerRes.arrayBuffer()), 'image/jpeg');
