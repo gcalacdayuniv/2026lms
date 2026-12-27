@@ -1448,3 +1448,6 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 
 ## Report output text in four parts (v261)
 - Output = (1) "Conducted a synchronous class via Google Meet (link) to cover <contents>." (2) the Course Plan output of each topic of the day, joined with commas and "and" (`{link}` dropped) (3) "Logged attendance in the class attendance record and screenshots, and evaluated students through recitation." (4) one sentence per quiz / activity dated from that class up to the next scheduled class. Replaces the v260 wording; the separate recitation sentence is gone (`recitation` no longer in `/api/accomplishment-data`). Deploy: Worker + site files (v261).
+
+## AI instruction updated for the report output (v262)
+- `js/plan-ai-prompt.js` / `docs/AI-PLAN-PROMPT.md`: report_output is now one short past-tense sentence of what was accomplished (no Google Meet, link, attendance, recitation or quiz: the report adds the Meet sentence before it and the attendance/recitation sentence and quizzes after it; several topics of a day are joined with commas and "and"). No more `{link}`. The topic form hint says the same. Deploy: site files (v262).

@@ -28,7 +28,7 @@ const FIELD_DEFS = [
     ['assessments', 'Suggested assessment tasks', 'Quiz, seatwork...', 2],
     ['refs', 'References / teaching-learning materials', '', 3],
     ['arTask', 'Accomplishment report: specific task (online class)', 'One task per line. "Log attendance during the session" is always added', 3],
-    ['arOutput', 'Accomplishment report: output / deliverable', 'Put {link} where the Google Meet link goes', 3]
+    ['arOutput', 'Accomplishment report: output / deliverable', 'What was accomplished in the class on this topic (the Google Meet sentence, attendance and quizzes are added by the report)', 3]
 ];
 
 export const CoursePlan = {

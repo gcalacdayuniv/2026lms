@@ -13,11 +13,11 @@ ok('a topic named Week-something is not mistaken for a header', parsePlanFile('W
     // the layout the AI instruction asks for (js/plan-ai-prompt.js)
     const { AI_PLAN_PROMPT } = await import('../../js/plan-ai-prompt.js');
     const header = 'time,contents,questions,outcomes,activities,assessments,references,report_task,report_output';
-    const csv = `${header}\n"Week 8 / 3 hours","The Derivatives Market\n- Financial Futures Market","How are futures used as a hedging tool?","- Explain the nature of futures","Interactive Discussion\nOral Recitation","Video presentation analysis","Lopez-Mariano, N. (2017). The Financial System.","Discuss the nature of futures contracts\nFacilitate an interactive discussion","Conducted a synchronous class via Google Meet {link} on futures."\n"Week 9 / 3 hours","MIDTERM EXAMINATION",,,,,,,\n`;
+    const csv = `${header}\n"Week 8 / 3 hours","The Derivatives Market\n- Financial Futures Market","How are futures used as a hedging tool?","- Explain the nature of futures","Interactive Discussion\nOral Recitation","Video presentation analysis","Lopez-Mariano, N. (2017). The Financial System.","Discuss the nature of futures contracts\nFacilitate an interactive discussion","Explained how futures are used to hedge price risk."\n"Week 9 / 3 hours","MIDTERM EXAMINATION",,,,,,,\n`;
     const r = parsePlanFile(csv);
-    ok('the AI instruction asks for the same 9 columns the parser reads', AI_PLAN_PROMPT.includes(header) && AI_PLAN_PROMPT.includes('{link}'));
+    ok('the AI instruction asks for the same 9 columns the parser reads', AI_PLAN_PROMPT.includes(header) && AI_PLAN_PROMPT.includes('must NOT mention Google Meet') && !AI_PLAN_PROMPT.includes('{link}'));
     ok('the layout of the AI instruction is read: 2 rows, header skipped', r.length === 2 && r[0].time === 'Week 8 / 3 hours');
-    ok('multi-line cells and the report columns are kept', r[0].contents.split('\n').length === 2 && r[0].arTask.split('\n').length === 2 && r[0].arOutput.includes('{link}') && r[0].refs.includes('Lopez-Mariano, N.'));
+    ok('multi-line cells and the report columns are kept', r[0].contents.split('\n').length === 2 && r[0].arTask.split('\n').length === 2 && r[0].arOutput.startsWith('Explained') && r[0].refs.includes('Lopez-Mariano, N.'));
     ok('an exam week has only time and contents', r[1].contents === 'MIDTERM EXAMINATION' && !r[1].questions && !r[1].arTask);
 }
 if (bad) process.exit(1);
