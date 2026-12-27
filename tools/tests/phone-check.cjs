@@ -115,7 +115,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!ca) errors.push('dashboard: no course card shortcut row found');
     else if (ca.dir !== 'column' || ca.h < 44) errors.push('dashboard: course card shortcuts are broken (' + JSON.stringify(ca) + ')');
     const ver = await page.evaluate(() => document.getElementById('appVersionLabel')?.textContent || '');
-    if (!/^App version v\d+$/.test(ver)) errors.push('app version label missing or wrong: ' + ver);
+    if (!/^Version v\d+/.test(ver)) errors.push('app version label missing or wrong: ' + ver);
     await page.evaluate(() => { location.hash = '#class-C1'; }); await page.waitForTimeout(2000); await look('class');
     for (const id of ['openScoresModalBtn', 'openExamManagerBtn', 'openClassSummaryBtn', 'openCourseMenuBtn', 'openScannerBtn', 'openAddStudentModalBtn', 'openUploadGradingBtn']) {
         await page.evaluate((i) => document.getElementById(i)?.click(), id); await page.waitForTimeout(900); await look(id);

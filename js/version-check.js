@@ -6,6 +6,7 @@
 import { APP_VERSION } from './version.js';
 import { UnsavedCenter } from './unsaved-center.js';
 import { ExamSecure } from './exam-secure.js';
+import { UI } from './ui-feedback.js';
 
 const EVERY_MS = 5 * 60 * 1000;
 const RETRY_MS = 10 * 1000;
@@ -69,6 +70,16 @@ const apply = () => {
 };
 
 export const VersionCheck = {
+    // Tapped on the profile page: check now and say what was found.
+    manual: async () => {
+        if (reloading) return;
+        if (!navigator.onLine) { UI.error('You are offline. Connect to the internet to check.'); return; }
+        const v = await serverVersion();
+        if (!v) { UI.error('Could not check right now. Try again in a moment.'); return; }
+        last = Date.now();
+        if (v === APP_VERSION) { UI.success(`You have the latest version (${APP_VERSION.replace(/^portal-shell-/, '')}).`); return; }
+        pending = true; apply();
+    },
     check: async (force = false) => {
         if (pending || reloading || !navigator.onLine) return;
         if (!force && Date.now() - last < MIN_GAP_MS) return;
@@ -77,7 +88,7 @@ export const VersionCheck = {
         if (v && v !== APP_VERSION) { pending = true; apply(); }
     },
     init: () => {
-        document.addEventListener('click', (e) => { if (e.target.closest('#updateNowBtn')) reloadNow(); });
+        document.addEventListener('click', (e) => { if (e.target.closest('#updateNowBtn')) reloadNow(); else if (e.target.closest('#appVersionLabel')) VersionCheck.manual(); });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) VersionCheck.check(); });
         window.addEventListener('online', () => VersionCheck.check(true));
         setInterval(() => VersionCheck.check(true), EVERY_MS);

@@ -1475,3 +1475,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 
 ## Report make fix (v267)
 - Word / PDF buttons used a removed function (`readProfile`); they now use the saved report details. Deploy: site files (v267).
+
+## Profile page layout and tap-to-check version (v268)
+- Profile panel: avatar with a camera badge (Change photo) beside name and @username; role / number / course row; collapsible "My account" (details form, open) and "My settings" (Change Password, unsaved, appearance, install). Log Out and the version stay at the bottom. All element IDs kept.
+- The version at the bottom is a button (`#appVersionLabel`): tap = check the live sw.js now (`VersionCheck.manual`); latest = toast, newer = the usual safe update (banner + reload, never over unsaved work), offline / unreadable = error toast.
+- Deploy: site files (v268).

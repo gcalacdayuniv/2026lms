@@ -187,15 +187,19 @@ const DashboardUI = {
                     <i class="fa-solid fa-xmark text-2xl"></i>
                 </button>
 
-                <div class="text-center mt-6">
-                    ${panelAvatar}
-                    <button type="button" id="changePhotoBtn" class="mt-3 min-h-[44px] px-4 rounded-md border border-gray-300 text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:cursor-not-allowed"><i class="fa-solid fa-camera mr-1.5" aria-hidden="true"></i><span>Change photo</span></button>
-                    <p id="photoStatus" role="status" class="hidden mt-2 text-sm font-semibold"></p>
-                    <h2 id="profileNameText" class="text-xl sm:text-2xl font-bold text-gray-800 mt-4">${escapeHtml(user.Name)}</h2>
-                    <p class="text-sm font-medium text-gray-500">@<span id="profileUsernameText">${escapeHtml(user.Username || 'N/A')}</span></p>
+                <div class="flex items-center gap-4 mt-8 pr-8">
+                    <div class="relative shrink-0">
+                        ${panelAvatar}
+                        <button type="button" id="changePhotoBtn" aria-label="Change photo" class="absolute -bottom-1 -right-1 w-11 h-11 rounded-full bg-blue-600 text-white border-2 border-white shadow flex items-center justify-center disabled:cursor-not-allowed"><i class="fa-solid fa-camera" aria-hidden="true"></i><span class="sr-only">Change photo</span></button>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 id="profileNameText" class="text-xl font-bold text-gray-800 break-words">${escapeHtml(user.Name)}</h2>
+                        <p class="text-sm font-medium text-gray-500 break-all">@<span id="profileUsernameText">${escapeHtml(user.Username || 'N/A')}</span></p>
+                    </div>
                 </div>
+                <p id="photoStatus" role="status" class="hidden mt-2 text-sm font-semibold"></p>
 
-                <div class="mt-6 px-2">
+                <div class="mt-5 px-2">
                     <div class="flex justify-between items-start border-b border-gray-200 pb-4">
                         <div class="flex-1 pr-1">
                             <span class="block text-xs sm:text-sm font-bold text-blue-600">${escapeHtml(user.isAdmin ? 'Admin' : (user.role || 'N/A'))}</span>
@@ -209,19 +213,24 @@ const DashboardUI = {
                     </div>
                 </div>
 
-                ${DashboardUI.renderProfileDetails(user)}
+                <details id="profileAccount" class="profile-section mt-2 border-b border-gray-200" open>
+                    <summary class="flex items-center gap-3 min-h-[56px] cursor-pointer text-lg font-bold text-gray-800"><i class="fa-solid fa-user text-gray-400 w-6 text-center" aria-hidden="true"></i><span class="flex-1">My account</span><i class="fa-solid fa-chevron-down text-gray-400 text-sm profile-chevron" aria-hidden="true"></i></summary>
+                    <div class="pb-4">${DashboardUI.renderProfileDetails(user)}</div>
+                </details>
 
-                ${lecturerBtns}
-
-                <div class="mt-6 space-y-3">
-                    <button id="openCpModalBtn" class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 focus:outline-none transition-colors">
-                        <i class="fa-solid fa-lock text-gray-400 mr-2 mt-0.5"></i> Change Password
-                    </button>
-                </div>
+                <details id="profileSettings" class="profile-section border-b border-gray-200">
+                    <summary class="flex items-center gap-3 min-h-[56px] cursor-pointer text-lg font-bold text-gray-800"><i class="fa-solid fa-gear text-gray-400 w-6 text-center" aria-hidden="true"></i><span class="flex-1">My settings</span><i class="fa-solid fa-chevron-down text-gray-400 text-sm profile-chevron" aria-hidden="true"></i></summary>
+                    <div class="pb-4">
+                        <button id="openCpModalBtn" class="w-full flex justify-center py-2 px-4 min-h-[44px] items-center border border-gray-300 rounded-md shadow-sm text-sm font-bold text-gray-700 bg-white hover:bg-gray-50 focus:outline-none transition-colors">
+                            <i class="fa-solid fa-lock text-gray-400 mr-2"></i> Change Password
+                        </button>
+                        ${lecturerBtns}
+                    </div>
+                </details>
             </div>
 
             <div class="p-4 border-t border-gray-200 bg-white">
-                <p id="appVersionLabel" class="text-center text-xs text-gray-600 mb-3">App version ${versionLabel()}</p>
+                <button type="button" id="appVersionLabel" class="block w-full min-h-[44px] mb-2 text-center text-xs text-gray-600" aria-label="Version ${versionLabel()}. Tap to check for an update.">Version <b>${versionLabel()}</b> <span class="underline">Check for update</span></button>
                 <button id="logoutBtn" class="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-bold text-white bg-red-600 hover:bg-red-700 focus:outline-none transition-colors">
                     <i class="fa-solid fa-power-off mr-2"></i> Log Out
                 </button>

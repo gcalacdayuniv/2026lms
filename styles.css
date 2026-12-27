@@ -478,3 +478,8 @@ input.ux-flc { min-height: 3.4rem; }
 .ux-summary-title { font-weight: 800; }
 .ux-summary ul { margin: .25rem 0 0 1.25rem; list-style: disc; }
 .ux-summary a { display: inline-block; padding: .5rem 0; color: #991b1b; font-weight: 700; text-decoration: underline; }
+
+/* Profile page: collapsible sections (My account / My settings) */
+.profile-section > summary { list-style: none; }
+.profile-section > summary::-webkit-details-marker { display: none; }
+.profile-section[open] > summary .profile-chevron { transform: rotate(180deg); }
