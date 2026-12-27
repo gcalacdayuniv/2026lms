@@ -43,6 +43,7 @@ import { A11y } from './a11y.js';
 import { FormUX } from './form-ux.js';
 import { ProfilePhoto } from './profile-photo.js';
 import { AccomplishmentReport } from './accomplishment-report.js';
+import { PlanTemplates } from './plan-templates.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -90,6 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
     FormUX.init();
     ProfilePhoto.init();
     AccomplishmentReport.init();
+    PlanTemplates.init();
     refreshSessionRole();
     SiteIcon.init();
 });

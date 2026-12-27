@@ -1427,3 +1427,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - The per-class college select was removed from the accomplishment report; the college / department comes from Edit class. Classes without one are listed with a hint.
 - The report no longer has the Meet id field or an editable output: the Meet id is set on the class screen, and the output is made from the Course Plan topic output, plus recitation (participation points given that day) and every quiz / activity (Assessments dated that day). `/api/accomplishment-data` days carry `recitation` and `assessments`.
 - Deploy: Worker + site files (v256).
+
+## Reusable course plans in Admin Tools (v257)
+- Admin Tools > Course Plans (`js/plan-templates.js`): a lecturer keeps named reusable plans (`Plan_Templates`), each a list of plan topics stored in `Plan_Topics` under the id `TPL-<uuid>`, so the Course Plan page and its routes (`/api/plan-topic`, quick add, CSV upload, move, delete) edit a plan like a class plan; the owner check in `worker/course-plan.js` handles `TPL-` ids. A plan has no syllabus file and no calendar days.
+- A class's Course Plan page has "Reusable plans" (pick one, "Use this plan in this class": the class gets its OWN copy, replacing its topics after a confirmation; changes later do not flow back) and "Keep this plan as a reusable plan". Routes in `worker/plan-templates.js`: `GET /api/plan-templates`, `POST /api/plan-template` (create/rename), `/api/plan-template-delete`, `/api/plan-apply`, `/api/plan-save-as-template`.
+- The accomplishment report still reads the class's own topics and the dates linked to them, so the report task / output typed once in the reusable plan arrive with the copy.
+- Tests: worker block `plan-templates.mjs`, phone-check (Course Plans screen). Deploy: Worker + site files (v257). No secrets.

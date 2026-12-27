@@ -4,7 +4,7 @@
 //    (time allotment, contents, essential questions, learning outcomes, activities, assessment tasks, references).
 //  - On the attendance screen, "Topics for this day" links 0, 1 or several topics to the chosen date; a topic can be taught on several days.
 import { A11y } from './a11y.js';
-import { apiFetch, apiPost, fileToBase64 } from './globals.js';
+import { apiFetch, apiPost, fileToBase64, AppState } from './globals.js';
 const post = apiPost;
 import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
@@ -32,6 +32,8 @@ const FIELD_DEFS = [
 
 export const CoursePlan = {
     courseId: '',
+    template: null,    // set while a reusable plan (Admin Tools > Course Plans) is open: { id, name }
+    templates: [],     // the lecturer's reusable plans (shown on a class)
     data: { syllabus: null, topics: [], sameCode: [] },
     day: { date: '', ids: [] },
     token: 0,
@@ -42,6 +44,10 @@ export const CoursePlan = {
         const r = await apiFetch(`/api/course-plan?courseId=${encodeURIComponent(courseId)}&_t=${Date.now()}`);
         if (mine !== CoursePlan.token) return false;
         CoursePlan.data = { syllabus: r.syllabus || null, topics: r.topics || [], sameCode: r.sameCode || [] };
+        CoursePlan.templates = [];
+        if (!CoursePlan.template) {
+            try { CoursePlan.templates = (await apiFetch(`/api/plan-templates?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`)).templates || []; } catch (e) { /* the class plan still works */ }
+        }
         return true;
     },
 
@@ -65,11 +71,14 @@ export const CoursePlan = {
         document.body.appendChild(el);
     },
 
-    open: async () => {
+    // open(): this class's plan. open(templateId, name): a reusable plan (Admin Tools > Course Plans), edited with the same screen.
+    open: async (templateId, name) => {
         CoursePlan.ensurePage();
+        CoursePlan.template = templateId ? { id: templateId, name: name || 'Reusable plan' } : null;
+        $('coursePlanTitle').innerHTML = `<i class="fa-solid fa-book-open text-emerald-600 mr-2" aria-hidden="true"></i>${CoursePlan.template ? esc(CoursePlan.template.name) : 'Course plan'}`;
         $('coursePlanModal').classList.remove('hidden');
         $('coursePlanBody').innerHTML = Skeleton.list('Loading plan…', 4);
-        try { await CoursePlan.load(courseIdNow()); CoursePlan.paint(); }
+        try { await CoursePlan.load(templateId || courseIdNow()); CoursePlan.paint(); }
         catch (err) { $('coursePlanBody').innerHTML = `<p class="text-sm text-red-600 font-bold py-4">${esc(err.message || 'Could not load the plan.')}</p>`; }
     },
 
@@ -88,9 +97,10 @@ export const CoursePlan = {
                 ${syllabus ? `<button type="button" id="cpSylView" class="${btn} border-emerald-300 bg-white text-emerald-700"><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i>View</button><button type="button" id="cpSylRemove" class="${btn} border-red-300 bg-white text-red-700">Remove</button>` : ''}
                 <input type="file" id="cpSylFile" accept=".pdf,.docx,image/png,image/jpeg,application/pdf" class="hidden">
             </div></section>`;
+        const tplMode = !!CoursePlan.template;
         const mineHas = !!syllabus || topics.length > 0;
         const sameCode = CoursePlan.data.sameCode;
-        const share = sameCode.length ? `<section class="mb-5 p-3 rounded-lg border border-indigo-200 bg-indigo-50">
+        const share = !tplMode && sameCode.length ? `<section class="mb-5 p-3 rounded-lg border border-indigo-200 bg-indigo-50">
             <h4 class="text-xs font-bold uppercase tracking-wide text-indigo-800 mb-1"><i class="fa-solid fa-copy mr-1" aria-hidden="true"></i>Same course code</h4>
             <p class="text-[11px] text-gray-600 mb-2">Use one syllabus and plan for your other classes of this course. Topics are copied only into a class that has none yet; calendar links are not copied.</p>
             ${sameCode.map(o => `<div class="flex items-center gap-2 py-1 border-t border-indigo-100" data-other="${esc(o.courseId)}">
@@ -108,7 +118,7 @@ export const CoursePlan = {
                     <button type="button" class="cp-move w-11 h-11 text-gray-500 disabled:opacity-30" data-dir="1" aria-label="Move down" ${i === topics.length - 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
                 </div>
             </div>
-            ${t.dates.length ? `<p class="mt-1 text-[11px] text-indigo-700 font-bold"><i class="fa-regular fa-calendar-check mr-1" aria-hidden="true"></i>Taught: ${t.dates.map(d => esc(niceDate(d))).join(', ')}</p>` : '<p class="mt-1 text-[11px] text-gray-400">Not linked to a date yet</p>'}
+            ${tplMode ? '' : t.dates.length ? `<p class="mt-1 text-[11px] text-indigo-700 font-bold"><i class="fa-regular fa-calendar-check mr-1" aria-hidden="true"></i>Taught: ${t.dates.map(d => esc(niceDate(d))).join(', ')}</p>` : '<p class="mt-1 text-[11px] text-gray-400">Not linked to a date yet</p>'}
             ${FIELD_DEFS.slice(2).some(([k]) => t[k] && !k.startsWith('ar')) ? `<details class="mt-1"><summary class="text-xs font-bold text-gray-500 cursor-pointer min-h-[32px] flex items-center">Details</summary>
                 ${FIELD_DEFS.slice(2).filter(([k]) => t[k] && !k.startsWith('ar')).map(([k, label]) => `<p class="mt-1 text-[11px] font-bold text-gray-500 uppercase">${esc(label)}</p><p class="text-sm text-gray-700 whitespace-pre-line break-words">${esc(t[k])}</p>`).join('')}</details>` : ''}
             ${(t.arTask || t.arOutput) ? `<div class="mt-2 rounded-lg bg-indigo-50 border border-indigo-100 p-2"><p class="text-[11px] font-bold text-indigo-700 uppercase"><i class="fa-solid fa-file-signature mr-1" aria-hidden="true"></i>Accomplishment report</p>${t.arTask ? `<p class="text-sm text-gray-700 whitespace-pre-line break-words mt-1"><b>Task:</b> ${esc(t.arTask)}</p>` : ''}${t.arOutput ? `<p class="text-sm text-gray-700 whitespace-pre-line break-words mt-1"><b>Output:</b> ${esc(t.arOutput)}</p>` : ''}</div>` : '<p class="mt-1 text-[11px] text-gray-400">No accomplishment report task yet (Edit to add)</p>'}
@@ -116,7 +126,13 @@ export const CoursePlan = {
                 <button type="button" class="cp-edit ${btn} border-gray-300 bg-white text-gray-700"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
                 <button type="button" class="cp-del ${btn} border-red-300 bg-white text-red-700"><i class="fa-regular fa-trash-can mr-1" aria-hidden="true"></i>Delete</button>
             </div></article>`;
-        body.innerHTML = `${syl}${share}
+        const useTpl = !tplMode && CoursePlan.templates.length ? `<section class="mb-5 p-3 rounded-lg border border-emerald-200 bg-emerald-50">
+            <h4 class="text-xs font-bold uppercase tracking-wide text-emerald-800 mb-1"><i class="fa-solid fa-clone mr-1" aria-hidden="true"></i>Reusable plans</h4>
+            <p class="text-[11px] text-gray-600 mb-2">This class gets its own copy; changing it here does not change the reusable plan.</p>
+            <select id="cpTplPick" class="min-h-[44px] w-full px-2 border border-gray-300 rounded-lg text-base bg-white mb-2" aria-label="Reusable plan">${CoursePlan.templates.map(t => `<option value="${esc(t.templateId)}">${esc(t.name)} (${t.topics} topics)</option>`).join('')}</select>
+            <button type="button" id="cpTplUse" class="${btn} w-full border-emerald-600 bg-emerald-600 text-white">Use this plan in this class</button></section>` : '';
+        const keepTpl = !tplMode && topics.length ? `<button type="button" id="cpTplKeep" class="${btn} w-full mb-4 border-gray-300 bg-white text-gray-700"><i class="fa-solid fa-box-archive mr-1" aria-hidden="true"></i>Keep this plan as a reusable plan</button>` : '';
+        body.innerHTML = `${tplMode ? '<p class="mb-4 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">Reusable plan: add the topics once, then use it in any of your classes (Course Plan of the class > Reusable plans).</p>' : syl}${share}${useTpl}${keepTpl}
             <div class="flex items-center gap-2 mb-2">
                 <h4 class="flex-1 text-sm font-bold text-gray-800">Course learning plan <span class="text-gray-400 font-medium">(${topics.length})</span></h4>
                 <button type="button" id="cpQuick" class="${btn} border-emerald-300 bg-white text-emerald-700">Quick add</button>
@@ -126,6 +142,28 @@ export const CoursePlan = {
     },
 
     // ---- topic form / quick add (own overlay above the page)
+    useTemplate: async () => {
+        const id = $('cpTplPick') && $('cpTplPick').value;
+        if (!id) return;
+        const replace = CoursePlan.data.topics.length > 0;
+        if (replace && !(await UI.confirm({ title: 'Replace this class plan?', message: 'The topics of this class and their calendar links are replaced by a copy of the reusable plan.', confirmText: 'Replace', danger: true }))) return;
+        try { const r = await post('/api/plan-apply', { courseId: CoursePlan.courseId, templateId: id, replace }); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); UI.success(`Plan copied (${r.topics} topics).`); }
+        catch (err) { UI.error(err.message || 'Could not copy the plan.'); }
+    },
+
+    keepForm: () => {
+        CoursePlan.shell('Keep as a reusable plan', `<label class="block mb-3 text-xs font-bold text-gray-600" for="cpTplName">Name<input id="cpTplName" type="text" maxlength="120" style="font-size:16px" class="min-h-[44px] mt-1 w-full px-3 border border-gray-300 rounded-lg text-base font-normal" placeholder="FINMAN 7 plan"></label>
+            <button type="button" id="cpTplKeepSave" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold">Save reusable plan</button>`);
+        $('cpTplName').focus();
+    },
+
+    keepSave: async () => {
+        const name = $('cpTplName').value.trim();
+        if (!name) { UI.fieldError('cpTplName', 'Give the plan a name.'); return; }
+        try { await post('/api/plan-save-as-template', { courseId: CoursePlan.courseId, name }); CoursePlan.closeForm(); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); UI.success('Saved. Find it in Admin Tools > Course Plans.'); }
+        catch (err) { UI.error(err.message || 'Could not save the plan.'); }
+    },
+
     closeForm: () => { if (CoursePlan.form) CoursePlan.form.close(); CoursePlan.form = null; },
 
     shell: (title, inner) => {
@@ -305,6 +343,9 @@ export const initCoursePlan = () => {
         if (t.closest('#cpQuickSave')) { await CoursePlan.quickSave(); return; }
         if (t.closest('#cpQuickUpload')) { $('cpQuickFile').click(); return; }
         if (t.closest('#cpSave')) { await CoursePlan.saveTopic(t.closest('#cpSave').dataset.id); return; }
+        if (t.closest('#cpTplUse')) { await CoursePlan.useTemplate(); return; }
+        if (t.closest('#cpTplKeep')) { CoursePlan.keepForm(); return; }
+        if (t.closest('#cpTplKeepSave')) { await CoursePlan.keepSave(); return; }
         if (t.closest('#cpSylAttach')) { $('cpSylFile')?.click(); return; }
         if (t.closest('#cpSylView')) { await CoursePlan.viewSyllabus(); return; }
         if (t.closest('#cpSylRemove')) {

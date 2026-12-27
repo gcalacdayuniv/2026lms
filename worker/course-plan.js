@@ -22,9 +22,19 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
     const courseId = String(body.courseId || q.get('courseId') || '');
     if (!courseId) return json(corsHeaders, { error: 'Missing parameters' }, 400);
+    // A reusable plan template (Admin Tools) is stored as plan topics under the id "TPL-..." (see worker/plan-templates.js).
     // The auth gate only reads bodies up to 2 MB, so the owner is checked here as well (the syllabus file can be larger).
-    const course = await env.DB.prepare("SELECT Lecturer_ID FROM Courses WHERE Course_ID = ?").bind(courseId).first();
-    if (!course) return json(corsHeaders, { error: 'Class not found.' }, 404);
+    const isTemplate = courseId.startsWith('TPL-');
+    let course;
+    if (isTemplate) {
+        const tpl = await env.DB.prepare("SELECT User_ID FROM Plan_Templates WHERE Template_ID = ?").bind(courseId).first();
+        if (!tpl) return json(corsHeaders, { error: 'Plan not found.' }, 404);
+        course = { Lecturer_ID: tpl.User_ID };
+        if (['/api/plan-day', '/api/course-syllabus', '/api/course-syllabus-delete', '/api/plan-copy'].includes(path)) return json(corsHeaders, { error: 'A reusable plan has no calendar days or syllabus file.' }, 400);
+    } else {
+        course = await env.DB.prepare("SELECT Lecturer_ID FROM Courses WHERE Course_ID = ?").bind(courseId).first();
+        if (!course) return json(corsHeaders, { error: 'Class not found.' }, 404);
+    }
     if (user && course.Lecturer_ID !== user.id) return json(corsHeaders, { error: 'This belongs to another lecturer.' }, 403);
 
     const topicOk = async (topicId) => !!(await env.DB.prepare("SELECT 1 AS ok FROM Plan_Topics WHERE Topic_ID = ? AND Course_ID = ?").bind(String(topicId || ''), courseId).first());

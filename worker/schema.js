@@ -398,6 +398,7 @@ export const ensureCoursePlan = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Topics (Topic_ID TEXT PRIMARY KEY, Course_ID TEXT NOT NULL, Sort_Order INTEGER, Time_Allot TEXT, Contents TEXT, Questions TEXT, Outcomes TEXT, Activities TEXT, Assessments TEXT, Refs TEXT, Updated_At TEXT)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_plan_topics_course ON Plan_Topics (Course_ID, Sort_Order)").run();
     for (const col of ['AR_Task', 'AR_Output']) { try { await env.DB.prepare(`ALTER TABLE Plan_Topics ADD COLUMN ${col} TEXT`).run(); } catch (e) { /* already there */ } }   // accomplishment report: specific task + output of the topic
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Templates (Template_ID TEXT PRIMARY KEY, User_ID TEXT NOT NULL, Name TEXT NOT NULL, Course_Code TEXT, Updated_At TEXT)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Plan_Day_Links (Course_ID TEXT NOT NULL, Date TEXT NOT NULL, Topic_ID TEXT NOT NULL, PRIMARY KEY (Course_ID, Date, Topic_ID))").run();
 });
 

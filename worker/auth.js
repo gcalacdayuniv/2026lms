@@ -121,6 +121,7 @@ export const RULES = {
     'GET /api/no-class': { who: 'any', enrolled: true },
     'GET /api/class-modes': { who: 'any', enrolled: true },
     'GET /api/student-today': { who: 'any', self: ['studentId'] },
+    'GET /api/plan-templates': { who: 'lecturer', mine: ['lecturerId'] },
     'GET /api/report-profile': { who: 'lecturer', mine: ['lecturerId'] },
     'POST /api/report-profile': { who: 'lecturer', mine: ['lecturerId'] },
     'GET /api/accomplishment-data': { who: 'lecturer', mine: ['lecturerId'] },

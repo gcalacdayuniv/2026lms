@@ -138,6 +138,10 @@ const DashboardUI = {
                             <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Academic Term</span>
                         </button>
+                        <button type="button" id="openPlanTemplatesBtn" class="menu-tile">
+                            <span class="menu-tile-icon bg-emerald-100 text-emerald-700"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Course Plans</span>
+                        </button>
                         <button type="button" id="openAccReportBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-indigo-100 text-indigo-700"><i class="fa-solid fa-file-signature" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Accomplishment Report</span>
