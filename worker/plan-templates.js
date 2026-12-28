@@ -3,12 +3,14 @@
 // (edited with the routes of worker/course-plan.js) plus an optional syllabus file (Course_Syllabus under the same id).
 // A class does not copy a plan: it CHOOSES one (Course_Plan_Choice) and reads its topics; only the day links are the class's own.
 // Routes: GET /api/plan-templates?lecturerId, POST /api/plan-template {lecturerId, name, courseCode, templateId?},
-// POST /api/plan-template-delete {templateId} (refused while a class uses it), POST /api/plan-choose {courseId, templateId | null, replace},
-// POST /api/plan-save-as-template {courseId, name} (turns a class's own topics into a plan and chooses it).
+// POST /api/plan-template-delete {templateId} (refused while a class uses it), POST /api/plan-choose {courseId, templateId | null},
+// Sharing: a plan is private unless its owner sets shared (POST /api/plan-template {shared}). GET /api/plan-templates also returns `shared`:
+// the plans other lecturers share (name, code, owner, counts only). Any lecturer may choose a shared plan for a class (the class then reads it,
+// read-only) or copy it with POST /api/plan-copy {templateId, name?} into a private plan of their own. Unsharing keeps classes that already use it.
 import { json } from './http.js';
 import { ensureCoursePlan } from './schema.js';
 
-const ROUTES = new Set(['/api/plan-templates', '/api/plan-template', '/api/plan-template-delete', '/api/plan-choose', '/api/plan-save-as-template']);
+const ROUTES = new Set(['/api/plan-templates', '/api/plan-template', '/api/plan-template-delete', '/api/plan-choose', '/api/plan-copy']);
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
 export async function handlePlanTemplates(request, env, path, url, corsHeaders, user) {
@@ -22,6 +24,10 @@ export async function handlePlanTemplates(request, env, path, url, corsHeaders, 
         const t = await env.DB.prepare("SELECT * FROM Plan_Templates WHERE Template_ID = ?").bind(String(id || '')).first();
         return t && t.User_ID === me ? t : null;
     };
+    const usableOf = async (id) => {   // my plan, or a plan another lecturer shares
+        const t = await env.DB.prepare("SELECT * FROM Plan_Templates WHERE Template_ID = ?").bind(String(id || '')).first();
+        return t && (t.User_ID === me || t.Shared === 1) ? t : null;
+    };
     const courseOf = async (id) => {
         const c = await env.DB.prepare("SELECT Course_ID, CourseCode, Lecturer_ID FROM Courses WHERE Course_ID = ?").bind(String(id || '')).first();
         return c && c.Lecturer_ID === me ? c : null;
@@ -29,11 +35,16 @@ export async function handlePlanTemplates(request, env, path, url, corsHeaders, 
 
     if (request.method === 'GET' && path === '/api/plan-templates') {
         const rows = (await env.DB.prepare(
-            `SELECT t.Template_ID, t.Name, t.Course_Code, t.Updated_At, (SELECT COUNT(*) FROM Plan_Topics p WHERE p.Course_ID = t.Template_ID) AS N,
+            `SELECT t.Template_ID, t.Name, t.Course_Code, t.Updated_At, t.Shared, (SELECT COUNT(*) FROM Plan_Topics p WHERE p.Course_ID = t.Template_ID) AS N,
                     (SELECT COUNT(*) FROM Course_Syllabus s WHERE s.Course_ID = t.Template_ID) AS Syl,
                     (SELECT COUNT(*) FROM Course_Plan_Choice c WHERE c.Plan_ID = t.Template_ID) AS Used
              FROM Plan_Templates t WHERE t.User_ID = ? ORDER BY t.Name`).bind(me).all()).results || [];
-        return json(corsHeaders, { success: true, templates: rows.map(r => ({ templateId: r.Template_ID, name: r.Name, courseCode: r.Course_Code || '', topics: r.N || 0, hasSyllabus: !!r.Syl, classes: r.Used || 0, updatedAt: r.Updated_At || '' })) });
+        const shape = (r) => ({ templateId: r.Template_ID, name: r.Name, courseCode: r.Course_Code || '', topics: r.N || 0, hasSyllabus: !!r.Syl, classes: r.Used || 0, shared: r.Shared === 1, updatedAt: r.Updated_At || '' });
+        const others = (await env.DB.prepare(
+            `SELECT t.Template_ID, t.Name, t.Course_Code, t.Updated_At, t.Shared, u.Name AS Owner, (SELECT COUNT(*) FROM Plan_Topics p WHERE p.Course_ID = t.Template_ID) AS N,
+                    (SELECT COUNT(*) FROM Course_Syllabus s WHERE s.Course_ID = t.Template_ID) AS Syl
+             FROM Plan_Templates t LEFT JOIN Users u ON u.User_ID = t.User_ID WHERE t.Shared = 1 AND t.User_ID <> ? ORDER BY t.Name LIMIT 200`).bind(me).all()).results || [];
+        return json(corsHeaders, { success: true, templates: rows.map(shape), shared: others.map(r => ({ ...shape(r), owner: r.Owner || '' })) });
     }
 
     if (request.method === 'POST' && path === '/api/plan-template') {
@@ -41,13 +52,14 @@ export async function handlePlanTemplates(request, env, path, url, corsHeaders, 
         if (!name) return json(corsHeaders, { error: 'Give the plan a name.' }, 400);
         if (body.templateId) {
             if (!(await tplOf(body.templateId))) return json(corsHeaders, { error: 'Plan not found.' }, 404);
-            await env.DB.prepare("UPDATE Plan_Templates SET Name = ?, Course_Code = ?, Updated_At = ? WHERE Template_ID = ?").bind(name, courseCode || null, now, String(body.templateId)).run();
+            await env.DB.prepare("UPDATE Plan_Templates SET Name = ?, Course_Code = ?, Updated_At = ?, Shared = CASE WHEN ? IS NULL THEN Shared ELSE ? END WHERE Template_ID = ?")
+                .bind(name, courseCode || null, now, body.shared === undefined ? null : (body.shared ? 1 : 0), body.shared ? 1 : 0, String(body.templateId)).run();
             return json(corsHeaders, { success: true, templateId: String(body.templateId) });
         }
         const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Templates WHERE User_ID = ?").bind(me).first();
         if (n.n >= 60) return json(corsHeaders, { error: 'You can keep up to 60 Course Plans.' }, 400);
         const templateId = 'TPL-' + crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO Plan_Templates (Template_ID, User_ID, Name, Course_Code, Updated_At) VALUES (?, ?, ?, ?, ?)").bind(templateId, me, name, courseCode || null, now).run();
+        await env.DB.prepare("INSERT INTO Plan_Templates (Template_ID, User_ID, Name, Course_Code, Updated_At, Shared) VALUES (?, ?, ?, ?, ?, ?)").bind(templateId, me, name, courseCode || null, now, body.shared ? 1 : 0).run();
         return json(corsHeaders, { success: true, templateId }, 201);
     }
 
@@ -65,44 +77,37 @@ export async function handlePlanTemplates(request, env, path, url, corsHeaders, 
     }
 
     // The class chooses a plan (templateId null = no plan). Its own calendar links point at the old plan's topics, so they are cleared when the plan changes.
-    // A class that still holds topics of its own needs replace: true (they are deleted).
-    if (request.method === 'POST' && path === '/api/plan-choose') {
+        if (request.method === 'POST' && path === '/api/plan-choose') {
         const c = await courseOf(body.courseId);
         if (!c) return json(corsHeaders, { error: 'Class not found.' }, 404);
         const cur = await env.DB.prepare("SELECT Plan_ID FROM Course_Plan_Choice WHERE Course_ID = ?").bind(c.Course_ID).first();
-        const t = body.templateId ? await tplOf(body.templateId) : null;
+        const t = body.templateId ? await usableOf(body.templateId) : null;
         if (body.templateId && !t) return json(corsHeaders, { error: 'Plan not found.' }, 404);
         if ((cur ? cur.Plan_ID : null) === (t ? t.Template_ID : null)) return json(corsHeaders, { success: true, clearedLinks: 0 });
-        const own = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Topics WHERE Course_ID = ?").bind(c.Course_ID).first();
         const links = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Day_Links WHERE Course_ID = ?").bind(c.Course_ID).first();
-        if (t && own.n > 0 && !body.replace) return json(corsHeaders, { error: 'This class has topics of its own.', hasOwn: true, links: links.n }, 409);
         const ops = [env.DB.prepare("DELETE FROM Plan_Day_Links WHERE Course_ID = ?").bind(c.Course_ID)];
         if (t) {
-            ops.push(env.DB.prepare("DELETE FROM Plan_Topics WHERE Course_ID = ?").bind(c.Course_ID), env.DB.prepare("DELETE FROM Course_Syllabus WHERE Course_ID = ?").bind(c.Course_ID),
-                env.DB.prepare("INSERT INTO Course_Plan_Choice (Course_ID, Plan_ID, Updated_At) VALUES (?, ?, ?) ON CONFLICT(Course_ID) DO UPDATE SET Plan_ID = excluded.Plan_ID, Updated_At = excluded.Updated_At").bind(c.Course_ID, t.Template_ID, now));
+            ops.push(env.DB.prepare("INSERT INTO Course_Plan_Choice (Course_ID, Plan_ID, Updated_At) VALUES (?, ?, ?) ON CONFLICT(Course_ID) DO UPDATE SET Plan_ID = excluded.Plan_ID, Updated_At = excluded.Updated_At").bind(c.Course_ID, t.Template_ID, now));
         } else ops.push(env.DB.prepare("DELETE FROM Course_Plan_Choice WHERE Course_ID = ?").bind(c.Course_ID));
         await env.DB.batch(ops);
         return json(corsHeaders, { success: true, clearedLinks: links.n });
     }
 
-    // Turn a class's own topics (and syllabus) into a Course Plan and choose it. The topics keep their ids, so the class's calendar links stay.
-    if (request.method === 'POST' && path === '/api/plan-save-as-template') {
-        const c = await courseOf(body.courseId);
-        if (!c) return json(corsHeaders, { error: 'Class not found.' }, 404);
-        const name = clean(body.name, 120);
-        if (!name) return json(corsHeaders, { error: 'Give the plan a name.' }, 400);
-        const chosen = await env.DB.prepare("SELECT 1 AS x FROM Course_Plan_Choice WHERE Course_ID = ?").bind(c.Course_ID).first();
-        if (chosen) return json(corsHeaders, { error: 'This class already uses a Course Plan.' }, 400);
-        const has = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Topics WHERE Course_ID = ?").bind(c.Course_ID).first();
-        if (!has.n) return json(corsHeaders, { error: 'This class has no plan topics to keep.' }, 400);
+    // Copy a plan (mine or a shared one) into a new private plan of mine: topics get new ids; the syllabus row points at the same Drive file.
+    if (request.method === 'POST' && path === '/api/plan-copy') {
+        const src = await usableOf(body.templateId);
+        if (!src) return json(corsHeaders, { error: 'Plan not found.' }, 404);
+        const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM Plan_Templates WHERE User_ID = ?").bind(me).first();
+        if (n.n >= 60) return json(corsHeaders, { error: 'You can keep up to 60 Course Plans.' }, 400);
+        const name = clean(body.name, 120) || clean(src.Name + ' (copy)', 120);
         const templateId = 'TPL-' + crypto.randomUUID();
-        await env.DB.batch([
-            env.DB.prepare("INSERT INTO Plan_Templates (Template_ID, User_ID, Name, Course_Code, Updated_At) VALUES (?, ?, ?, ?, ?)").bind(templateId, me, name, c.CourseCode || null, now),
-            env.DB.prepare("UPDATE Plan_Topics SET Course_ID = ? WHERE Course_ID = ?").bind(templateId, c.Course_ID),
-            env.DB.prepare("UPDATE Course_Syllabus SET Course_ID = ? WHERE Course_ID = ?").bind(templateId, c.Course_ID),
-            env.DB.prepare("INSERT INTO Course_Plan_Choice (Course_ID, Plan_ID, Updated_At) VALUES (?, ?, ?)").bind(c.Course_ID, templateId, now)
-        ]);
-        return json(corsHeaders, { success: true, templateId }, 201);
+        const topics = (await env.DB.prepare("SELECT * FROM Plan_Topics WHERE Course_ID = ? ORDER BY Sort_Order, Topic_ID").bind(src.Template_ID).all()).results || [];
+        const ops = [env.DB.prepare("INSERT INTO Plan_Templates (Template_ID, User_ID, Name, Course_Code, Updated_At, Shared) VALUES (?, ?, ?, ?, ?, 0)").bind(templateId, me, name, src.Course_Code || null, now)];
+        topics.forEach((t, i) => ops.push(env.DB.prepare("INSERT INTO Plan_Topics (Topic_ID, Course_ID, Sort_Order, Time_Allot, Contents, Questions, Outcomes, Activities, Assessments, Refs, AR_Task, AR_Output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(crypto.randomUUID(), templateId, i + 1, t.Time_Allot ?? null, t.Contents ?? null, t.Questions ?? null, t.Outcomes ?? null, t.Activities ?? null, t.Assessments ?? null, t.Refs ?? null, t.AR_Task ?? null, t.AR_Output ?? null)));
+        ops.push(env.DB.prepare("INSERT INTO Course_Syllabus (Course_ID, File_ID, File_Name, Mime_Type, Updated_At) SELECT ?, File_ID, File_Name, Mime_Type, ? FROM Course_Syllabus WHERE Course_ID = ?").bind(templateId, now, src.Template_ID));
+        await env.DB.batch(ops);
+        return json(corsHeaders, { success: true, templateId, topics: topics.length }, 201);
     }
     return null;
 }

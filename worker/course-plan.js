@@ -44,8 +44,8 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
         if (ch) { planId = ch.Plan_ID; planName = ch.Name; }
     }
     const src = planId || courseId;
-    if (planId && request.method === 'POST' && ['/api/plan-topic', '/api/plan-quick-add', '/api/plan-topic-delete', '/api/plan-topic-move', '/api/course-syllabus', '/api/course-syllabus-delete'].includes(path)) {
-        return json(corsHeaders, { error: `This class uses the Course Plan "${planName}". Change it in Admin Tools > Course Plans.` }, 400);
+    if (!isTemplate && request.method === 'POST' && ['/api/plan-topic', '/api/plan-quick-add', '/api/plan-topic-delete', '/api/plan-topic-move', '/api/course-syllabus', '/api/course-syllabus-delete'].includes(path)) {
+        return json(corsHeaders, { error: planId ? `This class uses the Course Plan "${planName}". Change it in Admin Tools > Course Plans.` : 'A class only chooses a Course Plan. Write topics and attach the syllabus in Admin Tools > Course Plans.' }, 400);
     }
     const topicOk = async (topicId) => !!(await env.DB.prepare("SELECT 1 AS ok FROM Plan_Topics WHERE Topic_ID = ? AND Course_ID = ?").bind(String(topicId || ''), src).first());
 
@@ -58,7 +58,6 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
         return json(corsHeaders, {
             success: true,
             planId, planName, locked: !!planId,   // locked: the class chose a Course Plan and only reads it
-            own: !planId && !isTemplate && ((topics.results || []).length > 0 || !!syl),   // topics the class holds itself (before Course Plans were shared)
             syllabus: syl ? { name: syl.File_Name, mimeType: syl.Mime_Type, updatedAt: syl.Updated_At } : null,
             topics: (topics.results || []).map(t => ({
                 topicId: t.Topic_ID, time: t.Time_Allot || '', contents: t.Contents || '', questions: t.Questions || '', outcomes: t.Outcomes || '',

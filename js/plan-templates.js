@@ -11,7 +11,7 @@ import { CoursePlan } from './course-plan.js';
 const $ = (id) => document.getElementById(id);
 
 export const PlanTemplates = {
-    o: null, list: [], bound: false,
+    o: null, list: [], shared: [], bound: false,
 
     init: () => {
         if (PlanTemplates.bound) return;
@@ -26,13 +26,15 @@ export const PlanTemplates = {
             else if (t.closest('#ptSave')) PlanTemplates.save(t.closest('#ptSave').dataset.id);
             else if (row && t.closest('.tpl-open')) { const x = PlanTemplates.find(row.dataset.tpl); CoursePlan.open(x.templateId, x.name); }
             else if (row && t.closest('.tpl-edit')) PlanTemplates.form(PlanTemplates.find(row.dataset.tpl));
+            else if (row && t.closest('.tpl-copy')) PlanTemplates.copy(row.dataset.tpl);
+            else if (row && t.closest('.tpl-share')) PlanTemplates.toggleShare(PlanTemplates.find(row.dataset.tpl));
             else if (row && t.closest('.tpl-del')) PlanTemplates.remove(PlanTemplates.find(row.dataset.tpl));
         });
         // after the topics were edited, the counts on this list are out of date
         document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#closeCoursePlanBtn') && PlanTemplates.o && PlanTemplates.o.el.isConnected) setTimeout(PlanTemplates.load, 300); });
     },
 
-    find: (id) => PlanTemplates.list.find(x => x.templateId === id),
+    find: (id) => PlanTemplates.list.find(x => x.templateId === id) || PlanTemplates.shared.find(x => x.templateId === id),
 
     open: () => {
         PlanTemplates.o = UI.overlay({
@@ -50,16 +52,39 @@ export const PlanTemplates = {
     load: async () => {
         const box = $('ptList');
         if (!box) return;
-        try { PlanTemplates.list = (await apiFetch(`/api/plan-templates?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`)).templates || []; }
+        try { const r = await apiFetch(`/api/plan-templates?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`); PlanTemplates.list = r.templates || []; PlanTemplates.shared = r.shared || []; }
         catch (err) { box.innerHTML = `<p class="text-sm text-red-600 font-bold">${esc(err.message || 'Could not load the plans.')}</p>`; return; }
         const btn = 'min-h-[44px] px-3 rounded-md border text-sm font-bold';
-        box.innerHTML = PlanTemplates.list.length ? PlanTemplates.list.map(x => `<article class="mb-3 p-3 rounded-lg border border-gray-200" data-tpl="${esc(x.templateId)}">
-            <p class="font-bold text-gray-800 break-words">${esc(x.name)}</p>
+        box.innerHTML = (PlanTemplates.list.length ? PlanTemplates.list.map(x => `<article class="mb-3 p-3 rounded-lg border border-gray-200" data-tpl="${esc(x.templateId)}">
+            <p class="font-bold text-gray-800 break-words">${esc(x.name)} <span class="inline-block align-middle text-[11px] font-bold px-2 py-0.5 rounded-full ${x.shared ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}"><i class="fa-solid ${x.shared ? 'fa-user-group' : 'fa-lock'} mr-1" aria-hidden="true"></i>${x.shared ? 'Shared' : 'Private'}</span></p>
             <p class="text-xs text-gray-500 mb-2">${esc(x.courseCode || 'Any course')} · ${x.topics} topic${x.topics === 1 ? '' : 's'} · ${x.hasSyllabus ? 'syllabus attached' : 'no syllabus'} · ${x.classes ? `used by ${x.classes} class${x.classes === 1 ? '' : 'es'}` : 'not used yet'}</p>
             <div class="flex flex-wrap gap-2"><button type="button" class="tpl-open ${btn} border-emerald-600 bg-emerald-600 text-white">Topics</button>
+            <button type="button" class="tpl-share ${btn} border-gray-300 bg-white text-gray-700">${x.shared ? 'Make private' : 'Share'}</button>
             <button type="button" class="tpl-edit ${btn} border-gray-300 bg-white text-gray-700">Rename</button>
             <button type="button" class="tpl-del ${btn} border-red-300 bg-white text-red-700">Delete</button></div></article>`).join('')
-            : emptyState({ icon: 'fa-solid fa-book-open', title: 'No Course Plans yet', hint: 'Make one here, then choose it from a class.' });
+            : emptyState({ icon: 'fa-solid fa-book-open', title: 'No Course Plans yet', hint: 'Make one here, then choose it from a class.' })) + PlanTemplates.shareList();
+    },
+
+    shareList: () => {
+        if (!PlanTemplates.shared.length) return '';
+        const btn = 'min-h-[44px] px-3 rounded-md border text-sm font-bold';
+        return `<h4 class="text-xs font-bold uppercase tracking-wide text-gray-500 mt-5 mb-2"><i class="fa-solid fa-user-group mr-1" aria-hidden="true"></i>Shared by other lecturers</h4>` + PlanTemplates.shared.map(x => `<article class="mb-3 p-3 rounded-lg border border-gray-200" data-tpl="${esc(x.templateId)}">
+            <p class="font-bold text-gray-800 break-words">${esc(x.name)}</p>
+            <p class="text-xs text-gray-500 mb-2">${esc(x.owner || 'Another lecturer')} · ${esc(x.courseCode || 'Any course')} · ${x.topics} topic${x.topics === 1 ? '' : 's'} · ${x.hasSyllabus ? 'syllabus attached' : 'no syllabus'}</p>
+            <button type="button" class="tpl-copy ${btn} border-emerald-600 bg-white text-emerald-700">Copy to my plans</button></article>`).join('');
+    },
+
+    copy: async (id) => {
+        const x = PlanTemplates.find(id); if (!x) return;
+        try { await apiPost('/api/plan-copy', { templateId: id }); await PlanTemplates.load(); UI.success('Copied. It is private until you share it.'); }
+        catch (err) { UI.error(err.message || 'Could not copy the plan.'); }
+    },
+
+    toggleShare: async (x) => {
+        if (!x) return;
+        if (!x.shared && !(await UI.confirm({ title: 'Share this plan?', message: 'Other lecturers can see its name, code and owner, choose it for their classes (read-only) or copy it. Their students see its topics and syllabus.', confirmText: 'Share' }))) return;
+        try { await apiPost('/api/plan-template', { lecturerId: AppState.user.User_ID, templateId: x.templateId, name: x.name, courseCode: x.courseCode, shared: !x.shared }); await PlanTemplates.load(); UI.success(x.shared ? 'Now private. Classes already using it keep it.' : 'Shared with other lecturers.'); }
+        catch (err) { UI.error(err.message || 'Could not change sharing.'); }
     },
 
     form: (x) => {
@@ -79,7 +104,7 @@ export const PlanTemplates = {
         const name = $('ptName').value.trim(), courseCode = $('ptCode').value.trim();
         if (!name) { UI.fieldError('ptName', 'Give the plan a name.'); return; }
         try {
-            const r = await apiPost('/api/plan-template', { lecturerId: AppState.user.User_ID, templateId: id || undefined, name, courseCode });
+            const r = await apiPost('/api/plan-template', { lecturerId: AppState.user.User_ID, templateId: id || undefined, name, courseCode, shared: $('ptShared') ? $('ptShared').checked : undefined });
             PlanTemplates.formO.close();
             await PlanTemplates.load();
             if (!id) CoursePlan.open(r.templateId, name);

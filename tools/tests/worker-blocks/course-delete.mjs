@@ -10,7 +10,10 @@ export default async function run(h) {
         insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('AS-${c}','${c}','MidTerm','Quiz','Q',10,'2026-10-15');
         insert into Assessment_Scores values('SC-${c}','AS-${c}','S1',9);
         insert into Submissions(Submission_ID,Course_ID,Student_ID,Term,Title,Type,File_URL) values('SU-${c}','${c}','S1','MidTerm','T','Document','https://drive.google.com/file/d/1234567890abcdefghijklmnopqrstuvwxyz/view')`);
-      await call('POST', '/api/plan-topic', { token: L1, body: { courseId: c, contents: 'Topic of ' + c } });
+      const pl = (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', name: 'Plan of ' + c } })).j.templateId;
+      await call('POST', '/api/plan-topic', { token: L1, body: { courseId: pl, contents: 'Topic of ' + c } });
+      await call('POST', '/api/plan-choose', { token: L1, body: { courseId: c, templateId: pl } });
+      await call('POST', '/api/plan-day', { token: L1, body: { courseId: c, date: '2026-10-15', topicIds: [(await call('GET', `/api/course-plan?courseId=${c}`, { token: L1 })).j.topics[0].topicId] } });
       await call('POST', '/api/class-mode', { token: L1, body: { courseId: c, date: '2026-10-15', mode: 'online' } });
       sql.exec(`update Class_Modes set Proof_File_ID='proof-${c}' where Course_ID='${c}'`);
     }
@@ -26,11 +29,11 @@ export default async function run(h) {
       const r = await call('POST', '/api/delete-course', { token: L1, body: { courseId: 'DEL1', password: 'pass1234' } });
       ok('the right password deletes the class', r.s === 200 && r.j.success, JSON.stringify(r.j));
       ok('its data is gone (roster, attendance, scores, uploads, plan, online days)', sql.prepare("select count(*) n from Courses where Course_ID='DEL1'").get().n === 0
-        && ['Enrollments', 'Attendance', 'Assessments', 'Submissions', 'Plan_Topics', 'Class_Modes'].every(t => count(t, 'DEL1') === 0)
+        && ['Enrollments', 'Attendance', 'Assessments', 'Submissions', 'Plan_Day_Links', 'Course_Plan_Choice', 'Class_Modes'].every(t => count(t, 'DEL1') === 0)
         && sql.prepare("select count(*) n from Assessment_Scores where Assessment_ID='AS-DEL1'").get().n === 0);
       ok('Drive files of the class were sent to the bin', trashed.includes('proof-DEL1') && trashed.includes('1234567890abcdefghijklmnopqrstuvwxyz'), JSON.stringify(trashed));
       ok('another class of the lecturer is untouched', sql.prepare("select count(*) n from Courses where Course_ID='KEEP1'").get().n === 1
-        && ['Enrollments', 'Attendance', 'Assessments', 'Submissions', 'Plan_Topics', 'Class_Modes'].every(t => count(t, 'KEEP1') === 1)
+        && ['Enrollments', 'Attendance', 'Assessments', 'Submissions', 'Plan_Day_Links', 'Course_Plan_Choice', 'Class_Modes'].every(t => count(t, 'KEEP1') === 1)
         && sql.prepare("select count(*) n from Assessment_Scores where Assessment_ID='AS-KEEP1'").get().n === 1);
       ok('deleting a class that is gone says not found', (await call('POST', '/api/delete-course', { token: L1, body: { courseId: 'DEL1', password: 'pass1234' } })).s === 404);
     } finally { globalThis.fetch = realFetch; }

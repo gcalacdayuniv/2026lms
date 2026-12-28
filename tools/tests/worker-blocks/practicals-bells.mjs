@@ -110,7 +110,9 @@ export default async function run(h) {
       ok('the bell lists a score that only came from carried-over extra points', tc.s === 200 && gb && gb.score === 4, JSON.stringify(tc.j.alerts.grades));
       sql.exec("delete from Assessment_Scores where Assessment_ID in (select Assessment_ID from Assessments where Title like 'Bell Carry%'); delete from Assessments where Title like 'Bell Carry%'");
     }
-    const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'TD2', contents: 'Bonds and Yields\nSecond line stays private', questions: 'secret question' } });
+    const tdPl = (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', name: 'Plan of TD2' } })).j.templateId;
+    await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'TD2', templateId: tdPl } });
+    const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: tdPl, contents: 'Bonds and Yields\nSecond line stays private', questions: 'secret question' } });
     const topicId = tp.j.topicId || (tp.j.topic && tp.j.topic.topicId);
     await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'TD2', date: today, topicIds: [topicId] } });
     sql.exec(`insert into Attendance values('TDA','TD1','S1','${today}','Late',0);`);

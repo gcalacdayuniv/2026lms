@@ -34,8 +34,9 @@ const FIELD_DEFS = [
 export const CoursePlan = {
     courseId: '',
     template: null,    // set while a Course Plan (Admin Tools > Course Plans) is open for editing: { id, name }
+    sharedTemplates: [],   // plans other lecturers share
     templates: [],     // the lecturer's Course Plans (the class picks one)
-    data: { syllabus: null, topics: [], planId: null, planName: '', own: false },
+    data: { syllabus: null, topics: [], planId: null, planName: '' },
     day: { date: '', ids: [] },
     token: 0,
 
@@ -44,10 +45,10 @@ export const CoursePlan = {
         const mine = ++CoursePlan.token;
         const r = await apiFetch(`/api/course-plan?courseId=${encodeURIComponent(courseId)}&_t=${Date.now()}`);
         if (mine !== CoursePlan.token) return false;
-        CoursePlan.data = { syllabus: r.syllabus || null, topics: r.topics || [], planId: r.planId || null, planName: r.planName || '', own: !!r.own };
-        CoursePlan.templates = [];
+        CoursePlan.data = { syllabus: r.syllabus || null, topics: r.topics || [], planId: r.planId || null, planName: r.planName || '' };
+        CoursePlan.templates = []; CoursePlan.sharedTemplates = [];
         if (!CoursePlan.template) {
-            try { CoursePlan.templates = (await apiFetch(`/api/plan-templates?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`)).templates || []; } catch (e) { /* the class plan still works */ }
+            try { const lr = await apiFetch(`/api/plan-templates?lecturerId=${encodeURIComponent(AppState.user.User_ID)}&_t=${Date.now()}`); CoursePlan.templates = lr.templates || []; CoursePlan.sharedTemplates = lr.shared || []; } catch (e) { /* the class plan still works */ }
         }
         return true;
     },
@@ -88,7 +89,7 @@ export const CoursePlan = {
     paint: () => {
         const body = $('coursePlanBody');
         if (!body) return;
-        const { syllabus, topics, own, planId } = CoursePlan.data;
+        const { syllabus, topics, planId } = CoursePlan.data;
         const tplMode = !!CoursePlan.template;
         const btn = 'min-h-[44px] px-3 rounded-md border text-sm font-bold';
         const syl = `<section class="mb-5 p-3 rounded-lg border border-emerald-200 bg-emerald-50">
@@ -120,15 +121,18 @@ export const CoursePlan = {
             </div>` : ''}</article>`;
         const pick = !tplMode ? `<section class="mb-5 p-3 rounded-lg border border-emerald-200 bg-emerald-50">
             <h4 class="text-xs font-bold uppercase tracking-wide text-emerald-800 mb-1"><i class="fa-solid fa-book-open mr-1" aria-hidden="true"></i>Course Plan of this class</h4>
-            ${CoursePlan.templates.length ? `<select id="cpTplPick" class="min-h-[44px] w-full px-2 border border-gray-300 rounded-lg text-base bg-white mb-2" aria-label="Course Plan">
-                ${planId ? '' : '<option value="">Choose a Course Plan</option>'}${CoursePlan.templates.map(t => `<option value="${esc(t.templateId)}" ${t.templateId === planId ? 'selected' : ''}>${esc(t.name)} (${t.topics} topic${t.topics === 1 ? '' : 's'})</option>`).join('')}</select>
+            ${CoursePlan.templates.length || CoursePlan.sharedTemplates.length || planId ? `<select id="cpTplPick" class="min-h-[44px] w-full px-2 border border-gray-300 rounded-lg text-base bg-white mb-2" aria-label="Course Plan">
+                ${planId ? '' : '<option value="">Choose a Course Plan</option>'}${(() => {
+                    const all = [...CoursePlan.templates, ...CoursePlan.sharedTemplates];
+                    const opt = (t) => `<option value="${esc(t.templateId)}" ${t.templateId === planId ? 'selected' : ''}>${esc(t.name)}${t.owner ? ' - ' + esc(t.owner) : ''} (${t.topics} topic${t.topics === 1 ? '' : 's'})</option>`;
+                    const cur = planId && !all.some(t => t.templateId === planId) ? `<option value="${esc(planId)}" selected>${esc(CoursePlan.data.planName)} (no longer shared)</option>` : '';
+                    return cur + (CoursePlan.templates.length ? `<optgroup label="My plans">${CoursePlan.templates.map(opt).join('')}</optgroup>` : '') + (CoursePlan.sharedTemplates.length ? `<optgroup label="Shared by other lecturers">${CoursePlan.sharedTemplates.map(opt).join('')}</optgroup>` : '');
+                })()}</select>
                 <button type="button" id="cpTplUse" class="${btn} w-full border-emerald-600 bg-emerald-600 text-white">Use this Course Plan</button>
                 ${planId ? `<button type="button" id="cpTplNone" class="${btn} w-full mt-2 border-gray-300 bg-white text-gray-700">Use no plan</button>` : ''}`
-                : '<p class="text-sm text-gray-700">You have no Course Plans yet. Write one in Admin Tools > Course Plans, then choose it here.</p>'}
+                : '<p class="text-sm text-gray-700">No Course Plans yet. Write one in Admin Tools > Course Plans (or use one another lecturer shares), then choose it here.</p>'}
             <p class="text-[11px] text-gray-500 mt-2">Topics and the syllabus come from the plan. To change them, edit the plan in Admin Tools > Course Plans.</p></section>` : '';
-        const keepTpl = !tplMode && own ? `<section class="mb-5 p-3 rounded-lg border border-amber-200 bg-amber-50"><p class="text-sm text-gray-800 mb-2">This class still has topics of its own. Turn them into a Course Plan so they can be shared and edited in Admin Tools.</p>
-            <button type="button" id="cpTplKeep" class="${btn} w-full border-amber-500 bg-white text-amber-800"><i class="fa-solid fa-box-archive mr-1" aria-hidden="true"></i>Turn them into a Course Plan</button></section>` : '';
-        body.innerHTML = `${tplMode ? '<p class="mb-4 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">Course Plan: upload the syllabus file and write the topics once. Any class chooses it from its own Course Plan page.</p>' : ''}${pick}${keepTpl}${syl}
+        body.innerHTML = `${tplMode ? '<p class="mb-4 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">Course Plan: upload the syllabus file and write the topics once. Any class chooses it from its own Course Plan page.</p>' : ''}${pick}${syl}
             <div class="flex items-center gap-2 mb-2">
                 <h4 class="flex-1 text-sm font-bold text-gray-800">Course learning plan <span class="text-gray-400 font-medium">(${topics.length})</span></h4>
                 ${tplMode ? `<button type="button" id="cpQuick" class="${btn} border-emerald-300 bg-white text-emerald-700">Quick add</button>
@@ -143,25 +147,12 @@ export const CoursePlan = {
         const id = none ? '' : ($('cpTplPick') && $('cpTplPick').value);
         if (!none && !id) { UI.fieldError('cpTplPick', 'Choose a Course Plan first.'); return; }
         if (id && id === CoursePlan.data.planId) { UI.toast('This class already uses that plan.'); return; }
-        const sendChoice = async (replace) => post('/api/plan-choose', { courseId: CoursePlan.courseId, templateId: id || null, replace });
+        const sendChoice = async () => post('/api/plan-choose', { courseId: CoursePlan.courseId, templateId: id || null });
         const has = CoursePlan.data.topics.some(t => t.dates.length);
-        const msg = [CoursePlan.data.own && id ? 'The topics this class holds itself are deleted.' : '', has ? 'The topics linked to class days are unlinked, so link them again on the attendance screen.' : ''].filter(Boolean).join(' ');
-        if ((has || (CoursePlan.data.own && id)) && !(await UI.confirm({ title: none ? 'Use no plan?' : 'Change the Course Plan?', message: msg || 'The class will not use a plan.', confirmText: 'Change' }))) return;
-        try { const r = await sendChoice(true); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); document.dispatchEvent(new CustomEvent('plan-day-changed')); UI.success(none ? 'No plan is used in this class.' : `Course Plan chosen${r.clearedLinks ? ` (${r.clearedLinks} day link${r.clearedLinks === 1 ? '' : 's'} cleared)` : ''}.`); }
+        const msg = [has ? 'The topics linked to class days are unlinked, so link them again on the attendance screen.' : ''].filter(Boolean).join(' ');
+        if (has && !(await UI.confirm({ title: none ? 'Use no plan?' : 'Change the Course Plan?', message: msg || 'The class will not use a plan.', confirmText: 'Change' }))) return;
+        try { const r = await sendChoice(); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); document.dispatchEvent(new CustomEvent('plan-day-changed')); UI.success(none ? 'No plan is used in this class.' : `Course Plan chosen${r.clearedLinks ? ` (${r.clearedLinks} day link${r.clearedLinks === 1 ? '' : 's'} cleared)` : ''}.`); }
         catch (err) { UI.error(err.message || 'Could not change the plan.'); }
-    },
-
-    keepForm: () => {
-        CoursePlan.shell('Turn into a Course Plan', `<label class="block mb-3 text-xs font-bold text-gray-600" for="cpTplName">Name<input id="cpTplName" type="text" maxlength="120" style="font-size:16px" class="min-h-[44px] mt-1 w-full px-3 border border-gray-300 rounded-lg text-base font-normal" placeholder="FINMAN 7 plan"></label>
-            <button type="button" id="cpTplKeepSave" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold">Save Course Plan</button>`);
-        $('cpTplName').focus();
-    },
-
-    keepSave: async () => {
-        const name = $('cpTplName').value.trim();
-        if (!name) { UI.fieldError('cpTplName', 'Give the plan a name.'); return; }
-        try { await post('/api/plan-save-as-template', { courseId: CoursePlan.courseId, name }); CoursePlan.closeForm(); await CoursePlan.load(CoursePlan.courseId); CoursePlan.paint(); UI.success('Saved. Find it in Admin Tools > Course Plans.'); }
-        catch (err) { UI.error(err.message || 'Could not save the plan.'); }
     },
 
     closeForm: () => { if (CoursePlan.form) CoursePlan.form.close(); CoursePlan.form = null; },
@@ -362,8 +353,6 @@ export const initCoursePlan = () => {
         if (t.closest('#cpSave')) { await CoursePlan.saveTopic(t.closest('#cpSave').dataset.id); return; }
         if (t.closest('#cpTplUse')) { await CoursePlan.useTemplate(false); return; }
         if (t.closest('#cpTplNone')) { await CoursePlan.useTemplate(true); return; }
-        if (t.closest('#cpTplKeep')) { CoursePlan.keepForm(); return; }
-        if (t.closest('#cpTplKeepSave')) { await CoursePlan.keepSave(); return; }
         if (t.closest('#cpSylAttach')) { $('cpSylFile')?.click(); return; }
         if (t.closest('#cpSylView')) { await CoursePlan.viewSyllabus(); return; }
         if (t.closest('#cpSylRemove')) {

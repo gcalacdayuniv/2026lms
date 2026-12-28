@@ -20,7 +20,9 @@ export default async function run(h) {
       && (await call('GET', '/api/class-mode-link?courseId=AR1&date=2026-10-15', { token: l2.j.token })).s === 403);
     { const r = await call('GET', '/api/class-mode-link?courseId=AR1&date=2026-10-15', { token: s1 }); ok('a student cannot read the link, and the day list does not carry it', r.s === 403 && !JSON.stringify((await call('GET', '/api/class-modes?courseId=AR1', { token: L1 })).j).includes('meet.google'), JSON.stringify(r)); }
     // topic of the day from the Course Plan
-    const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'AR1', contents: 'Option market as a hedging tool', arTask: 'Explain the nature of the option market', arOutput: 'Conducted a class on options {link}' } });
+    const arPl = (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', name: 'Plan of AR1' } })).j.templateId;
+    await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'AR1', templateId: arPl } });
+    const tp = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: arPl, contents: 'Option market as a hedging tool', arTask: 'Explain the nature of the option market', arOutput: 'Conducted a class on options {link}' } });
     await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'AR1', date: '2026-10-15', topicIds: [tp.j.topicId] } });
     sql.exec(`insert into Attendance values('ARA1','AR1','S1','2026-10-15','Present',2)`);
     sql.exec(`insert into Assessments(Assessment_ID,Course_ID,Term,Category,Title,Max_Score,Date) values('ARQ1','AR1','MidTerm','Quiz','Quiz 2: Options',10,'2026-10-15')`);

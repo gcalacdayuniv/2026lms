@@ -96,19 +96,21 @@ export default async function run(h) {
     globalThis.fetch = async (u, init) => { gasBodies.push(JSON.parse(init.body)); return new Response(JSON.stringify({ success: true, fileId: 'SYL1', base64: 'QUJD' }), { status: 200 }); };
     const stuTok = await signToken(env, 'P1');
     const plan = (token, c = 'SP') => call('GET', `/api/course-plan?courseId=${c}`, { token });
+    const PL = (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', name: 'SP plan' } })).j.templateId;   // classes only choose a Course Plan; topics are written on the plan
+    await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'SP', templateId: PL } });
     ok('empty plan at first', (await plan(L1)).j.topics.length === 0 && (await plan(L1)).j.syllabus === null);
-    const t1 = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'SP', time: 'Week 2 / 3 hours', contents: 'Introduction to Capital Markets', questions: 'What is a financial system?', refs: 'Lopez-Mariano (2017)' } });
+    const t1 = await call('POST', '/api/plan-topic', { token: L1, body: { courseId: PL, time: 'Week 2 / 3 hours', contents: 'Introduction to Capital Markets', questions: 'What is a financial system?', refs: 'Lopez-Mariano (2017)' } });
     ok('add a topic', t1.s === 201 && !!t1.j.topicId, JSON.stringify(t1.j));
-    const qa = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'SP', lines: [{ time: 'Week 3 & 4', contents: 'Financial Intermediaries' }, { time: 'Week 7', contents: 'Time Value of Money' }, { time: '', contents: '' }] } });
+    const qa = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: PL, lines: [{ time: 'Week 3 & 4', contents: 'Financial Intermediaries' }, { time: 'Week 7', contents: 'Time Value of Money' }, { time: '', contents: '' }] } });
     ok('quick add keeps order and skips empty lines', qa.s === 201 && qa.j.added === 2 && (await plan(L1)).j.topics.map(t => t.time).join('|') === 'Week 2 / 3 hours|Week 3 & 4|Week 7');
-    const qf = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'SP', lines: [{ time: 'Week 9', contents: 'Bonds', questions: 'Why bonds?', outcomes: 'Price a bond', activities: 'Drill', assessments: 'Quiz', refs: 'Text 1' }] } });
+    const qf = await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: PL, lines: [{ time: 'Week 9', contents: 'Bonds', questions: 'Why bonds?', outcomes: 'Price a bond', activities: 'Drill', assessments: 'Quiz', refs: 'Text 1' }] } });
     const qft = (await plan(L1)).j.topics.find(t => t.time === 'Week 9');
     ok('quick add from a file keeps every column', qf.s === 201 && qft && qft.questions === 'Why bonds?' && qft.outcomes === 'Price a bond' && qft.activities === 'Drill' && qft.assessments === 'Quiz' && qft.refs === 'Text 1', JSON.stringify(qft));
-    await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: 'SP', topicId: qft && qft.topicId } });
+    await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: PL, topicId: qft && qft.topicId } });
     const ids = (await plan(L1)).j.topics.map(t => t.topicId);
-    ok('a topic needs a time or contents', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'SP', questions: 'x' } })).s === 400);
-    ok('edit a topic', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'SP', topicId: ids[0], time: 'Week 2', contents: 'Intro' } })).s === 200 && (await plan(L1)).j.topics[0].time === 'Week 2');
-    await call('POST', '/api/plan-topic-move', { token: L1, body: { courseId: 'SP', topicId: ids[2], dir: -1 } });
+    ok('a topic needs a time or contents', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: PL, questions: 'x' } })).s === 400);
+    ok('edit a topic', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: PL, topicId: ids[0], time: 'Week 2', contents: 'Intro' } })).s === 200 && (await plan(L1)).j.topics[0].time === 'Week 2');
+    await call('POST', '/api/plan-topic-move', { token: L1, body: { courseId: PL, topicId: ids[2], dir: -1 } });
     ok('move a topic up', (await plan(L1)).j.topics.map(t => t.topicId).join() === [ids[0], ids[2], ids[1]].join());
     // days: one day with two topics, one day with one, the same topic on two days, a quiz day with none
     ok('link two topics to a day', (await call('POST', '/api/plan-day', { token: L1, body: { courseId: 'SP', date: '2026-03-02', topicIds: [ids[0], ids[1]] } })).j.linked === 2);
@@ -120,21 +122,22 @@ export default async function run(h) {
     ok('a student cannot read or change the plan', (await plan(stuTok)).s === 403 && (await call('POST', '/api/plan-topic', { token: stuTok, body: { courseId: 'SP', contents: 'x' } })).s === 403);
     ok('another lecturer cannot touch my plan', (await plan(l2.j.token)).s === 403 && (await call('POST', '/api/plan-topic-delete', { token: l2.j.token, body: { courseId: 'SP', topicId: ids[0] } })).s === 403);
     // syllabus
-    const syl = await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: 'SP', base64: 'A'.repeat(300), fileName: 'FINMAN 7.pdf', mimeType: 'application/pdf' } });
-    ok('syllabus goes to Drive under the class', syl.s === 201 && gasBodies[0].pathParts.join('/') === 'Syllabus/SP', JSON.stringify(syl.j));
+    const syl = await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: PL, base64: 'A'.repeat(300), fileName: 'FINMAN 7.pdf', mimeType: 'application/pdf' } });
+    ok('syllabus goes to Drive under the class', syl.s === 201 && gasBodies[0].pathParts.join('/') === `Syllabus/${PL}`, JSON.stringify(syl.j));
     ok('the plan shows the syllabus name', (await plan(L1)).j.syllabus.name === 'FINMAN 7.pdf');
-    ok('a wrong file type is refused', (await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: 'SP', base64: 'A'.repeat(300), fileName: 'x.exe', mimeType: 'application/x-msdownload' } })).s === 400);
+    ok('a wrong file type is refused', (await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: PL, base64: 'A'.repeat(300), fileName: 'x.exe', mimeType: 'application/x-msdownload' } })).s === 400);
     ok('another lecturer cannot read the syllabus', (await call('GET', '/api/course-syllabus?courseId=SP', { token: l2.j.token })).s === 403);
     const got = await call('GET', '/api/course-syllabus?courseId=SP', { token: L1 });
     ok('lecturer reads the syllabus back', got.s === 200 && got.j.base64 === 'QUJD' && got.j.mimeType === 'application/pdf');
-    ok('remove the syllabus', (await call('POST', '/api/course-syllabus-delete', { token: L1, body: { courseId: 'SP' } })).s === 200 && (await plan(L1)).j.syllabus === null);
-    ok('deleting a topic removes its day links', (await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: 'SP', topicId: ids[1] } })).s === 200 && sql.prepare("select count(*) n from Plan_Day_Links where Topic_ID=?").get(ids[1]).n === 0);
+    ok('remove the syllabus', (await call('POST', '/api/course-syllabus-delete', { token: L1, body: { courseId: PL } })).s === 200 && (await plan(L1)).j.syllabus === null);
+    ok('deleting a topic removes its day links', (await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: PL, topicId: ids[1] } })).s === 200 && sql.prepare("select count(*) n from Plan_Day_Links where Topic_ID=?").get(ids[1]).n === 0);
     // same course code: share the syllabus and plan between a lecturer's classes
-    sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID) values('PX1','PXC','Plan A','L1'),('PX2','PXC','Plan B','L1'),('PX3','PXC','Plan C','L2'),('PX4','PXD','Other code','L1')`);
-    await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: 'PX1', base64: 'A'.repeat(300), fileName: 'finman.pdf', mimeType: 'application/pdf' } });
-    await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'PX1', lines: [{ time: 'Week 1', contents: 'Syllabus' }, { time: 'Week 2', contents: 'Intro' }] } });
-    ok('a class with its own topics reports own and no plan', (await plan(L1, 'PX1')).j.own === true && (await plan(L1, 'PX1')).j.planId === null);
-    await call('GET', '/api/course-syllabus?courseId=PX1', { token: L1 });
+    sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID) values('PX1','PXC','Plan A','L1')`);
+    ok('a class cannot write topics or a syllabus itself, only choose a Course Plan', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PX1', contents: 'x' } })).s === 400
+      && (await call('POST', '/api/plan-quick-add', { token: L1, body: { courseId: 'PX1', lines: [{ contents: 'x' }] } })).s === 400
+      && (await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: 'PX1', base64: 'A'.repeat(300), fileName: 'f.pdf', mimeType: 'application/pdf' } })).s === 400);
+    await call('POST', '/api/course-syllabus', { token: L1, body: { courseId: PL, base64: 'A'.repeat(300), fileName: 'finman.pdf', mimeType: 'application/pdf' } });
+    await call('GET', '/api/course-syllabus?courseId=SP', { token: L1 });
     ok('the syllabus is read from Drive as any file type', JSON.parse(JSON.stringify(gasBodies[gasBodies.length - 1])).anyType === true);
     globalThis.fetch = realFetch;
     delete env.GAS_WEBHOOK_URL;

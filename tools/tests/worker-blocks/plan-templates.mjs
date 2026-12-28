@@ -23,12 +23,9 @@ export default async function run(h) {
     globalThis.fetch = realFetch; delete h.env.GAS_WEBHOOK_URL;
     ok('a Course Plan takes a syllabus file', sy.s === 201, JSON.stringify(sy.j));
     ok('the list shows syllabus and no class yet', (await call('GET', '/api/plan-templates?lecturerId=L1', { token: L1 })).j.templates.some(t => t.templateId === tid && t.hasSyllabus && t.classes === 0));
-    // the class has its own topics first
-    await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'Own topic' } });
-    ok('own topics are not replaced unless asked', (await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'PT1', templateId: tid } })).s === 409);
-    const ch = await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'PT1', templateId: tid, replace: true } });
+    const ch = await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'PT1', templateId: tid } });
     const cp = (await call('GET', '/api/course-plan?courseId=PT1', { token: L1 })).j;
-    ok('the class now reads the chosen plan (topics + syllabus), own topics gone', ch.s === 200 && cp.planId === tid && cp.locked === true && cp.topics.length === 2 && cp.syllabus && sql.prepare("select count(*) n from Plan_Topics where Course_ID='PT1'").get().n === 0, JSON.stringify(cp).slice(0, 300));
+    ok('the class now reads the chosen plan (topics + syllabus)', ch.s === 200 && cp.planId === tid && cp.locked === true && cp.topics.length === 2 && cp.syllabus, JSON.stringify(cp).slice(0, 300));
     ok('a class that chose a plan cannot edit topics or syllabus', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'x' } })).s === 400
       && (await call('POST', '/api/plan-topic-delete', { token: L1, body: { courseId: 'PT1', topicId: cp.topics[0].topicId } })).s === 400
       && (await call('POST', '/api/course-syllabus-delete', { token: L1, body: { courseId: 'PT1' } })).s === 400);
@@ -38,14 +35,32 @@ export default async function run(h) {
       && (await call('POST', '/api/plan-template-delete', { token: L1, body: { templateId: tid } })).s === 409);
     const ch2 = await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'PT1', templateId: null } });
     ok('using no plan clears the choice and the day links', ch2.s === 200 && ch2.j.clearedLinks === 1 && (await call('GET', '/api/course-plan?courseId=PT1', { token: L1 })).j.planId === null);
-    // a class plan can be turned into a Course Plan (topics move, plan chosen)
-    await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'Mine A' } });
-    await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'Mine B' } });
-    const sv = await call('POST', '/api/plan-save-as-template', { token: L1, body: { courseId: 'PT1', name: 'From class' } });
-    const after = (await call('GET', '/api/course-plan?courseId=PT1', { token: L1 })).j;
-    ok('turn a class plan into a Course Plan: topics move and it is chosen', sv.s === 201 && after.planId === sv.j.templateId && after.topics.length === 2 && sql.prepare("select count(*) n from Plan_Topics where Course_ID='PT1'").get().n === 0, JSON.stringify(sv.j));
-    ok('a class using a plan cannot be turned again', (await call('POST', '/api/plan-save-as-template', { token: L1, body: { courseId: 'PT1', name: 'Again' } })).s === 400);
-    await call('POST', '/api/plan-choose', { token: L1, body: { courseId: 'PT1', templateId: null } });
+    // sharing: private by default; another lecturer can choose or copy it only when shared
+    const l2t = l2.j.token;
+    sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID) values('PT2','FINMAN 7','Other lecturer class','L2')`);
+    const l2id = 'L2';
+    ok('a plan is private by default and not listed for others', (await call('GET', '/api/plan-templates?lecturerId=' + l2id, { token: l2t })).j.shared.every(x => x.templateId !== tid)
+      && (await call('POST', '/api/plan-choose', { token: l2t, body: { courseId: 'PT2', templateId: tid } })).s === 404
+      && (await call('POST', '/api/plan-copy', { token: l2t, body: { templateId: tid } })).s === 404);
+    ok('only the owner can share', (await call('POST', '/api/plan-template', { token: l2t, body: { lecturerId: l2id, templateId: tid, name: 'x', shared: true } })).s === 404
+      && (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', templateId: tid, name: 'FINMAN 7 plan', courseCode: 'FINMAN 7', shared: true } })).s === 200);
+    const sh = (await call('GET', '/api/plan-templates?lecturerId=' + l2id, { token: l2t })).j.shared.find(x => x.templateId === tid);
+    ok('a shared plan is listed for other lecturers with owner and counts only', sh && sh.topics === 2 && sh.hasSyllabus && sh.owner !== undefined && !('topicList' in sh)
+      && (await call('GET', `/api/course-plan?courseId=${tid}`, { token: l2t })).s === 403);
+    ok('another lecturer chooses the shared plan (read-only) and its students read it', (await call('POST', '/api/plan-choose', { token: l2t, body: { courseId: 'PT2', templateId: tid } })).s === 200
+      && (await call('GET', '/api/course-plan?courseId=PT2', { token: l2t })).j.topics.length === 2
+      && (await call('POST', '/api/plan-topic', { token: l2t, body: { courseId: tid, contents: 'x' } })).s === 403
+      && (await call('POST', '/api/plan-topic', { token: l2t, body: { courseId: 'PT2', contents: 'x' } })).s === 400);
+    const cpy = await call('POST', '/api/plan-copy', { token: l2t, body: { templateId: tid } });
+    const mine2 = (await call('GET', '/api/plan-templates?lecturerId=' + l2id, { token: l2t })).j.templates.find(x => x.templateId === cpy.j.templateId);
+    ok('a copy is a private plan of the other lecturer with the topics and syllabus', cpy.s === 201 && mine2 && mine2.topics === 2 && mine2.hasSyllabus && !mine2.shared && mine2.name === 'FINMAN 7 plan (copy)');
+    ok('unsharing keeps classes that already use it, but hides it from the list', (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', templateId: tid, name: 'FINMAN 7 plan', courseCode: 'FINMAN 7', shared: false } })).s === 200
+      && (await call('GET', '/api/course-plan?courseId=PT2', { token: l2t })).j.topics.length === 2
+      && (await call('GET', '/api/plan-templates?lecturerId=' + l2id, { token: l2t })).j.shared.every(x => x.templateId !== tid)
+      && (await call('POST', '/api/plan-template-delete', { token: L1, body: { templateId: tid } })).s === 409);
+    await call('POST', '/api/plan-choose', { token: l2t, body: { courseId: 'PT2', templateId: null } });
+    // classes cannot hold topics of their own: no plan chosen, no writes
+    ok('a class without a plan cannot write topics', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'Mine' } })).s === 400);
     ok('rename works and deleting an unused plan removes topics and syllabus', (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', templateId: tid, name: 'Renamed' } })).s === 200
       && (await call('POST', '/api/plan-template-delete', { token: L1, body: { templateId: tid } })).s === 200
       && sql.prepare("select count(*) n from Plan_Topics where Course_ID=?").get(tid).n === 0
