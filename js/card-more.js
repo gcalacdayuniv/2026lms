@@ -3,6 +3,7 @@
 // Archive use the same buttons as the class menu (duplicate-course.js, course-dashboard.js).
 import { escapeHtml } from './html-utils.js';
 import { UI } from './ui-feedback.js';
+import { COURSE_MENU } from './course-menu-model.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,20 +25,9 @@ const open = (d) => {
                 <button type="button" id="cardMoreClose" data-overlay-close class="p-2 text-gray-500 hover:text-gray-800" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button>
             </div>
             <div class="space-y-4">
-                ${section('Students', [
-                    go('fa-solid fa-user-plus', 'bg-green-100 text-green-700', 'Enroll Student', 'openAddStudentModalBtn'),
-                    tile('fa-solid fa-key', 'bg-amber-100 text-amber-700', 'Invite Code', { cls: 'open-invite-btn', data: `data-course-id="${escapeHtml(d.courseId)}"` }),
-                    go('fa-regular fa-copy', 'bg-blue-100 text-blue-700', 'Copy Emails', 'copyEmailsBtn'),
-                    go('fa-solid fa-chair', 'bg-sky-100 text-sky-700', 'Seat Plan', 'openSeatPlanBtn'),
-                    go('fa-solid fa-people-group', 'bg-violet-100 text-violet-700', 'Groups', 'openGroupsBtn'),
-                    go('fa-solid fa-print', 'bg-gray-200 text-gray-800', 'Print Roster', 'exportRosterBtn')])}
-                ${section('Grades & Exams', [
-                    go('fa-solid fa-pen-to-square', 'bg-teal-100 text-teal-700', 'Record Scores', 'openScoresModalBtn'),
-                    go('fa-solid fa-file-contract', 'bg-indigo-100 text-indigo-700', 'Manage Exams', 'openExamManagerBtn')])}
-                ${section('Calendar', [
-                    go('fa-solid fa-calendar-check', 'bg-sky-100 text-sky-700', 'Attendance Dates', 'openAttendanceDatesBtn'),
-                    go('fa-solid fa-calendar-xmark', 'bg-orange-100 text-orange-700', 'No Class Days', 'openNoClassModalBtn'),
-                    go('fa-solid fa-book-open', 'bg-emerald-100 text-emerald-700', 'Course Plan', 'openCoursePlanBtn')])}
+                ${COURSE_MENU.map(sec => section(sec.title, sec.tiles.map(t => t.invite
+                    ? tile(t.icon, t.tone, t.label, { cls: 'open-invite-btn', data: `data-course-id="${escapeHtml(d.courseId)}"` })
+                    : go(t.icon, t.tone, t.label, t.id)))).join('')}
                 ${section('This class', [
                     tile('fa-solid fa-copy', 'bg-indigo-100 text-indigo-700', 'Copy to another term', { cls: 'duplicate-course-btn', data: `data-course-id="${escapeHtml(d.courseId)}" data-term="${escapeHtml(d.term)}"` }),
                     tile(archived ? 'fa-solid fa-box-open' : 'fa-solid fa-box-archive', 'bg-gray-200 text-gray-800', archived ? 'Restore class' : 'Archive class', { cls: 'archive-course-btn', data: `data-course-id="${escapeHtml(d.courseId)}" data-archive="${archived ? '0' : '1'}"` })])}

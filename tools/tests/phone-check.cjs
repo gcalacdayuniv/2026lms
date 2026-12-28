@@ -977,6 +977,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (process.env.AXE_PATH) console.log(axeFound.length ? 'Accessibility (serious/critical):\n  ' + [...new Set(axeFound)].join('\n  ') : 'Accessibility (serious/critical): none');
     // Version check: a newer sw.js on the server shows the banner; with work in progress it waits, otherwise the app reloads itself.
     await page.route('**/sw.js*', r => r.fulfill({ contentType: 'text/javascript', body: "const CACHE = 'portal-shell-v9999';" }));
+    // Course Actions: sections by job, every tile once, same tiles on the dashboard "More" sheet
+    const cm = await page.evaluate(async () => {
+        const { ClassUI } = await import('/js/components-class.js'); const { COURSE_MENU } = await import('/js/course-menu-model.js');
+        const d = document.createElement('div'); d.innerHTML = ClassUI.renderCourseMenuModal({ Course_ID: 'C1', CourseCode: 'X', CourseTitle: 'Y' });
+        const titles = [...d.querySelectorAll('section h4')].map(h => h.textContent.trim());
+        const missing = COURSE_MENU.flatMap(s => s.tiles).filter(t => d.querySelectorAll('#' + t.id).length !== 1).map(t => t.id);
+        return { titles, missing };
+    });
+    if (cm.titles.join('|') !== 'Class setup|Teaching|Assessments|Grades|This class' || cm.missing.length) errors.push('course actions menu wrong: ' + JSON.stringify(cm));
     // face check screen (before every exam): oval, instructions area, big buttons, Cancel closes it
     await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); window.__fc = ExamSecure.verifyFace(); }); await page.waitForTimeout(500); await look('face check');
     const fcs = await page.evaluate(() => { const m = document.getElementById('examVerifyScr'); if (!m) return null;

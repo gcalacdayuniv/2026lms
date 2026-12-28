@@ -1514,3 +1514,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Who is exempt:** same as secure exam mode (Legally Blind students, or Manage Users > Secure exam mode > Always off). That is also the way out for a student whose device cannot run the check.
 - **Tests:** `tools/tests/face-liveness.test.mjs` (pose, oval, each instruction, random pick), `tools/tests/face-check.cjs` (real Chromium under the site CSP: library + models load, a frame is read, no CSP violation; about 140 ms a frame on software graphics), phone-check (the screen). run-tests checks the vendor files exist. **Not tested here:** detection on a real face and the thresholds on real phones: that needs a person with a phone.
 - **Deploy:** site files only (v274), including the new `vendor/face-api/` folder. No Worker, secrets or Apps Script change.
+
+## Course Actions grouped by job (v275)
+- The class menu (and the dashboard card's "More" sheet) now has sections by what the lecturer is doing: **Class setup** (Enroll, Invite Code, Copy Emails, Print Roster, Seat Plan, Groups), **Teaching** (Course Plan, Attendance Dates, No Class Days), **Assessments** (Submissions, Manage Exams, Scan Sheets), **Grades** (Record Scores, Class Summary), **This class** (Copy to another term, Archive, and on the class screen Unsaved on Device). Term Period Settings stays at the bottom.
+- One list, `js/course-menu-model.js` (`COURSE_MENU`), draws both menus, so they can no longer drift apart. The dashboard sheet gained Submissions, Scan Sheets and Class Summary, which it lacked. Element IDs are unchanged. Add a new class action by adding one line to that list.
+- Deploy: site files (v275).

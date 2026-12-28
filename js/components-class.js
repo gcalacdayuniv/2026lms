@@ -7,6 +7,7 @@ import { Skeleton } from './skeletons.js';
 import { ruleOf } from './participation.js';
 import { getLocalDateString } from './date-utils.js';
 import { escapeHtml, safeUrl } from './html-utils.js';
+import { COURSE_MENU } from './course-menu-model.js';
 import { renderSubmitDocumentModal } from './components-dashboard.js';
 
 // Remembers whether the Present/Late/Excused/Absent buttons are collapsed in the class list.
@@ -37,7 +38,7 @@ const SUMMARY_COLUMNS = [
     { label: 'Log',           cls: 'px-3 z-20' }
 ];
 
-const ClassUI = {
+export const ClassUI = {
     renderCourseMenuModal: (course) => `
         <div id="courseMenuModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center fade-in p-0 sm:p-4">
             <div id="closeCourseMenuBg" class="absolute inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm"></div>
@@ -50,65 +51,15 @@ const ClassUI = {
                 </div>
 
                 <div class="space-y-5 mb-5">
-                    <section aria-label="Students">
-                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Students</h4>
+                    ${COURSE_MENU.map(sec => `<section aria-label="${sec.title}">
+                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">${sec.title}</h4>
                         <div class="grid grid-cols-3 gap-2">
-                        <button type="button" id="openAddStudentModalBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-green-100 text-green-700"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Enroll Student</span>
-                        </button>
-                        <button type="button" id="openInviteBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-amber-100 text-amber-700"><i class="fa-solid fa-key" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Invite Code</span>
-                        </button>
-                        <button type="button" id="copyEmailsBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-regular fa-copy" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Copy Emails</span>
-                        </button>
-                        <button type="button" id="exportRosterBtn" data-course-id="${course.Course_ID}" class="menu-tile">
-                            <span class="menu-tile-icon bg-gray-200 text-gray-800"><i class="fa-solid fa-print" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Print Roster</span>
-                        </button>
-                        <button type="button" id="openSeatPlanBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-sky-100 text-sky-700"><i class="fa-solid fa-chair" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Seat Plan</span>
-                        </button>
-                        <button type="button" id="openGroupsBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-violet-100 text-violet-700"><i class="fa-solid fa-people-group" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Groups</span>
-                        </button>
-                        <button type="button" id="openClassSummaryBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-purple-100 text-purple-700"><i class="fa-solid fa-table-list" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Class Summary</span>
-                        </button>
-                        <button type="button" class="menu-tile open-unsaved" style="position:relative">
-                            <span class="menu-tile-icon bg-amber-100 text-amber-700"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Unsaved on Device</span>
-                            <span class="unsaved-badge hidden" style="position:absolute;top:.35rem;right:.5rem;min-width:1.2rem;padding:0 .3rem;border-radius:9999px;background:#f59e0b;color:#fff;font-size:.7rem;font-weight:800;text-align:center;line-height:1.2rem">0</span>
-                        </button>
+                        ${sec.tiles.map(t => `<button type="button" id="${t.id}" ${t.needsCourseId ? `data-course-id="${course.Course_ID}"` : ''} class="menu-tile">
+                            <span class="menu-tile-icon ${t.tone}"><i class="${t.icon}" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">${t.label}</span>
+                        </button>`).join('')}
                         </div>
-                    </section>
-                    <section aria-label="Grades & Exams">
-                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Grades & Exams</h4>
-                        <div class="grid grid-cols-3 gap-2">
-                        <button type="button" id="openScoresModalBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-teal-100 text-teal-700"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Record Scores</span>
-                        </button>
-                        <button type="button" id="openUploadGradingBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Submissions</span>
-                        </button>
-                        <button type="button" id="openExamManagerBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-indigo-100 text-indigo-700"><i class="fa-solid fa-file-contract" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Manage Exams</span>
-                        </button>
-                        <button type="button" id="openScannerBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-rose-100 text-rose-700"><i class="fa-solid fa-camera" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Scan Sheets</span>
-                        </button>
-                        </div>
-                    </section>
+                    </section>`).join('')}
                     <section aria-label="This class">
                         <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">This class</h4>
                         <div class="grid grid-cols-3 gap-2">
@@ -120,22 +71,10 @@ const ClassUI = {
                             <span class="menu-tile-icon bg-gray-200 text-gray-800"><i class="fa-solid ${Number(course.Archived) === 1 ? 'fa-box-open' : 'fa-box-archive'}" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">${Number(course.Archived) === 1 ? 'Restore class' : 'Archive class'}</span>
                         </button>
-                        </div>
-                    </section>
-                    <section aria-label="Calendar">
-                        <h4 class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2 px-1">Calendar</h4>
-                        <div class="grid grid-cols-3 gap-2">
-                        <button type="button" id="openAttendanceDatesBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-sky-100 text-sky-700"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Attendance Dates</span>
-                        </button>
-                        <button type="button" id="openNoClassModalBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-orange-100 text-orange-700"><i class="fa-solid fa-calendar-xmark" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">No Class Days</span>
-                        </button>
-                        <button type="button" id="openCoursePlanBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-emerald-100 text-emerald-700"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Course Plan</span>
+                        <button type="button" class="menu-tile open-unsaved" style="position:relative">
+                            <span class="menu-tile-icon bg-amber-100 text-amber-700"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Unsaved on Device</span>
+                            <span class="unsaved-badge hidden" style="position:absolute;top:.35rem;right:.5rem;min-width:1.2rem;padding:0 .3rem;border-radius:9999px;background:#f59e0b;color:#fff;font-size:.7rem;font-weight:800;text-align:center;line-height:1.2rem">0</span>
                         </button>
                         </div>
                     </section>
