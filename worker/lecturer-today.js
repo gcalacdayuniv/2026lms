@@ -5,8 +5,9 @@
 //                                          notSubmitted: [{ requirementId, courseId, code, courseTitle, section, title, deadline, overdue, missing, late, total, who }] }
 // Only classes the lecturer owns (RULES: lecturer + mine: lecturerId). Password reset requests keep their own route.
 import { json } from './http.js';
-import { getRequestDate, sectionLabel, termPeriodOver } from './shared.js';
-import { ensureClassModes, ensureRequirements } from './schema.js';
+import { getRequestDate, sectionLabel, termPeriodOver, safeJson } from './shared.js';
+import { essayIndexes, scoreExam } from './grading.js';
+import { ensureClassModes, ensureRequirements, ensureAccessibleExamTables, ensureManualMarksColumn } from './schema.js';
 import { lecturerNotSubmitted } from './requirements.js';
 import { pendingRequestsFor } from './avatar.js';
 import { isAdminRole } from './roles.js';
@@ -77,5 +78,28 @@ export async function handleLecturerToday(request, env, path, url, corsHeaders) 
         const me = await env.DB.prepare('SELECT role FROM Users WHERE User_ID = ?').bind(lecturerId).first();
         photoRequests = (await pendingRequestsFor(env, lecturerId, isAdminRole(me && me.role))).length;
     } catch (e) { photoRequests = 0; }
-    return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted, photoRequests });
+    // Written (essay) answers waiting for the lecturer's points: one line per class exam with the number of students still to mark.
+    let essays = [];
+    try {
+        await ensureAccessibleExamTables(env); await ensureManualMarksColumn(env);
+        const rows = ((await env.DB.prepare(
+            `SELECT ce.Class_Exam_ID, ce.Course_ID, ce.Adjustments, e.Title, e.ExamData, ea.Manual_Marks
+             FROM Exam_Assignments ea JOIN Class_Exams ce ON ce.Class_Exam_ID = ea.Class_Exam_ID JOIN Exams e ON e.Exam_ID = ce.Exam_ID
+             WHERE ce.Course_ID IN (${marks}) AND ea.Status = 'Completed' AND substr(COALESCE(ea.Submitted_At, ''), 1, 10) >= ?
+             LIMIT 2000`
+        ).bind(...ids, since).all()).results) || [];
+        const by = new Map(), qs = new Map();
+        for (const r of rows) {
+            if (!qs.has(r.Class_Exam_ID)) qs.set(r.Class_Exam_ID, safeJson(r.ExamData) || []);
+            const questions = qs.get(r.Class_Exam_ID);
+            if (!essayIndexes(questions).length) continue;
+            if (scoreExam(questions, [], safeJson(r.Manual_Marks), safeJson(r.Adjustments)).pending > 0) {
+                const k = r.Class_Exam_ID;
+                by.set(k, by.get(k) || { classExamId: k, courseId: r.Course_ID, examTitle: r.Title || '', pending: 0 });
+                by.get(k).pending++;
+            }
+        }
+        essays = [...by.values()].map(x => { const c = info.get(x.courseId) || {}; return { ...x, code: c.CourseCode || '', courseTitle: c.CourseTitle || '', section: sectionLabel(c) }; });
+    } catch (e) { essays = []; }
+    return json(corsHeaders, { success: true, date, weekday, classes, waiting, notSubmitted, photoRequests, essays });
 }

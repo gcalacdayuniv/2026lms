@@ -154,15 +154,15 @@ export const todayPanelHtml = (today, exams = []) => {
     m.absences.forEach(a => heads.push(`<li>${classButton(a.courseId, a.code, a.courseTitle, `${icon('red', 'fa-user-xmark')}${text(`${a.absent} absences in ${a.code}`, [a.courseTitle, a.section].filter(Boolean).join(' · ') + ' — talk to your lecturer if you have a valid reason.')}`, null)}</li>`));
     // Requirements the student's group (or the student) has not submitted: the class code leads the line.
     m.requirements.forEach(r => heads.push(`<li>${classButton(r.courseId, r.code, r.courseTitle, `${icon(r.overdue ? 'red' : 'amber', 'fa-file-arrow-up')}${text(`${r.code}: ${r.title} not submitted`, [r.courseTitle, r.section, r.group ? 'Group ' + r.group : '', r.deadline ? (r.overdue ? 'Was due ' : 'Due ') + dueText(r.deadline) : ''].filter(Boolean).join(' · '))}`, null, ` data-want-requirement="${esc(r.requirementId)}"`)}</li>`));
-    if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
-
-    // 3. New grades (a blue dot marks the ones not seen yet).
-    if (m.grades.length) out.push(label('Recent grades') + `<ul>${m.grades.map(g => gradeRow(g, g.isNew)).join('')}</ul>`);
+    if (heads.length) out.push(label('Needs action') + `<ul>${heads.join('')}</ul>`);
 
     // 4. Classes today and the waiting-exams line.
     const todayPart = `${m.open ? `<button type="button" id="todayExamsBtn" class="w-full min-h-[44px] text-left text-sm font-bold text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg px-3 py-2 mb-2"><i class="fa-solid fa-file-pen mr-1.5" aria-hidden="true"></i>${m.open} exam${m.open === 1 ? '' : 's'} waiting for you${examLines(m.openList)}</button>` : ''}
         ${m.classes.length ? `<ul class="divide-y divide-indigo-200">${m.classes.map(rowHtml).join('')}</ul>` : ''}`;
     if (m.classes.length || m.open) out.push(label('Today') + todayPart);
+    // Updates: new grades (a blue dot marks the ones not seen yet).
+    if (m.grades.length) out.push(label('Updates: new grades') + `<ul>${m.grades.map(g => gradeRow(g, g.isNew)).join('')}</ul>`);
+
     if (!out.length) out.push('<p class="px-2 py-3 text-sm font-bold text-gray-700">Nothing new right now.</p>');
     out.push(earlierHtml(m.earlier));
     return out.join('');

@@ -154,6 +154,20 @@ export default async function run(h) {
     const l0 = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });
     const c0 = (l0.j.classes || []).find(c => c.courseId === 'TL1');
     ok('lecturer bell lists a class that meets today, not the other day', l0.s === 200 && c0 && !(l0.j.classes || []).some(c => c.courseId === 'TL2'), JSON.stringify(l0.j));
+    // written answers waiting to be marked: one row per class exam with how many students still need points
+    const essayQ = JSON.stringify([['Part 1', 'Explain the idea.', [], 'rubric', 5, 0, 'essay']]);
+    sql.exec(`insert into Exams(Exam_ID,Lecturer_ID,Title,ExamData) values('EXE','L1','Essay Quiz','${essayQ.replace(/'/g, "''")}');
+      insert into Class_Exams(Class_Exam_ID,Course_ID,Exam_ID,Assessment_ID) values('CEE','TL1','EXE','AEE');
+      insert into Exam_Assignments(Assignment_ID,Class_Exam_ID,Student_ID,Status,Answers_JSON,Submitted_At) values('EAA','CEE','S1','Completed','["my answer"]','${today}T08:00:00Z'),('EAB','CEE','S2','Completed','["other"]','${today}T08:05:00Z');`);
+    const le = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+    ok('bell: written answers to mark are counted per class exam', (le.essays || []).length === 1 && le.essays[0].pending === 2 && le.essays[0].classExamId === 'CEE' && le.essays[0].code === 'TL1', JSON.stringify(le.essays));
+    sql.exec(`update Exam_Assignments set Manual_Marks='{"0":4}' where Assignment_ID='EAA'`);
+    const le2 = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+    ok('bell: a marked answer drops out of the count', (le2.essays || [])[0] && le2.essays[0].pending === 1, JSON.stringify(le2.essays));
+    sql.exec(`update Exam_Assignments set Manual_Marks='{"0":2}' where Assignment_ID='EAB'`);
+    const le3 = (await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 })).j;
+    ok('bell: nothing left to mark, nothing shown', (le3.essays || []).length === 0, JSON.stringify(le3.essays));
+    sql.exec(`delete from Exam_Assignments where Class_Exam_ID='CEE'; delete from Class_Exams where Class_Exam_ID='CEE'; delete from Exams where Exam_ID='EXE';`);
     ok('attendance not taken yet, with the student count', c0 && c0.attendanceTaken === false && c0.students === 2, JSON.stringify(c0));
     sql.exec(`insert into Attendance values('TLA','TL1','S1','${today}','Present',0);`);
     const l1 = await call('GET', '/api/lecturer-today?lecturerId=L1', { token: L1 });

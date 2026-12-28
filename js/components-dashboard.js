@@ -108,7 +108,7 @@ const DashboardUI = {
             <button type="button" class="class-tab" data-dash-tab="new"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i><span>New</span></button>
             <button type="button" class="class-tab relative" data-dash-tab="admin"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><span>Admin</span><span id="adminTabBadge" class="hidden absolute top-1 right-[22%] min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold items-center justify-center" aria-hidden="true"></span></button>` : `
             <button type="button" class="class-tab" data-dash-tab="exams"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><span>Exams</span></button>
-            <button type="button" class="class-tab" data-dash-tab="browse"><i class="fa-solid fa-key" aria-hidden="true"></i><span>Join</span></button>`}
+            <button type="button" class="class-tab" data-dash-tab="grades"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i><span>Grades</span></button>`}
             <button type="button" class="class-tab" data-dash-tab="profile"><i class="fa-solid fa-circle-user" aria-hidden="true"></i><span>Profile</span></button>
         </nav>
     `,

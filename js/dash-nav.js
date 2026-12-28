@@ -1,8 +1,9 @@
 // js/dash-nav.js
 // Dashboard navigation (markup: components-dashboard.js, cards: course-dashboard.js).
-// Phones: bottom tabs (Courses / New / Admin / Profile). All sizes: Admin Tools page, course search and day chips.
+// Phones: bottom tabs (lecturer: Courses / New / Admin / Profile; student: Courses / Exams / Grades / Profile). All sizes: Admin Tools page, course search and day chips.
 import { CourseFab } from './course-fab.js';
 import { UI } from './ui-feedback.js';
+import { escapeHtml } from './html-utils.js';
 const $ = (id) => document.getElementById(id);
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -53,6 +54,20 @@ const openTab = (tab) => {
     if (tab === 'browse') {
         closeAllPages();
         document.dispatchEvent(new CustomEvent('open-join-dialog'));
+        return;
+    }
+    if (tab === 'grades') {
+        // Student: one class opens its grade summary at once; several classes show a short list to pick from.
+        closeAllPages();
+        const cards = [...document.querySelectorAll('.student-active-course')];
+        if (!cards.length) { UI.info('Join a class to see your grades.'); return; }
+        if (cards.length === 1) { cards[0].click(); return; }
+        const rows = cards.map((c) => {
+            const t = String(c.dataset.courseTitle || ''), sep = t.indexOf(' | ');
+            return `<li><button type="button" data-grades-course="${escapeHtml(c.dataset.courseId)}" class="w-full min-h-[56px] text-left px-3 py-2 rounded-xl hover:bg-gray-50 flex items-center gap-3"><span class="min-w-0 flex-1"><span class="block font-black text-gray-900">${escapeHtml(sep > -1 ? t.slice(0, sep) : 'Class')}</span><span class="block text-sm text-gray-600 truncate">${escapeHtml(sep > -1 ? t.slice(sep + 3) : t)}</span></span><i class="fa-solid fa-chevron-right text-gray-400" aria-hidden="true"></i></button></li>`;
+        }).join('');
+        UI.overlay({ id: 'gradesPick', label: 'Grades', z: 70, padClass: 'p-0', alignClass: 'items-end sm:items-center', panelClass: 'bg-white sm:max-w-sm rounded-t-2xl sm:rounded-lg shadow-xl p-4 max-h-[85vh] overflow-y-auto',
+            html: `<div class="flex items-center gap-3 mb-3"><h3 class="flex-1 text-lg font-bold text-gray-800"><i class="fa-solid fa-chart-simple text-blue-600 mr-2" aria-hidden="true"></i>Grades: pick a class</h3><button type="button" data-overlay-close class="p-2 text-gray-500 hover:text-gray-800" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div><ul class="divide-y divide-gray-100">${rows}</ul>` });
         return;
     }
     if (tab === 'exams') {
@@ -136,6 +151,13 @@ export const DashNav = {
         document.addEventListener('click', (e) => {
             const t = e.target;
             if (!t.closest) return;
+            const gc = t.closest('[data-grades-course]');
+            if (gc) {
+                const card = document.querySelector(`.student-active-course[data-course-id="${CSS.escape(gc.dataset.gradesCourse)}"]`);
+                UI.closeOverlay('gradesPick');
+                if (card) card.click();
+                return;
+            }
             const tab = t.closest('[data-dash-tab]');
             if (tab) { openTab(tab.dataset.dashTab); return; }
             if (t.closest('#closeAdminPageBtn') || t.id === 'closeAdminPageBg') {

@@ -23,7 +23,7 @@ const summary = () => {
     // A class that meets today and has no attendance yet is something to do; no-class days are not.
     const toMark = classes.filter(c => !c.noClass && !c.attendanceTaken);
     let unsaved = 0; try { unsaved = UnsavedCenter.count(); } catch (e) { unsaved = 0; }
-    return { classes, waiting, notSubmitted, day, toMark, resets: resetRequestCount(), unsaved, photos: (data && data.photoRequests) || 0 };
+    return { classes, waiting, notSubmitted, essays: (data && data.essays) || [], day, toMark, resets: resetRequestCount(), unsaved, photos: (data && data.photoRequests) || 0 };
 };
 
 const dueText = (d) => {
@@ -58,21 +58,23 @@ const classRow = (c) => {
 
 export const lecturerPanelHtml = () => {
     const m = summary();
-    if (!m.classes.length && !m.waiting.length && !m.notSubmitted.length && !m.resets && !m.unsaved && !m.photos) return emptyState({ icon: 'fa-regular fa-bell', title: 'All caught up', hint: 'Classes today, uploads waiting for a grade and requests show up here.', compact: true });
+    if (!m.classes.length && !m.waiting.length && !m.notSubmitted.length && !m.essays.length && !m.resets && !m.unsaved && !m.photos) return emptyState({ icon: 'fa-regular fa-bell', title: 'All caught up', hint: 'Classes today, uploads waiting for a grade and requests show up here.', compact: true });
     const out = [];
-    const heads = [];
+    const heads = [], device = [];
     if (m.resets) heads.push(`<li><button type="button" data-dash-tab="admin" class="${GAP}">${icon('red', 'fa-key')}${text(`${m.resets} password reset request${m.resets === 1 ? '' : 's'}`, 'Open Admin to answer them.')}</button></li>`);
     if (m.photos) heads.push(`<li><button type="button" data-photo-review class="${GAP}">${icon('blue', 'fa-camera')}${text(`${m.photos} new profile photo${m.photos === 1 ? '' : 's'} to approve`, 'Students are waiting for your answer.')}</button></li>`);
-    if (m.unsaved) heads.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
-    if (heads.length) out.push(label('Heads up') + `<ul>${heads.join('')}</ul>`);
+    if (m.unsaved) device.push(`<li><button type="button" class="open-unsaved ${GAP}">${icon('amber', 'fa-triangle-exclamation')}${text(`${m.unsaved} item${m.unsaved === 1 ? '' : 's'} unsaved on this device`, 'Attendance, scans or exam answers not confirmed by the server.')}</button></li>`);
     // Requirements with groups / students that have not submitted: the link opens the class on its Requirements tab.
-    if (m.notSubmitted.length) out.push(label('Submissions due') + `<ul>${m.notSubmitted.map(n => {
+    if (m.notSubmitted.length) heads.push(...m.notSubmitted.map(n => {
         const head = n.missing ? `${n.code}: ${n.missing === n.total && n.total > 1 ? 'nobody has' : n.missing + ' of ' + n.total + ' ' + n.who + (n.total === 1 ? '' : 's') + ' not'} submitted`.replace('nobody has submitted', 'nobody has submitted yet') : `${n.code}: all submitted`;
         const sub = [n.title, n.courseTitle, n.section, dueIn(n.deadline, n.overdue), n.late ? `${n.late} late` : ''].filter(Boolean).join(' · ');
         return `<li><a href="#class-${esc(n.courseId)}" data-intent="openUploadGradingBtn" data-ug-tab-after="req" class="${GAP}" aria-label="Open ${esc(n.code)} ${esc(n.courseTitle)} requirements">${icon(n.overdue ? 'red' : 'amber', n.missing ? 'fa-file-circle-exclamation' : 'fa-clock')}${text(head, sub)}</a></li>`;
-    }).join('')}</ul>`);
-    if (m.waiting.length) out.push(label('Waiting for a grade') + `<ul>${m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, [w.title, w.section].filter(Boolean).join(' · '))}</a></li>`).join('')}</ul>`);
-    if (m.classes.length) out.push(label('Classes today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
+    }));
+    if (m.waiting.length) heads.push(...m.waiting.map(w => `<li><a href="#class-${esc(w.courseId)}" data-intent="openUploadGradingBtn" class="${GAP}" aria-label="Open ${esc(w.code)} ${esc(w.title)}">${icon('blue', 'fa-file-circle-check')}${text(`${w.code}: ${w.ungraded} upload${w.ungraded === 1 ? '' : 's'} not graded`, [w.title, w.section].filter(Boolean).join(' · '))}</a></li>`));
+    if (m.essays.length) heads.push(...m.essays.map(x => `<li><a href="#class-${esc(x.courseId)}" data-intent="openExamManagerBtn" class="${GAP}" aria-label="Open ${esc(x.code)} exams to mark written answers">${icon('blue', 'fa-pen-to-square')}${text(`${x.code}: ${x.pending} written answer${x.pending === 1 ? '' : 's'} to mark`, [x.examTitle, x.courseTitle, x.section].filter(Boolean).join(' · '))}</a></li>`));
+    if (heads.length) out.unshift(label('Needs action') + `<ul>${heads.join('')}</ul>`);
+    if (m.classes.length) out.push(label('Today') + `<ul class="divide-y divide-gray-100">${m.classes.map(classRow).join('')}</ul>`);
+    if (device.length) out.push(label('On this device') + `<ul>${device.join('')}</ul>`);
     return out.join('');
 };
 
@@ -80,7 +82,7 @@ export const lecturerPanelHtml = () => {
 const paintBell = () => {
     if (!isLecturer()) return;
     const m = summary();
-    const n = m.toMark.length + m.waiting.length + m.notSubmitted.length + m.resets + m.unsaved + m.photos;
+    const n = m.toMark.length + m.waiting.length + m.notSubmitted.length + m.essays.length + m.resets + m.unsaved + m.photos;
     const badge = document.getElementById('todayBellBadge');
     if (badge) { badge.textContent = n > 9 ? '9+' : String(n); badge.classList.toggle('hidden', !n); }
     const btn = document.getElementById('todayBellBtn');
