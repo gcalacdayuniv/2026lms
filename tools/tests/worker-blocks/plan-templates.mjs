@@ -1,4 +1,6 @@
 // Worker tests: Course Plans (part of tools/tests/worker.test.mjs; run through it, in order).
+import { signToken } from '../../../worker/auth.js';
+
 export default async function run(h) {
   const { l2, L1, call, ok, sql } = h;
   // ---- Course Plans: made in Admin Tools, a class only chooses one
@@ -59,6 +61,21 @@ export default async function run(h) {
       && (await call('GET', '/api/plan-templates?lecturerId=' + l2id, { token: l2t })).j.shared.every(x => x.templateId !== tid)
       && (await call('POST', '/api/plan-template-delete', { token: L1, body: { templateId: tid } })).s === 409);
     await call('POST', '/api/plan-choose', { token: l2t, body: { courseId: 'PT2', templateId: null } });
+    // share with a named lecturer only
+    sql.prepare('insert into Users(User_ID,Username,Password,Name,Email,account_status,role) values(?,?,?,?,?,?,?)').run('LPS3', 'lecps3', 'x', 'Three, Plan', 'lecps3@x.com', 'Active', 'lecturer');
+    const l3t = await signToken(h.env, 'LPS3');
+    const lecs = (await call('GET', '/api/plan-lecturers', { token: L1 })).j.lecturers;
+    ok('the share list holds other lecturers only', lecs.some(x => x.id === 'LPS3') && lecs.some(x => x.id === 'L2') && lecs.every(x => x.id !== 'L1' && x.id !== 'S1'));
+    ok('only the owner can set who it is shared with', (await call('POST', '/api/plan-share', { token: l2t, body: { templateId: tid, everyone: false, lecturerIds: ['L2'] } })).s === 404);
+    const shr = await call('POST', '/api/plan-share', { token: L1, body: { templateId: tid, everyone: false, lecturerIds: ['LPS3', 'S1', 'L1', 'nobody'] } });
+    ok('sharing keeps only real other lecturers', shr.s === 200 && shr.j.lecturerIds.join() === 'LPS3', JSON.stringify(shr.j));
+    ok('a named lecturer sees and can copy it, an unnamed one cannot', (await call('GET', '/api/plan-templates?lecturerId=LPS3', { token: l3t })).j.shared.some(x => x.templateId === tid)
+      && (await call('GET', '/api/plan-templates?lecturerId=L2', { token: l2t })).j.shared.every(x => x.templateId !== tid)
+      && (await call('POST', '/api/plan-copy', { token: l3t, body: { templateId: tid } })).s === 201
+      && (await call('POST', '/api/plan-copy', { token: l2t, body: { templateId: tid } })).s === 404);
+    ok('the owner sees who it is shared with', (await call('GET', '/api/plan-templates?lecturerId=L1', { token: L1 })).j.templates.find(x => x.templateId === tid).sharedWith.join() === 'LPS3');
+    ok('clearing the list makes it private again', (await call('POST', '/api/plan-share', { token: L1, body: { templateId: tid, everyone: false, lecturerIds: [] } })).s === 200
+      && (await call('GET', '/api/plan-templates?lecturerId=LPS3', { token: l3t })).j.shared.every(x => x.templateId !== tid));
     // classes cannot hold topics of their own: no plan chosen, no writes
     ok('a class without a plan cannot write topics', (await call('POST', '/api/plan-topic', { token: L1, body: { courseId: 'PT1', contents: 'Mine' } })).s === 400);
     ok('rename works and deleting an unused plan removes topics and syllabus', (await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', templateId: tid, name: 'Renamed' } })).s === 200

@@ -56,10 +56,10 @@ export const PlanTemplates = {
         catch (err) { box.innerHTML = `<p class="text-sm text-red-600 font-bold">${esc(err.message || 'Could not load the plans.')}</p>`; return; }
         const btn = 'min-h-[44px] px-3 rounded-md border text-sm font-bold';
         box.innerHTML = (PlanTemplates.list.length ? PlanTemplates.list.map(x => `<article class="mb-3 p-3 rounded-lg border border-gray-200" data-tpl="${esc(x.templateId)}">
-            <p class="font-bold text-gray-800 break-words">${esc(x.name)} <span class="inline-block align-middle text-[11px] font-bold px-2 py-0.5 rounded-full ${x.shared ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}"><i class="fa-solid ${x.shared ? 'fa-user-group' : 'fa-lock'} mr-1" aria-hidden="true"></i>${x.shared ? 'Shared' : 'Private'}</span></p>
+            <p class="font-bold text-gray-800 break-words">${esc(x.name)} <span class="inline-block align-middle text-[11px] font-bold px-2 py-0.5 rounded-full ${x.shared || (x.sharedWith || []).length ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}"><i class="fa-solid ${x.shared || (x.sharedWith || []).length ? 'fa-user-group' : 'fa-lock'} mr-1" aria-hidden="true"></i>${x.shared ? 'All lecturers' : (x.sharedWith || []).length ? `Shared with ${x.sharedWith.length}` : 'Private'}</span></p>
             <p class="text-xs text-gray-500 mb-2">${esc(x.courseCode || 'Any course')} · ${x.topics} topic${x.topics === 1 ? '' : 's'} · ${x.hasSyllabus ? 'syllabus attached' : 'no syllabus'} · ${x.classes ? `used by ${x.classes} class${x.classes === 1 ? '' : 'es'}` : 'not used yet'}</p>
             <div class="flex flex-wrap gap-2"><button type="button" class="tpl-open ${btn} border-emerald-600 bg-emerald-600 text-white">Topics</button>
-            <button type="button" class="tpl-share ${btn} border-gray-300 bg-white text-gray-700">${x.shared ? 'Make private' : 'Share'}</button>
+            <button type="button" class="tpl-share ${btn} border-gray-300 bg-white text-gray-700">Share</button>
             <button type="button" class="tpl-edit ${btn} border-gray-300 bg-white text-gray-700">Rename</button>
             <button type="button" class="tpl-del ${btn} border-red-300 bg-white text-red-700">Delete</button></div></article>`).join('')
             : emptyState({ icon: 'fa-solid fa-book-open', title: 'No Course Plans yet', hint: 'Make one here, then choose it from a class.' })) + PlanTemplates.shareList();
@@ -80,11 +80,32 @@ export const PlanTemplates = {
         catch (err) { UI.error(err.message || 'Could not copy the plan.'); }
     },
 
+    // Share screen: all lecturers and/or chosen lecturers; nothing ticked = private.
     toggleShare: async (x) => {
         if (!x) return;
-        if (!x.shared && !(await UI.confirm({ title: 'Share this plan?', message: 'Other lecturers can see its name, code and owner, choose it for their classes (read-only) or copy it. Their students see its topics and syllabus.', confirmText: 'Share' }))) return;
-        try { await apiPost('/api/plan-template', { lecturerId: AppState.user.User_ID, templateId: x.templateId, name: x.name, courseCode: x.courseCode, shared: !x.shared }); await PlanTemplates.load(); UI.success(x.shared ? 'Now private. Classes already using it keep it.' : 'Shared with other lecturers.'); }
-        catch (err) { UI.error(err.message || 'Could not change sharing.'); }
+        let lecturers = [];
+        try { lecturers = (await apiFetch('/api/plan-lecturers')).lecturers || []; } catch (err) { UI.error(err.message || 'Could not load the lecturers.'); return; }
+        const picked = new Set(x.sharedWith || []);
+        const rows = lecturers.map(l => `<label class="shr-row flex items-center gap-3 min-h-[44px] px-2 rounded-lg border border-gray-200 mb-2 text-sm text-gray-800" data-name="${esc(l.name.toLowerCase())}"><input type="checkbox" class="shr-one w-5 h-5" value="${esc(l.id)}" ${picked.has(l.id) ? 'checked' : ''}><span class="break-words">${esc(l.name)}</span></label>`).join('');
+        const f = UI.overlay({
+            id: 'ptShare', label: 'Share plan', z: 150, padClass: 'p-0 sm:p-4',
+            panelClass: 'bg-white sm:max-w-md h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-lg shadow-xl p-4 flex flex-col',
+            html: `<div class="shrink-0 flex items-center gap-3 mb-3 border-b pb-3"><h3 class="flex-1 text-lg font-bold text-gray-800">Share "${esc(x.name)}"</h3><button type="button" data-overlay-close class="w-11 h-11 text-gray-500" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
+                <div class="flex-1 overflow-y-auto min-h-0"><p class="text-xs text-gray-600 mb-3">Chosen lecturers can see the plan's name, code and owner, choose it for their classes (read-only) or copy it. Their students see its topics and syllabus. Nothing ticked = private.</p>
+                <label class="flex items-center gap-3 min-h-[44px] px-2 rounded-lg border border-emerald-200 bg-emerald-50 mb-3 text-sm font-bold text-emerald-900"><input type="checkbox" id="shrAll" class="w-5 h-5" ${x.shared ? 'checked' : ''}>All lecturers</label>
+                ${lecturers.length ? `<input id="shrSearch" type="search" placeholder="Find a lecturer" style="font-size:16px" class="min-h-[44px] w-full px-3 mb-2 border border-gray-300 rounded-lg" aria-label="Find a lecturer"><div id="shrList">${rows}</div>` : '<p class="text-sm text-gray-500">No other lecturers yet.</p>'}</div>
+                <button type="button" id="shrSave" class="shrink-0 mt-3 w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold">Save sharing</button>`
+        });
+        const el = f.panel || f.el;
+        el.querySelector('#shrSearch')?.addEventListener('input', (e) => { const q = e.target.value.trim().toLowerCase(); el.querySelectorAll('.shr-row').forEach(r => { r.style.display = !q || r.dataset.name.includes(q) ? '' : 'none'; }); });
+        el.querySelector('#shrAll').addEventListener('change', (e) => { el.querySelectorAll('.shr-one').forEach(c => { c.disabled = e.target.checked; }); });
+        el.querySelectorAll('.shr-one').forEach(c => { c.disabled = x.shared; });
+        el.querySelector('#shrSave').addEventListener('click', async () => {
+            const everyone = el.querySelector('#shrAll').checked;
+            const lecturerIds = everyone ? [] : [...el.querySelectorAll('.shr-one:checked')].map(c => c.value);
+            try { await apiPost('/api/plan-share', { templateId: x.templateId, everyone, lecturerIds }); f.close(); await PlanTemplates.load(); UI.success(everyone ? 'Shared with all lecturers.' : lecturerIds.length ? `Shared with ${lecturerIds.length} lecturer${lecturerIds.length === 1 ? '' : 's'}.` : 'Now private. Classes already using it keep it.'); }
+            catch (err) { UI.error(err.message || 'Could not change sharing.'); }
+        });
     },
 
     form: (x) => {

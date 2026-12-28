@@ -1539,3 +1539,10 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 **Rules.** Other lecturers see a shared plan's name, code, owner, topic count and syllabus flag only (`shared` list of `GET /api/plan-templates`); they cannot read or edit its topics. They may choose it for a class (read-only; the class's students then see its topics and syllabus) or copy it (`POST /api/plan-copy`: new private plan, topics with new ids, syllabus row points at the same Drive file). Making a plan private hides it from the lists; classes already using it keep it, and it cannot be deleted while any class uses it.
 **Tests.** `worker-blocks/plan-templates.mjs` (private by default, owner-only sharing, choose, copy, unshare), other plan tests now write topics on a plan and choose it.
 **Deploy.** Worker + site files. No secrets, no Apps Script change. WARNING: the first request after deploy deletes existing class-held plan topics.
+
+
+## Course Plans: share with chosen lecturers (v279)
+**What.** The Share button on a plan card (Admin Tools > Course Plans) opens a Share screen: tick "All lecturers" and/or tick named lecturers (search box); nothing ticked = private. The card badge shows Private / Shared with N / All lecturers.
+**Rules.** `Plan_Shares (Template_ID, Lecturer_ID)` holds the named lecturers; `Plan_Templates.Shared = 1` still means all lecturers. `GET /api/plan-lecturers` lists other active lecturers; `POST /api/plan-share {templateId, everyone, lecturerIds}` (owner only; ids that are not real other lecturers are dropped). A plan is visible, choosable and copyable for its owner, all lecturers when `Shared = 1`, or a named lecturer. Making a plan private keeps classes that already use it; deleting a plan also deletes its share rows.
+**Tests.** `worker-blocks/plan-templates.mjs` (share list, owner-only, id filtering, named vs unnamed lecturer, clearing).
+**Deploy.** Worker + site files. No secrets, no Apps Script change.
