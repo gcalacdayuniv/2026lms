@@ -4,17 +4,19 @@
 //  - during the exam: a small photo when it starts and every 30 seconds, sent to the lecturer's private Drive folder;
 //  - leaving the exam screen (switching tab, app or window, locking the screen) starts a 5 second grace period;
 //    staying away longer submits the answers (the server enforces it too, because phones freeze the page in the background).
-// The notice has one Start exam button. A device that already allowed the camera goes straight in; otherwise the face verification screen asks for the camera and a photo inside an oval.
+// The notice has one Start exam button. Every exam then needs the face check (js/face-liveness.js): face inside an oval, then two random head movements.
 // Students flagged Legally Blind are exempt unless their lecturer turns it on (the server decides: student.secure).
 // Lecturers review the photos in js/exam-photo-review.js (Manage Exams > Results > Photos, or Manage Student > Exam photos).
 import { apiFetch, apiPost } from './globals.js';
 import { escapeHtml } from './html-utils.js';
+import { OVAL_RX, OVAL_RY, WORDS, faceInOval, pickChallenges, makeChallenge, loadFaceModels, readFaces } from './face-liveness.js';
 
 const PHOTO_EVERY_MS = 30000;
 const AWAY_GRACE_SECONDS = 5;    // the server uses the same number (worker/exam-session.js)
 const PHOTO_WIDTH = 320;
 const CAMERA_OK_KEY = 'exam_camera_ok';
-const OVAL_RX = 0.34, OVAL_RY = 0.34;   // the verification oval, as a share of the picture (face check looks inside it)
+const FACE_CHECK_MAX_MS = 60000;   // the whole face check must pass within this
+const ALIGN_FRAMES = 6;            // frames in a row with the face inside the oval before the instructions start
 const CAMERA_PROMPT_MAX_MS = 30000;   // longest a camera permission prompt may stop the away timer
 const $ = (id) => document.getElementById(id);
 
@@ -65,6 +67,7 @@ export const ExamSecure = {
                 <ul class="text-sm text-gray-700 space-y-2 mb-4 list-disc pl-5">
                     <li><b>If you leave the exam screen</b> (switch tab, app or window, or lock the phone)</b>. your exam is submitted automatically.</li>
                     <li>Signing in to your account on another device also submits your exam.</li>
+                    <li><b>Face check:</b> before the exam starts you fit your face in an oval and follow short instructions (nod, turn left or right).</li>
                     <li>Put your phone on Do Not Disturb so calls and notifications do not pull you away.</li>
                 </ul>
                 <button type="button" id="examSecureGo" class="w-full min-h-[3.25rem] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-black">Start exam</button>
@@ -76,11 +79,9 @@ export const ExamSecure = {
         const go = dlg.querySelector('#examSecureGo');
         go.addEventListener('click', async () => {
             go.disabled = true;
-            if (await ExamSecure.cameraAllowed()) {
-                try { await ExamSecure.openCamera(); done(true); return; } catch (e) { ExamSecure.release(); /* blocked or busy: verify below */ }
-            }
+            const allowed = await ExamSecure.cameraAllowed();      // already allowed on this device: the face check opens the camera by itself
             dlg.classList.add('hidden');
-            const ok = await ExamSecure.verifyFace();
+            const ok = await ExamSecure.verifyFace({ auto: allowed });   // every exam, every time
             done(ok);
         });
         go.focus();
@@ -119,21 +120,22 @@ export const ExamSecure = {
         return '';
     },
 
-    // Face verification screen: allow the camera, fit the face inside the oval, take a photo, it is checked, then the exam starts.
-    verifyFace: () => new Promise((resolve) => {
+    // Face check before every exam: the camera opens, the student fits their face in the oval and holds still,
+    // then follows two random instructions (nod, turn left, turn right). Only then does the exam start. Resolves true when it passed.
+    // `auto`: the camera was already allowed on this device, so it opens at once without the "Allow camera" tap.
+    verifyFace: (opts = {}) => new Promise((resolve) => {
         $('examVerifyScr')?.remove();
         const scr = document.createElement('div');
         scr.id = 'examVerifyScr';
         scr.className = 'fixed inset-0 z-[135] bg-gray-50 flex flex-col fade-in';
         scr.setAttribute('role', 'dialog'); scr.setAttribute('aria-modal', 'true'); scr.setAttribute('aria-labelledby', 'examVerifyTitle');
         scr.innerHTML = `<div class="shrink-0 flex items-center gap-3 px-4 py-3 border-b bg-white" style="padding-top:max(0.75rem, env(safe-area-inset-top))">
-                <h3 id="examVerifyTitle" class="flex-1 min-w-0 text-lg font-black text-gray-900"><i class="fa-solid fa-user-check text-blue-600 mr-2" aria-hidden="true"></i>Face verification</h3>
-                <button type="button" id="evCancel" class="text-sm font-bold text-gray-500 hover:text-gray-800 px-2 py-2">Cancel</button></div>
+                <h3 id="examVerifyTitle" class="flex-1 min-w-0 text-lg font-black text-gray-900"><i class="fa-solid fa-user-check text-blue-600 mr-2" aria-hidden="true"></i>Face check</h3>
+                <button type="button" id="evCancel" class="min-h-[44px] text-sm font-bold text-gray-500 hover:text-gray-800 px-2 py-2">Cancel</button></div>
             <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col items-center">
-                <p id="evMsg" class="text-sm text-gray-700 text-center max-w-sm mb-3">Allow the camera, then fit your face inside the oval and take a photo. You need to do this before the exam starts.</p>
+                <p id="evMsg" role="status" aria-live="polite" class="text-base font-bold text-gray-800 text-center max-w-sm mb-3">Allow the camera. You do a short face check every time before an exam: fit your face inside the oval, then follow the instructions.</p>
                 <div id="evBox" class="relative w-full max-w-xs bg-gray-900 rounded-2xl overflow-hidden" style="aspect-ratio:3/4">
                     <video id="evVideo" playsinline muted autoplay class="hidden absolute inset-0 w-full h-full object-cover" style="transform:scaleX(-1)"></video>
-                    <img id="evStill" alt="" class="hidden absolute inset-0 w-full h-full object-cover" style="transform:scaleX(-1)">
                     <div id="evIdle" class="absolute inset-0 flex items-center justify-center text-gray-500 text-6xl"><i class="fa-solid fa-camera" aria-hidden="true"></i></div>
                     <svg id="evOval" class="absolute inset-0 w-full h-full pointer-events-none hidden" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                         <defs><mask id="evMask"><rect width="100" height="100" fill="#fff"/><ellipse cx="50" cy="50" rx="${OVAL_RX * 100}" ry="${OVAL_RY * 100}" fill="#000"/></mask></defs>
@@ -141,70 +143,116 @@ export const ExamSecure = {
                         <ellipse id="evRing" cx="50" cy="50" rx="${OVAL_RX * 100}" ry="${OVAL_RY * 100}" fill="none" stroke="#fff" stroke-width="0.8" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>
                     </svg>
                 </div>
+                <div id="evSteps" class="mt-3 flex items-center gap-2" aria-hidden="true"></div>
                 <p id="evErr" class="hidden mt-3 text-sm font-bold text-red-700 text-center max-w-sm" role="alert"></p>
             </div>
             <div class="shrink-0 px-4 pt-3 bg-white border-t" style="padding-bottom:max(1rem, env(safe-area-inset-bottom))">
                 <button type="button" id="evGo" class="w-full max-w-xs mx-auto block min-h-[3.25rem] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-lg font-black">Allow camera</button></div>`;
         document.body.appendChild(scr);
         const q = (id) => scr.querySelector(id);
-        const msg = q('#evMsg'), err = q('#evErr'), go = q('#evGo'), vid = q('#evVideo'), still = q('#evStill'), oval = q('#evOval'), idle = q('#evIdle');
-        let state = 'allow';      // allow -> live -> checking -> (retry -> live) | ok
-        const finish = (ok) => { vid.srcObject = null; scr.remove(); if (!ok) ExamSecure.release(); resolve(ok); };
+        const msg = q('#evMsg'), err = q('#evErr'), go = q('#evGo'), vid = q('#evVideo'), oval = q('#evOval'), idle = q('#evIdle'), ring = q('#evRing'), stepsEl = q('#evSteps');
+        let run = 0, closed = false;
+        const finish = (ok) => { closed = true; run++; vid.srcObject = null; scr.remove(); if (!ok) ExamSecure.release(); resolve(ok); };
         const showErr = (t) => { err.textContent = t || ''; err.classList.toggle('hidden', !t); };
-        const live = () => {
-            state = 'live';
-            still.classList.add('hidden'); vid.classList.remove('hidden'); oval.classList.remove('hidden'); idle.classList.add('hidden');
-            msg.textContent = 'Fit your face inside the oval, look at the camera, then take the photo.';
-            go.textContent = 'Take photo'; go.disabled = false;
-        };
+        const setRing = (c) => ring.setAttribute('stroke', c);
+        const dots = (names, done) => { stepsEl.innerHTML = ['Face', ...names].map((n, i) => `<span class="px-2.5 py-1 rounded-full text-xs font-bold ${i < done ? 'bg-emerald-100 text-emerald-800' : (i === done ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-500')}">${i < done ? '<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>' : ''}${n}</span>`).join(''); };
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
         q('#evCancel').addEventListener('click', () => finish(false));
-        go.addEventListener('click', async () => {
+
+        // One full check. Returns '' when passed, or the reason it did not (shown with a "Try again" button).
+        const check = async (id) => {
+            const alive = () => !closed && id === run;
+            go.disabled = true; go.textContent = 'Checking...'; showErr(''); setRing('#fff');
+            msg.textContent = 'Getting the face check ready...';
+            let fa;
+            try { fa = await loadFaceModels(); } catch (e) { return (e && e.message) || 'The face check could not be loaded. Check your connection and try again.'; }
+            if (!alive()) return null;
+            const challenges = pickChallenges();
+            dots(challenges.map(k => WORDS[k].short), 0);
+            const deadline = Date.now() + FACE_CHECK_MAX_MS;
+            let phase = 'align', good = 0, poses = [], shot = null, idx = 0, chal = null, base = null, lostSince = 0;
+            msg.textContent = 'Fit your face inside the oval and look straight at the camera.';
+            while (alive()) {
+                if (Date.now() > deadline) return 'The face check took too long. Make sure your face is well lit and inside the oval, then try again.';
+                let faces = [];
+                try { faces = await readFaces(fa, vid); } catch (e) { return 'The face check stopped working on this device. Try again, or use a different browser.'; }
+                if (!alive()) return null;
+                const f = faces.length === 1 ? faces[0] : null;
+                if (faces.length > 1) { msg.textContent = 'More than one face is in the picture. Only the student may be in view.'; good = 0; poses = []; await wait(150); continue; }
+                if (phase === 'align') {
+                    if (f && f.pose && faceInOval(f)) {
+                        good++; poses.push(f.pose);
+                        msg.textContent = good < ALIGN_FRAMES ? 'Good. Hold still...' : 'Hold still...';
+                        if (good >= ALIGN_FRAMES) {
+                            base = { yaw: poses.reduce((s, p) => s + p.yaw, 0) / poses.length, pitch: poses.reduce((s, p) => s + p.pitch, 0) / poses.length };
+                            const c = document.createElement('canvas'); c.width = 480; c.height = 640;
+                            const vw = vid.videoWidth, vh = vid.videoHeight, want = 3 / 4; let sw = vw, sh = vh;
+                            if (vw / vh > want) sw = vh * want; else sh = vw / want;
+                            c.getContext('2d').drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+                            const problem = await ExamSecure.checkFrame(c);
+                            if (problem) return problem;
+                            shot = c.toDataURL('image/jpeg', 0.7).split(',')[1];
+                            phase = 'moves'; chal = makeChallenge(challenges[0], base); dots(challenges.map(k => WORDS[k].short), 1);
+                            msg.textContent = WORDS[challenges[0]].say; setRing('#60a5fa');
+                        }
+                    } else {
+                        good = 0; poses = [];
+                        msg.textContent = !f ? 'We cannot see your face. Look at the camera and fit your face inside the oval.' : 'Move so your whole face is inside the oval, not too close and not too far.';
+                    }
+                } else {
+                    if (!f || !f.pose) {
+                        if (!lostSince) lostSince = Date.now();
+                        if (Date.now() - lostSince > 4000) { msg.textContent = 'Keep your face inside the oval while you move.'; }
+                    } else {
+                        lostSince = 0;
+                        if (chal.feed(f.pose)) {
+                            idx++; setRing('#34d399');
+                            if (idx >= challenges.length) {
+                                ExamSecure.verifyShot = shot;   // becomes the exam's first photo (the one lecturers can see)
+                                dots(challenges.map(k => WORDS[k].short), challenges.length + 1);
+                                msg.textContent = 'Verified. Starting your exam...';
+                                go.innerHTML = '<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Verified';
+                                await wait(900);
+                                return '';
+                            }
+                            await wait(500);
+                            if (!alive()) return null;
+                            setRing('#60a5fa'); chal = makeChallenge(challenges[idx], base); dots(challenges.map(k => WORDS[k].short), idx + 1);
+                            msg.textContent = WORDS[challenges[idx]].say;
+                        }
+                    }
+                }
+                await wait(90);
+            }
+            return null;
+        };
+        const start = async () => {
+            const id = ++run;
             showErr('');
-            if (state === 'allow') {
+            if (!ExamSecure.stream) {
                 go.disabled = true; go.textContent = 'Opening camera...';
-                try {
-                    await ExamSecure.openCamera();
-                    vid.srcObject = ExamSecure.stream;
-                    await vid.play().catch(() => {});
-                    live();
-                } catch (e) {
+                try { await ExamSecure.openCamera(); } catch (e) {
                     ExamSecure.release();
                     go.disabled = false; go.textContent = 'Allow camera';
                     showErr(e && e.name === 'NotAllowedError'
                         ? 'The camera is blocked. Allow the camera for this site in your browser settings, then tap Allow camera again.'
                         : (e && e.message) || 'The camera could not be started.');
-                }
-                return;
-            }
-            if (state === 'live' || state === 'retry') {
-                if (state === 'retry') { live(); return; }
-                if (!vid.videoWidth) { showErr('The camera is not ready yet. Wait a moment and try again.'); return; }
-                state = 'checking'; go.disabled = true; go.textContent = 'Checking...';
-                // The box is 3:4 and the video fills it (object-fit: cover), so the photo is cut the same way: what is inside the oval is what is checked.
-                const vw = vid.videoWidth, vh = vid.videoHeight, want = 3 / 4;
-                let sw = vw, sh = vh;
-                if (vw / vh > want) sw = vh * want; else sh = vw / want;
-                const c = document.createElement('canvas');
-                c.width = 480; c.height = 640;
-                c.getContext('2d').drawImage(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-                still.src = c.toDataURL('image/jpeg', 0.7);
-                still.classList.remove('hidden'); vid.classList.add('hidden');
-                msg.textContent = 'Checking your photo...';
-                const problem = await ExamSecure.checkFrame(c);
-                if (problem) {
-                    state = 'retry'; msg.textContent = 'Fit your face inside the oval and try again.';
-                    showErr(problem); go.disabled = false; go.textContent = 'Retake photo';
                     return;
                 }
-                state = 'ok';
-                ExamSecure.verifyShot = c.toDataURL('image/jpeg', 0.7).split(',')[1];   // becomes the exam's initial photo (the one lecturers can see)
-                msg.textContent = 'Verified. Starting your exam...';
-                scr.querySelector('#evRing').setAttribute('stroke', '#34d399');
-                go.innerHTML = '<i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Verified';
-                setTimeout(() => finish(true), 900);
             }
-        });
-        go.focus();
+            if (closed || id !== run) return;
+            vid.srcObject = ExamSecure.stream;
+            await vid.play().catch(() => {});
+            vid.classList.remove('hidden'); oval.classList.remove('hidden'); idle.classList.add('hidden');
+            const out = await check(id);
+            if (out === null || closed || id !== run) return;
+            if (out === '') { finish(true); return; }
+            setRing('#f87171'); showErr(out); msg.textContent = 'The face check did not pass.';
+            go.disabled = false; go.textContent = 'Try again';
+        };
+        go.addEventListener('click', start);
+        loadFaceModels().catch(() => {});        // warm up while the student reads the screen
+        if (opts.auto) start(); else go.focus();
     }),
 
     // The exam is on screen: start photos and watch for the student leaving.

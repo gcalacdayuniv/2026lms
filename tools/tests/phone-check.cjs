@@ -977,6 +977,14 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (process.env.AXE_PATH) console.log(axeFound.length ? 'Accessibility (serious/critical):\n  ' + [...new Set(axeFound)].join('\n  ') : 'Accessibility (serious/critical): none');
     // Version check: a newer sw.js on the server shows the banner; with work in progress it waits, otherwise the app reloads itself.
     await page.route('**/sw.js*', r => r.fulfill({ contentType: 'text/javascript', body: "const CACHE = 'portal-shell-v9999';" }));
+    // face check screen (before every exam): oval, instructions area, big buttons, Cancel closes it
+    await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); window.__fc = ExamSecure.verifyFace(); }); await page.waitForTimeout(500); await look('face check');
+    const fcs = await page.evaluate(() => { const m = document.getElementById('examVerifyScr'); if (!m) return null;
+        const small = [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).map(e => e.id);
+        return { oval: !!m.querySelector('#evRing'), title: /Face check/.test(m.querySelector('#examVerifyTitle').textContent), msg: /every time/.test(m.querySelector('#evMsg').textContent), go: m.querySelector('#evGo').textContent.trim(), small, sideways: m.scrollWidth > m.clientWidth + 1 }; });
+    if (!fcs || !fcs.oval || !fcs.title || !fcs.msg || fcs.go !== 'Allow camera' || fcs.small.length || fcs.sideways) errors.push('face check screen wrong: ' + JSON.stringify(fcs));
+    const fcClosed = await page.evaluate(async () => { document.getElementById('evCancel').click(); return (await window.__fc) === false && !document.getElementById('examVerifyScr'); });
+    if (!fcClosed) errors.push('face check Cancel did not close the screen');
     await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); ExamSecure.active = true; const { VersionCheck } = await import('/js/version-check.js'); await VersionCheck.check(true); });
     await page.waitForTimeout(500);
     const vb = await page.evaluate(() => { const b = document.getElementById('updateBanner'), n = document.getElementById('updateNowBtn'); return { shown: !!b, btn: n && !n.classList.contains('hidden'), h: n ? n.getBoundingClientRect().height : 0, marker: window.__csp !== undefined }; });

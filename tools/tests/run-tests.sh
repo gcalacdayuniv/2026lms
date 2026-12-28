@@ -30,6 +30,8 @@ step "    participation" node tools/tests/participation.test.mjs
 step "    class grade" node tools/tests/class-grade-calc.test.mjs
 step "    plan file" node tools/tests/plan-file.test.mjs
 step "    accomplishment model" node tools/tests/accomplishment-model.test.mjs
+step "    face check maths" node tools/tests/face-liveness.test.mjs
+step "    face check library files (own copies in vendor/)" sh -c "test -s vendor/face-api/face-api.js && test -s vendor/face-api/model/tiny_face_detector_model.bin && test -s vendor/face-api/model/face_landmark_68_tiny_model.bin"
 step "    report libraries (own copies in vendor/)" sh -c "test -s vendor/jspdf/jspdf.umd.min.js && test -s vendor/docx/docx.umd.js"
 step "    exam sets" node tools/tests/exam-sets-count.test.mjs
 step "4/4 tailwind.css up to date" sh tools/build-css.sh --check
