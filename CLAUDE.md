@@ -47,8 +47,8 @@ Cloudflare LMS: vanilla JS front end (`js/`, ES modules, Tailwind built to `tail
 | lecturer-today.js | `GET /api/lecturer-today`: the lecturer's bell (own classes that meet today with attendance taken or not, no-class/online, uploads waiting for a grade, requirements not submitted) |
 | class-modes.js | online/onsite class days + proof picture (Drive) + Meet link, `Class_Modes` |
 | accomplishment.js | accomplishment report data: online days of a period with plan topic task/output, Meet id, unit (college + department, own chair + dean); saved report details (`Report_Profile`, `Report_Units`, `Report_Course_Unit`) |
-| course-plan.js | syllabus file (Drive) + learning plan topics + date→topic links (`Course_Syllabus`, `Plan_Topics`, `Plan_Day_Links`); also edits reusable plans (course id `TPL-...`) |
-| plan-templates.js | reusable plans (Admin Tools > Course Plans): list/create/rename/delete, copy into a class, keep a class plan (`Plan_Templates`) |
+| course-plan.js | syllabus file (Drive) + learning plan topics + date→topic links (`Course_Syllabus`, `Plan_Topics`, `Plan_Day_Links`); a class that chose a Course Plan reads topics + syllabus from it (read-only, `Course_Plan_Choice`); Course Plans themselves (course id `TPL-...`) are edited here incl. syllabus upload |
+| plan-templates.js | Course Plans, the only plan type (Admin Tools > Course Plans): list/create/rename/delete (refused while used), `plan-choose` (a class picks one or none), turn a class's own plan into one (`Plan_Templates`) |
 | scores.js | assessments, scores (capped at max; extra points can carry to a second assessment: `Carry_To`; two bonus sets per assessment: `Assessment_Bonus`, `/api/assessment-bonus`; `effectiveScores`), `/api/student-summary`, `/api/class-summary` |
 | practicals.js | practical / major-term activity grades with criteria, notes + timer (`Practical_Grades`), optional copy to an assessment; lecturer-only |
 | uploads.js | submissions: upload (single + chunked), grade, `update-submission`, `default-upload-term`, `class-submissions` (all uploads of a class), uploader checks |

@@ -1,6 +1,6 @@
 // js/plan-templates.js
-// Lecturer: Admin Tools > Course Plans. Reusable course plans: make one once (name + topics), then any class takes a copy of it
-// (Course Plan of the class > Reusable plans). The topics are edited with the Course Plan page (CoursePlan.open(templateId, name)).
+// Lecturer: Admin Tools > Course Plans. Course Plans: make one once (name + topics + syllabus file), a class only chooses one
+// (Course Plan of the class > Choose a Course Plan). The topics are edited with the Course Plan page (CoursePlan.open(templateId, name)).
 // Data: GET /api/plan-templates, POST /api/plan-template, POST /api/plan-template-delete.
 import { apiFetch, apiPost, AppState } from './globals.js';
 import { UI } from './ui-feedback.js';
@@ -39,8 +39,8 @@ export const PlanTemplates = {
             id: 'planTemplatesModal', label: 'Course Plans', z: 60, padClass: 'p-0 sm:p-4',
             panelClass: 'bg-white sm:max-w-xl h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-lg shadow-xl p-4 flex flex-col',
             html: `<div class="shrink-0 flex items-center gap-3 mb-3 border-b pb-3"><h3 class="flex-1 text-lg font-bold text-gray-800"><i class="fa-solid fa-book-open text-emerald-600 mr-2" aria-hidden="true"></i>Course Plans</h3><button type="button" data-overlay-close class="w-11 h-11 text-gray-500" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
-                <div class="flex-1 overflow-y-auto min-h-0"><p class="text-xs text-gray-600 mb-3">Reusable plans: write the weekly topics once. A class takes its own copy from its Course Plan page.</p>
-                <button type="button" id="ptNew" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold mb-3"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>New reusable plan</button>
+                <div class="flex-1 overflow-y-auto min-h-0"><p class="text-xs text-gray-600 mb-3">Write the weekly topics (and attach the syllabus file) once. A class only chooses a Course Plan; it cannot edit it.</p>
+                <button type="button" id="ptNew" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold mb-3"><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>New Course Plan</button>
                 <div id="ptList"></div></div>`
         });
         PlanTemplates.o.panel.style.paddingTop = 'max(1rem, env(safe-area-inset-top))';
@@ -55,18 +55,18 @@ export const PlanTemplates = {
         const btn = 'min-h-[44px] px-3 rounded-md border text-sm font-bold';
         box.innerHTML = PlanTemplates.list.length ? PlanTemplates.list.map(x => `<article class="mb-3 p-3 rounded-lg border border-gray-200" data-tpl="${esc(x.templateId)}">
             <p class="font-bold text-gray-800 break-words">${esc(x.name)}</p>
-            <p class="text-xs text-gray-500 mb-2">${esc(x.courseCode || 'Any course')} · ${x.topics} topic${x.topics === 1 ? '' : 's'}</p>
+            <p class="text-xs text-gray-500 mb-2">${esc(x.courseCode || 'Any course')} · ${x.topics} topic${x.topics === 1 ? '' : 's'} · ${x.hasSyllabus ? 'syllabus attached' : 'no syllabus'} · ${x.classes ? `used by ${x.classes} class${x.classes === 1 ? '' : 'es'}` : 'not used yet'}</p>
             <div class="flex flex-wrap gap-2"><button type="button" class="tpl-open ${btn} border-emerald-600 bg-emerald-600 text-white">Topics</button>
             <button type="button" class="tpl-edit ${btn} border-gray-300 bg-white text-gray-700">Rename</button>
             <button type="button" class="tpl-del ${btn} border-red-300 bg-white text-red-700">Delete</button></div></article>`).join('')
-            : emptyState({ icon: 'fa-solid fa-book-open', title: 'No reusable plans yet', hint: 'Make one, or open a class Course Plan and choose "Keep this plan as a reusable plan".' });
+            : emptyState({ icon: 'fa-solid fa-book-open', title: 'No Course Plans yet', hint: 'Make one here, then choose it from a class.' });
     },
 
     form: (x) => {
         const f = UI.overlay({
-            id: 'ptForm', label: x ? 'Rename plan' : 'New reusable plan', z: 150, padClass: 'p-0 sm:p-4',
+            id: 'ptForm', label: x ? 'Rename plan' : 'New Course Plan', z: 150, padClass: 'p-0 sm:p-4',
             panelClass: 'bg-white sm:max-w-md h-full sm:h-auto rounded-none sm:rounded-lg shadow-xl p-4',
-            html: `<div class="flex items-center gap-3 mb-3 border-b pb-3"><h3 class="flex-1 text-lg font-bold text-gray-800">${x ? 'Rename plan' : 'New reusable plan'}</h3><button type="button" data-overlay-close class="w-11 h-11 text-gray-500" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
+            html: `<div class="flex items-center gap-3 mb-3 border-b pb-3"><h3 class="flex-1 text-lg font-bold text-gray-800">${x ? 'Rename plan' : 'New Course Plan'}</h3><button type="button" data-overlay-close class="w-11 h-11 text-gray-500" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
                 <label class="block mb-3 text-xs font-bold text-gray-600" for="ptName">Name<input id="ptName" type="text" maxlength="120" value="${esc(x ? x.name : '')}" placeholder="FINMAN 7 plan" style="font-size:16px" class="min-h-[44px] mt-1 w-full px-3 border border-gray-300 rounded-lg text-base font-normal"></label>
                 <label class="block mb-3 text-xs font-bold text-gray-600" for="ptCode">Course code (optional)<input id="ptCode" type="text" maxlength="60" value="${esc(x ? x.courseCode : '')}" placeholder="FINMAN 7" style="font-size:16px" class="min-h-[44px] mt-1 w-full px-3 border border-gray-300 rounded-lg text-base font-normal"></label>
                 <button type="button" id="ptSave" data-id="${esc(x ? x.templateId : '')}" class="w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold">${x ? 'Save' : 'Create and add topics'}</button>`
@@ -88,7 +88,7 @@ export const PlanTemplates = {
     },
 
     remove: async (x) => {
-        if (!(await UI.confirm({ title: 'Delete this plan?', message: 'Classes that already copied it keep their own topics.', confirmText: 'Delete', danger: true }))) return;
+        if (!(await UI.confirm({ title: 'Delete this plan?', message: 'Its topics and syllabus are removed. A plan used by a class cannot be deleted.', confirmText: 'Delete', danger: true }))) return;
         try { await apiPost('/api/plan-template-delete', { templateId: x.templateId }); await PlanTemplates.load(); UI.success('Deleted.'); }
         catch (err) { UI.error(err.message || 'Could not delete the plan.'); }
     }

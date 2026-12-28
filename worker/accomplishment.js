@@ -123,7 +123,7 @@ export async function handleAccomplishment(request, env, path, url, corsHeaders)
     const days = [];
     for (const r of rows) {
         const topics = (await env.DB.prepare(
-            `SELECT t.Contents, t.AR_Task, t.AR_Output FROM Plan_Day_Links l JOIN Plan_Topics t ON t.Topic_ID = l.Topic_ID AND t.Course_ID = l.Course_ID
+            `SELECT t.Contents, t.AR_Task, t.AR_Output FROM Plan_Day_Links l JOIN Plan_Topics t ON t.Topic_ID = l.Topic_ID
              WHERE l.Course_ID = ? AND l.Date = ? ORDER BY t.Sort_Order`
         ).bind(r.Course_ID, r.Date).all()).results || [];
         const att = await env.DB.prepare("SELECT COUNT(*) AS n FROM Attendance WHERE Course_ID = ? AND Date = ?").bind(r.Course_ID, r.Date).first();
