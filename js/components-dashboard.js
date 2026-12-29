@@ -520,6 +520,16 @@ const DashboardUI = {
                         Add to Registration List
                     </button>
                 </form>
+                <section id="apImport" class="mt-6 pt-4 border-t border-gray-200" aria-label="Import a list">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Import a list</h4>
+                    <p class="text-xs text-gray-500 mb-2">Paste codes (one per line, or separated by commas) or choose a CSV / text file. Codes already in the list are skipped.</p>
+                    <textarea id="apImportText" rows="4" class="w-full border border-gray-300 p-2 rounded-md bg-gray-50 uppercase" style="font-size:16px" placeholder="BSIT&#10;BSCS&#10;BSA" aria-label="Codes to import"></textarea>
+                    <div class="flex gap-2 mt-2 flex-wrap">
+                        <label class="min-h-[44px] px-4 inline-flex items-center rounded-md border border-gray-300 bg-white text-sm font-bold text-gray-700 cursor-pointer"><i class="fa-solid fa-file-arrow-up mr-2" aria-hidden="true"></i>Choose file<input type="file" id="apImportFile" accept=".csv,.txt,text/csv,text/plain" class="sr-only"></label>
+                        <button type="button" id="apImportBtn" class="min-h-[44px] px-4 rounded-md bg-purple-600 text-white text-sm font-bold">Import</button>
+                    </div>
+                    <p id="apImportResult" class="text-sm font-medium mt-2 hidden" role="status"></p>
+                </section>
                 <div id="apAdminList" class="mt-6"></div>
             </div>
         </div>

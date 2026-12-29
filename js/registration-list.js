@@ -29,8 +29,40 @@ export const RegistrationList = {
             else if (t.closest('.prog-save')) RegistrationList.save(row, p);
             else if (t.closest('.prog-cancel')) RegistrationList.paint();
         });
+        document.addEventListener('change', async (e) => {
+            if (e.target && e.target.id === 'apImportFile' && e.target.files && e.target.files[0]) {
+                const f = e.target.files[0];
+                if (f.size > 200000) { UI.error('That file is too big for a list of codes.'); return; }
+                $('apImportText').value = RegistrationList.codesFrom(await f.text()).join('\n');
+                e.target.value = '';
+            }
+        });
+        document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#apImportBtn')) RegistrationList.importList(); });
         // a new code was added: refresh
         document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#addProgramBtn')) setTimeout(RegistrationList.load, 1200); });
+    },
+
+    // Codes from pasted text or a CSV: split on new lines, commas, semicolons and tabs; a header word like "code" or "program" is dropped.
+    codesFrom: (text) => {
+        const parts = String(text || '').split(/[\r\n,;\t]+/).map(x => x.trim().replace(/^"|"$/g, '').trim()).filter(Boolean);
+        if (parts.length && /^(program|programs|course|courses|code|codes|program code|programcode)$/i.test(parts[0])) parts.shift();
+        return parts;
+    },
+
+    importList: async () => {
+        const box = $('apImportText'), out = $('apImportResult'), btn = $('apImportBtn');
+        const codes = RegistrationList.codesFrom(box.value);
+        if (!codes.length) { UI.fieldError(box, 'Paste or choose at least one code.'); return; }
+        btn.disabled = true;
+        try {
+            const r = await apiPost('/api/programs-import', { codes });
+            out.textContent = `Added ${r.added}. ${r.existing} already in the list${r.invalid ? `, ${r.invalid} skipped (too long)` : ''}.`;
+            out.className = 'text-sm font-medium mt-2 text-green-700';
+            box.value = '';
+            UI.success(`${r.added} code${r.added === 1 ? '' : 's'} added`);
+            RegistrationList.load();
+        } catch (err) { out.textContent = err.message || 'Could not import.'; out.className = 'text-sm font-medium mt-2 text-red-700'; }
+        finally { btn.disabled = false; }
     },
 
     isAdmin: () => !!(AppState.user && AppState.user.isAdmin),

@@ -23,7 +23,7 @@ function cleanTerm(ay, sem) {
 
 // Returns a Response when the request is handled here, otherwise null.
 export async function handleCourses(request, env, path, url, corsHeaders) {
-    if (path === "/api/programs") await ensurePrograms(env);
+    if (path === "/api/programs" || path === "/api/programs-import") await ensurePrograms(env);
     if (request.method === "POST" && path === "/api/programs") {
         const body = await request.json();
         const code = body.programCode ? body.programCode.trim().toUpperCase() : "";
@@ -41,6 +41,29 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
         await env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode) VALUES (?, ?)").bind(id, code).run();
 
         return new Response(JSON.stringify({ success: true }), { status: 201, headers: corsHeaders });
+    }
+
+    // Import a list of codes at once: {codes: [..]} (up to 300; blank, too long and repeated entries are skipped; codes already in the list, hidden or not, are counted).
+    if (request.method === "POST" && path === "/api/programs-import") {
+        await ensurePrograms(env);
+        const body = await request.json().catch(() => ({}));
+        const raw = Array.isArray(body.codes) ? body.codes : [];
+        if (raw.length > 300) return new Response(JSON.stringify({ error: "Import up to 300 codes at a time." }), { status: 400, headers: corsHeaders });
+        const seen = new Set(), codes = [];
+        let invalid = 0;
+        for (const c of raw) {
+            const code = String(c || "").trim().toUpperCase();
+            if (!code) continue;
+            if (code.length > 40) { invalid++; continue; }
+            if (!seen.has(code)) { seen.add(code); codes.push(code); }
+        }
+        if (!codes.length) return new Response(JSON.stringify({ error: "No codes to import." }), { status: 400, headers: corsHeaders });
+        const have = new Set(((await env.DB.prepare("SELECT ProgramCode FROM Programs").all()).results || []).map(r => r.ProgramCode));
+        const fresh = codes.filter(c => !have.has(c));
+        for (let i = 0; i < fresh.length; i += 50) {
+            await env.DB.batch(fresh.slice(i, i + 50).map(c => env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode) VALUES (?, ?)").bind(crypto.randomUUID(), c)));
+        }
+        return new Response(JSON.stringify({ success: true, added: fresh.length, existing: codes.length - fresh.length, invalid }), { status: 201, headers: corsHeaders });
     }
 
     if (request.method === "GET" && path === "/api/programs") {

@@ -6,6 +6,14 @@ export default async function run(h) {
   {
     // ---- Registration list: Admin renames, hides and deletes codes
     const AD = await signToken(env, 'AD1');
+    const imp = await call('POST', '/api/programs-import', { token: L1, body: { codes: ['bsimp1', ' BSIMP2 ', 'bsimp1', '', 'x'.repeat(41), 'BSIMP2'] } });
+    ok('import adds new codes (uppercased, repeats and blanks dropped, too long counted)', imp.s === 201 && imp.j.added === 2 && imp.j.existing === 0 && imp.j.invalid === 1, JSON.stringify(imp.j));
+    const imp2 = await call('POST', '/api/programs-import', { token: L1, body: { codes: ['BSIMP1', 'BSIMP3'] } });
+    ok('import skips codes already there and tells how many', imp2.s === 201 && imp2.j.added === 1 && imp2.j.existing === 1);
+    ok('import refuses an empty list, too many codes and students', (await call('POST', '/api/programs-import', { token: L1, body: { codes: [' ', ''] } })).s === 400
+      && (await call('POST', '/api/programs-import', { token: L1, body: { codes: Array.from({ length: 301 }, (_, i) => 'C' + i) } })).s === 400
+      && (await call('POST', '/api/programs-import', { token: s1.j.token, body: { codes: ['ZZ'] } })).s === 403);
+    for (const p of (await call('GET', '/api/programs-admin', { token: AD })).j.programs.filter(p => p.code.startsWith('BSIMP'))) await call('POST', '/api/program-delete', { token: AD, body: { programId: p.programId } });
     ok('a lecturer can add a code', (await call('POST', '/api/programs', { token: L1, body: { programCode: 'bsxa' } })).s === 201
       && (await call('POST', '/api/programs', { token: L1, body: { programCode: 'BSXB' } })).s === 201);
     ok('only an Admin can open the admin list or change a code', (await call('GET', '/api/programs-admin', { token: L1 })).s === 403

@@ -1553,3 +1553,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 **Rules.** Rename changes `Users.course`, `Users.Program_Course` and `Courses.Target_Course` that carry the old code; a duplicate or empty code is refused. Hide (`Programs.Hidden = 1`) removes the code from the public `/api/programs` list (registration and class drop-downs) but keeps it for people who already have it. Delete only removes the list entry; people and classes keep their text. `ensurePrograms` now creates the `Programs` table if it is missing and adds `Hidden`. Admin routes answer 403 for anyone who is not an Admin.
 **Tests.** `worker-blocks/programs.mjs`.
 **Deploy.** Worker + site files. No secrets, no Apps Script change.
+
+
+## Registration List: import a list (v282)
+**What.** Manage > Registration List has an "Import a list" box: paste codes (one per line, or separated by commas, semicolons or tabs) or choose a CSV / text file (up to 200 KB; a header such as "code" or "program" is dropped). The result line says how many were added and how many were already there. Open to every lecturer, like adding one code.
+**Rules.** `POST /api/programs-import {codes}`: up to 300 per call, trimmed and uppercased, repeats and blanks dropped, codes over 40 characters counted as skipped, codes already in the list (hidden ones too) counted as existing; never overwrites. Students get 403.
+**Tests.** `worker-blocks/programs.mjs`. **Deploy.** Worker + site files; no secrets, no Apps Script change.
