@@ -43,20 +43,32 @@ export const RegistrationList = {
     },
 
     // Codes from pasted text or a CSV: split on new lines, commas, semicolons and tabs; a header word like "code" or "program" is dropped.
+    // One line = CODE[, Full name]. A piece with a space in it is a full name; plain pieces are more codes ("BSIT, BSCS, BSA" = three codes).
+    // Returns lines of text ("CODE, Full name") so the box can be shown and edited before importing.
     codesFrom: (text) => {
-        const parts = String(text || '').split(/[\r\n,;\t]+/).map(x => x.trim().replace(/^"|"$/g, '').trim()).filter(Boolean);
-        if (parts.length && /^(program|programs|course|courses|code|codes|program code|programcode)$/i.test(parts[0])) parts.shift();
-        return parts;
+        const out = [];
+        String(text || '').split(/\r?\n/).forEach((line, i) => {
+            const parts = line.split(/[,;\t]+/).map(x => x.trim().replace(/^"|"$/g, '').trim()).filter(Boolean);
+            if (!parts.length) return;
+            if (i === 0 && /^(program|programs|course|courses|code|codes|program code|programcode)$/i.test(parts[0])) return;
+            let cur = null;
+            parts.forEach(pt => {
+                if (cur && /\s/.test(pt) && !cur.name) cur.name = pt;
+                else { cur = { code: pt, name: '' }; out.push(cur); }
+            });
+        });
+        return out.map(x => x.name ? `${x.code}, ${x.name}` : x.code);
     },
+    parseItems: (text) => RegistrationList.codesFrom(text).map(l => { const k = l.indexOf(', '); return k < 0 ? { code: l, name: '' } : { code: l.slice(0, k), name: l.slice(k + 2) }; }),
 
     importList: async () => {
         const box = $('apImportText'), out = $('apImportResult'), btn = $('apImportBtn');
-        const codes = RegistrationList.codesFrom(box.value);
+        const codes = RegistrationList.parseItems(box.value);
         if (!codes.length) { UI.fieldError(box, 'Paste or choose at least one code.'); return; }
         btn.disabled = true;
         try {
             const r = await apiPost('/api/programs-import', { codes });
-            out.textContent = `Added ${r.added}. ${r.existing} already in the list${r.invalid ? `, ${r.invalid} skipped (too long)` : ''}.`;
+            out.textContent = `Added ${r.added}. ${r.existing} already in the list${r.namesFilled ? ` (${r.namesFilled} full name${r.namesFilled === 1 ? '' : 's'} filled in)` : ''}${r.invalid ? `, ${r.invalid} skipped (too long)` : ''}.`;
             out.className = 'text-sm font-medium mt-2 text-green-700';
             box.value = '';
             UI.success(`${r.added} code${r.added === 1 ? '' : 's'} added`);
@@ -82,7 +94,7 @@ export const RegistrationList = {
         box.innerHTML = `<div class="pt-4 border-t border-gray-200"></div><h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Codes in the list (Admin)</h4>` + (RegistrationList.list.length ? RegistrationList.list.map(p => `
             <article class="mb-2 p-3 rounded-lg border ${p.hidden ? 'border-dashed border-gray-300 bg-gray-50' : 'border-gray-200'}" data-prog="${esc(p.programId)}">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <p class="flex-1 min-w-0 font-bold text-gray-800 break-words">${esc(p.code)} ${p.hidden ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 align-middle">Hidden</span>' : ''}</p>
+                    <p class="flex-1 min-w-0 font-bold text-gray-800 break-words">${esc(p.code)}${p.name ? ` <span class="font-normal text-gray-600">- ${esc(p.name)}</span>` : ''} ${p.hidden ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 align-middle">Hidden</span>' : ''}</p>
                 </div>
                 <p class="text-xs text-gray-500 mb-2">${p.students} student${p.students === 1 ? '' : 's'} · ${p.classes} class${p.classes === 1 ? '' : 'es'}</p>
                 <div class="flex gap-2 flex-wrap prog-actions">
@@ -95,6 +107,7 @@ export const RegistrationList = {
 
     edit: (row, p) => {
         row.querySelector('.prog-actions').innerHTML = `<input type="text" class="prog-input min-h-[44px] w-full px-3 mb-2 border border-gray-300 rounded-lg uppercase" style="font-size:16px" maxlength="40" value="${esc(p.code)}" aria-label="Code">
+            <input type="text" class="prog-name min-h-[44px] w-full px-3 mb-2 border border-gray-300 rounded-lg" style="font-size:16px" maxlength="120" value="${esc(p.name || '')}" placeholder="Full name, e.g. Bachelor of Science in Accountancy" aria-label="Full name">
             <p class="w-full text-xs text-gray-500 mb-2">${p.students || p.classes ? 'Students and classes that use this code change with it.' : 'No student or class uses this code yet.'}</p>
             <button type="button" class="prog-save min-h-[44px] px-4 rounded-md bg-emerald-600 text-white text-sm font-bold">Save</button>
             <button type="button" class="prog-cancel min-h-[44px] px-4 rounded-md border border-gray-300 bg-white text-sm font-bold text-gray-700">Cancel</button>`;
@@ -104,8 +117,9 @@ export const RegistrationList = {
     save: async (row, p) => {
         const code = row.querySelector('.prog-input').value.trim();
         if (!code) { UI.fieldError(row.querySelector('.prog-input'), 'Type a code.'); return; }
-        if (code.toUpperCase() === p.code) { RegistrationList.paint(); return; }
-        await RegistrationList.update(p, { programCode: code }, 'Renamed.');
+        const name = row.querySelector('.prog-name').value.trim();
+        if (code.toUpperCase() === p.code && name === (p.name || '')) { RegistrationList.paint(); return; }
+        await RegistrationList.update(p, { programCode: code, programName: name }, 'Saved.');
     },
 
     update: async (p, change, done) => {

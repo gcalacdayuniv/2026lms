@@ -27,6 +27,7 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
     if (request.method === "POST" && path === "/api/programs") {
         const body = await request.json();
         const code = body.programCode ? body.programCode.trim().toUpperCase() : "";
+        const longName = body.programName ? String(body.programName).trim().slice(0, 120) : "";
 
         if (!code) {
             return new Response(JSON.stringify({ error: "Program code is required" }), { status: 400, headers: corsHeaders });
@@ -38,7 +39,7 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
         }
 
         const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode) VALUES (?, ?)").bind(id, code).run();
+        await env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode, ProgramName) VALUES (?, ?, ?)").bind(id, code, longName || null).run();
 
         return new Response(JSON.stringify({ success: true }), { status: 201, headers: corsHeaders });
     }
@@ -51,24 +52,34 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
         if (raw.length > 300) return new Response(JSON.stringify({ error: "Import up to 300 codes at a time." }), { status: 400, headers: corsHeaders });
         const seen = new Set(), codes = [];
         let invalid = 0;
+        const names = new Map();
         for (const c of raw) {
-            const code = String(c || "").trim().toUpperCase();
+            const code = String((c && typeof c === "object" ? c.code : c) || "").trim().toUpperCase();
             if (!code) continue;
             if (code.length > 40) { invalid++; continue; }
             if (!seen.has(code)) { seen.add(code); codes.push(code); }
+            const nm = c && typeof c === "object" && c.name ? String(c.name).trim().slice(0, 120) : "";
+            if (nm && !names.get(code)) names.set(code, nm);
         }
         if (!codes.length) return new Response(JSON.stringify({ error: "No codes to import." }), { status: 400, headers: corsHeaders });
-        const have = new Set(((await env.DB.prepare("SELECT ProgramCode FROM Programs").all()).results || []).map(r => r.ProgramCode));
+        const haveRows = (await env.DB.prepare("SELECT ProgramCode, ProgramName FROM Programs").all()).results || [];
+        const have = new Set(haveRows.map(r => r.ProgramCode));
         const fresh = codes.filter(c => !have.has(c));
         for (let i = 0; i < fresh.length; i += 50) {
-            await env.DB.batch(fresh.slice(i, i + 50).map(c => env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode) VALUES (?, ?)").bind(crypto.randomUUID(), c)));
+            await env.DB.batch(fresh.slice(i, i + 50).map(c => env.DB.prepare("INSERT INTO Programs (Program_ID, ProgramCode, ProgramName) VALUES (?, ?, ?)").bind(crypto.randomUUID(), c, names.get(c) || null)));
         }
-        return new Response(JSON.stringify({ success: true, added: fresh.length, existing: codes.length - fresh.length, invalid }), { status: 201, headers: corsHeaders });
+        // an existing code that has no long name yet gets the one from the list (a name already set is never replaced)
+        const named = haveRows.filter(r => !r.ProgramName && names.get(r.ProgramCode));
+        for (let i = 0; i < named.length; i += 50) {
+            await env.DB.batch(named.slice(i, i + 50).map(r => env.DB.prepare("UPDATE Programs SET ProgramName = ? WHERE ProgramCode = ? AND (ProgramName IS NULL OR ProgramName = '')").bind(names.get(r.ProgramCode), r.ProgramCode)));
+        }
+        const filled = named.length;
+        return new Response(JSON.stringify({ success: true, added: fresh.length, existing: codes.length - fresh.length, namesFilled: filled, invalid }), { status: 201, headers: corsHeaders });
     }
 
     if (request.method === "GET" && path === "/api/programs") {
         try {
-            const programs = await env.DB.prepare("SELECT Program_ID, ProgramCode FROM Programs WHERE COALESCE(Hidden, 0) = 0 ORDER BY ProgramCode ASC").all();
+            const programs = await env.DB.prepare("SELECT Program_ID, ProgramCode, ProgramName FROM Programs WHERE COALESCE(Hidden, 0) = 0 ORDER BY ProgramCode ASC").all();
             return new Response(JSON.stringify({ success: true, programs: programs.results }), { status: 200, headers: corsHeaders });
         } catch (err) {
             return new Response(JSON.stringify({ success: true, programs: [] }), { status: 200, headers: corsHeaders });

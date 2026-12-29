@@ -781,7 +781,8 @@ export const CourseDashboard = {
         btn.innerHTML = 'Saving...';
 
         const payload = {
-            programCode: document.getElementById('programCode').value.trim()
+            programCode: document.getElementById('programCode').value.trim(),
+            programName: document.getElementById('programName') ? document.getElementById('programName').value.trim() : ''
         };
 
         try {

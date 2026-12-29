@@ -515,6 +515,10 @@ const DashboardUI = {
                         <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider">Course / Program Code</label>
                         <input type="text" id="programCode" required class="w-full border border-gray-300 p-2 rounded-md mt-1 focus:ring-2 focus:ring-purple-500 outline-none bg-gray-50 text-sm uppercase" placeholder="e.g. BSCS">
                     </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider" for="programName">Full name (shown at registration)</label>
+                        <input type="text" id="programName" maxlength="120" class="w-full border border-gray-300 p-2 rounded-md mt-1 focus:ring-2 focus:ring-purple-500 outline-none bg-gray-50 text-sm" style="font-size:16px" placeholder="Bachelor of Science in Accountancy">
+                    </div>
 
                     <button type="submit" id="addProgramBtn" class="form-save w-full bg-purple-600 text-white py-2.5 px-4 rounded-md hover:bg-purple-700 shadow-sm font-bold transition-colors mt-4">
                         Add to Registration List
@@ -522,8 +526,8 @@ const DashboardUI = {
                 </form>
                 <section id="apImport" class="mt-6 pt-4 border-t border-gray-200" aria-label="Import a list">
                     <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Import a list</h4>
-                    <p class="text-xs text-gray-500 mb-2">Paste codes (one per line, or separated by commas) or choose a CSV / text file. Codes already in the list are skipped.</p>
-                    <textarea id="apImportText" rows="4" class="w-full border border-gray-300 p-2 rounded-md bg-gray-50 uppercase" style="font-size:16px" placeholder="BSIT&#10;BSCS&#10;BSA" aria-label="Codes to import"></textarea>
+                    <p class="text-xs text-gray-500 mb-2">One per line: CODE, Full name (for example BSA, Bachelor of Science in Accountancy). A code alone is fine. Paste or choose a CSV / text file. Codes already in the list are skipped; a missing full name is filled in.</p>
+                    <textarea id="apImportText" rows="4" class="w-full border border-gray-300 p-2 rounded-md bg-gray-50 uppercase" style="font-size:16px" placeholder="BSA, Bachelor of Science in Accountancy&#10;BSIT, Bachelor of Science in Information Technology" aria-label="Codes to import"></textarea>
                     <div class="flex gap-2 mt-2 flex-wrap">
                         <label class="min-h-[44px] px-4 inline-flex items-center rounded-md border border-gray-300 bg-white text-sm font-bold text-gray-700 cursor-pointer"><i class="fa-solid fa-file-arrow-up mr-2" aria-hidden="true"></i>Choose file<input type="file" id="apImportFile" accept=".csv,.txt,text/csv,text/plain" class="sr-only"></label>
                         <button type="button" id="apImportBtn" class="min-h-[44px] px-4 rounded-md bg-purple-600 text-white text-sm font-bold">Import</button>

@@ -13,7 +13,18 @@ export default async function run(h) {
     ok('import refuses an empty list, too many codes and students', (await call('POST', '/api/programs-import', { token: L1, body: { codes: [' ', ''] } })).s === 400
       && (await call('POST', '/api/programs-import', { token: L1, body: { codes: Array.from({ length: 301 }, (_, i) => 'C' + i) } })).s === 400
       && (await call('POST', '/api/programs-import', { token: s1.j.token, body: { codes: ['ZZ'] } })).s === 403);
-    for (const p of (await call('GET', '/api/programs-admin', { token: AD })).j.programs.filter(p => p.code.startsWith('BSIMP'))) await call('POST', '/api/program-delete', { token: AD, body: { programId: p.programId } });
+    // the long name: stored with the code, shown by the public list, filled in later by an import, edited by the admin
+    ok('a code can carry a full name', (await call('POST', '/api/programs', { token: L1, body: { programCode: 'bsnm', programName: ' Bachelor of Science in Nursing ' } })).s === 201
+      && (await call('GET', '/api/programs')).j.programs.find(p => p.ProgramCode === 'BSNM').ProgramName === 'Bachelor of Science in Nursing');
+    const imp3 = await call('POST', '/api/programs-import', { token: L1, body: { codes: [{ code: 'BSIMP1', name: 'Imp One' }, { code: 'bsnm', name: 'Other name' }, { code: 'BSIMP4', name: 'Imp Four' }] } });
+    const pubs = (await call('GET', '/api/programs')).j.programs;
+    ok('import fills a missing full name, never replaces one, and adds new coded names', imp3.s === 201 && imp3.j.added === 1 && imp3.j.namesFilled === 1
+      && pubs.find(p => p.ProgramCode === 'BSIMP1').ProgramName === 'Imp One' && pubs.find(p => p.ProgramCode === 'BSNM').ProgramName === 'Bachelor of Science in Nursing' && pubs.find(p => p.ProgramCode === 'BSIMP4').ProgramName === 'Imp Four');
+    const nm = (await call('GET', '/api/programs-admin', { token: AD })).j.programs.find(p => p.code === 'BSNM');
+    ok('the admin edits the full name alone and the code stays', nm.name === 'Bachelor of Science in Nursing'
+      && (await call('POST', '/api/program-update', { token: AD, body: { programId: nm.programId, programName: 'BS Nursing' } })).j.code === 'BSNM'
+      && (await call('GET', '/api/programs')).j.programs.find(p => p.ProgramCode === 'BSNM').ProgramName === 'BS Nursing');
+    for (const p of (await call('GET', '/api/programs-admin', { token: AD })).j.programs.filter(p => (p.code.startsWith('BSIMP') || p.code === 'BSNM'))) await call('POST', '/api/program-delete', { token: AD, body: { programId: p.programId } });
     ok('a lecturer can add a code', (await call('POST', '/api/programs', { token: L1, body: { programCode: 'bsxa' } })).s === 201
       && (await call('POST', '/api/programs', { token: L1, body: { programCode: 'BSXB' } })).s === 201);
     ok('only an Admin can open the admin list or change a code', (await call('GET', '/api/programs-admin', { token: L1 })).s === 403

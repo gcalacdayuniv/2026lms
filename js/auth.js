@@ -613,7 +613,7 @@ export const AuthModule = {
 
             if (data.programs && data.programs.length > 0) {
                 fill('<option value="" disabled selected>Select Course</option>' +
-                    data.programs.map(p => `<option value="${escapeHtml(p.ProgramCode)}">${escapeHtml(p.ProgramCode)}</option>`).join(''));
+                    data.programs.map(p => `<option value="${escapeHtml(p.ProgramCode)}">${escapeHtml(p.ProgramName ? p.ProgramCode + ' - ' + p.ProgramName : p.ProgramCode)}</option>`).join(''));
             } else {
                 fill('<option value="" disabled selected>No courses available</option>');
             }

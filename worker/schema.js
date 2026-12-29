@@ -290,6 +290,7 @@ export async function ensureCoreIndexes(env) {
 export const ensurePrograms = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Programs (Program_ID TEXT PRIMARY KEY, ProgramCode TEXT NOT NULL)").run();
     try { await env.DB.prepare("ALTER TABLE Programs ADD COLUMN Hidden INTEGER DEFAULT 0").run(); } catch (e) { /* already there */ }
+    try { await env.DB.prepare("ALTER TABLE Programs ADD COLUMN ProgramName TEXT").run(); } catch (e) { /* already there */ }   // the long name: "Bachelor of Science in Accountancy"; the code (BSA) is what is stored
 });
 
 // Room = the classroom the class meets in. Added to an existing Courses table the first time it is needed.

@@ -1559,3 +1559,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 **What.** Manage > Registration List has an "Import a list" box: paste codes (one per line, or separated by commas, semicolons or tabs) or choose a CSV / text file (up to 200 KB; a header such as "code" or "program" is dropped). The result line says how many were added and how many were already there. Open to every lecturer, like adding one code.
 **Rules.** `POST /api/programs-import {codes}`: up to 300 per call, trimmed and uppercased, repeats and blanks dropped, codes over 40 characters counted as skipped, codes already in the list (hidden ones too) counted as existing; never overwrites. Students get 403.
 **Tests.** `worker-blocks/programs.mjs`. **Deploy.** Worker + site files; no secrets, no Apps Script change.
+
+
+## Registration List: short code + full name (v283)
+**What.** Each registration entry has two values: the short **code** (BSA, what is stored and used almost everywhere) and an optional **full name** (Bachelor of Science in Accountancy). The registration drop-down shows "BSA - Bachelor of Science in Accountancy" and saves the code; class and other drop-downs keep showing the code. The add form has a "Full name" field; the Admin's Edit has code + full name; the import box takes one line per entry as `CODE, Full name` (a code alone is fine; `BSIT, BSCS, BSA` is still three codes: a piece with a space is read as a full name).
+**Rules.** `Programs.ProgramName` (added by `ensurePrograms`). Import fills a missing full name on a code already in the list but never replaces one that is set. Editing the full name does not touch students or classes (they hold the code). Max 120 characters.
+**Tests.** `worker-blocks/programs.mjs`. **Deploy.** Worker + site files; no secrets, no Apps Script change.
