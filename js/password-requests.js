@@ -31,7 +31,7 @@ export const refreshResetBadge = async () => {
     if (t) {
         t.textContent = n; t.classList.toggle('hidden', !requests.length); t.classList.toggle('flex', !!requests.length);
         const btn = t.closest('button');
-        if (btn) btn.setAttribute('aria-label', requests.length ? `Admin, ${n} password reset request${requests.length > 1 ? 's' : ''}` : 'Admin');
+        if (btn) btn.setAttribute('aria-label', requests.length ? `Manage, ${n} password reset request${requests.length > 1 ? 's' : ''}` : 'Manage');
     }
 };
 
