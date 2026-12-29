@@ -22,7 +22,7 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
     const courseId = String(body.courseId || q.get('courseId') || '');
     if (!courseId) return json(corsHeaders, { error: 'Missing parameters' }, 400);
-    // A reusable plan template (Admin Tools) is stored as plan topics under the id "TPL-..." (see worker/plan-templates.js).
+    // A reusable plan template (Manage) is stored as plan topics under the id "TPL-..." (see worker/plan-templates.js).
     // The auth gate only reads bodies up to 2 MB, so the owner is checked here as well (the syllabus file can be larger).
     const isTemplate = courseId.startsWith('TPL-');
     let course;
@@ -45,7 +45,7 @@ export async function handleCoursePlan(request, env, path, url, corsHeaders, use
     }
     const src = planId || courseId;
     if (!isTemplate && request.method === 'POST' && ['/api/plan-topic', '/api/plan-quick-add', '/api/plan-topic-delete', '/api/plan-topic-move', '/api/course-syllabus', '/api/course-syllabus-delete'].includes(path)) {
-        return json(corsHeaders, { error: planId ? `This class uses the Course Plan "${planName}". Change it in Admin Tools > Course Plans.` : 'A class only chooses a Course Plan. Write topics and attach the syllabus in Admin Tools > Course Plans.' }, 400);
+        return json(corsHeaders, { error: planId ? `This class uses the Course Plan "${planName}". Change it in Manage > Course Plans.` : 'A class only chooses a Course Plan. Write topics and attach the syllabus in Manage > Course Plans.' }, 400);
     }
     const topicOk = async (topicId) => !!(await env.DB.prepare("SELECT 1 AS ok FROM Plan_Topics WHERE Topic_ID = ? AND Course_ID = ?").bind(String(topicId || ''), src).first());
 

@@ -3,7 +3,7 @@ import { signToken } from '../../../worker/auth.js';
 
 export default async function run(h) {
   const { l2, L1, call, ok, sql } = h;
-  // ---- Course Plans: made in Admin Tools, a class only chooses one
+  // ---- Course Plans: made in Manage, a class only chooses one
   {
     sql.exec(`insert into Courses(Course_ID,CourseCode,CourseTitle,Lecturer_ID) values('PT1','FINMAN 7','Capital Market','L1')`);
     const mk = await call('POST', '/api/plan-template', { token: L1, body: { lecturerId: 'L1', name: 'FINMAN 7 plan', courseCode: 'FINMAN 7' } });

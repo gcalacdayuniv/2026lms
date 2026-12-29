@@ -1,5 +1,5 @@
 // worker/plan-templates.js
-// Course Plans (Admin Tools > Course Plans). A plan is a named list of plan topics kept under the id "TPL-<uuid>" in Plan_Topics
+// Course Plans (Manage > Course Plans). A plan is a named list of plan topics kept under the id "TPL-<uuid>" in Plan_Topics
 // (edited with the routes of worker/course-plan.js) plus an optional syllabus file (Course_Syllabus under the same id).
 // A class does not copy a plan: it CHOOSES one (Course_Plan_Choice) and reads its topics; only the day links are the class's own.
 // Routes: GET /api/plan-templates?lecturerId, POST /api/plan-template {lecturerId, name, courseCode, templateId?},

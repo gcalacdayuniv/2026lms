@@ -44,6 +44,7 @@ import { FormUX } from './form-ux.js';
 import { ProfilePhoto } from './profile-photo.js';
 import { AccomplishmentReport } from './accomplishment-report.js';
 import { PlanTemplates } from './plan-templates.js';
+import { RegistrationList } from './registration-list.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -92,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ProfilePhoto.init();
     AccomplishmentReport.init();
     PlanTemplates.init();
+    RegistrationList.init();
     refreshSessionRole();
     SiteIcon.init();
 });

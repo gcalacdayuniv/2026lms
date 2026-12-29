@@ -1,5 +1,5 @@
 // js/accomplishment-report.js
-// Lecturer: Admin Tools > Accomplishment Report. Lists the online class days of a period (marked on the attendance screen, with their
+// Lecturer: Manage > Accomplishment Report. Lists the online class days of a period (marked on the attendance screen, with their
 // Meet id and screenshot, set on the class screen), and makes a Word and a PDF file like the faculty's revised 2024 form.
 // One document per unit = college + department, each with its own chairperson and dean (a lecturer may be shared to several colleges or departments,
 // and the people change, so everything stays editable); every course class gets its unit in Edit class (class screen). The Meet id and the screenshot of a day are set on the class screen; the output text is made automatically; days of the same course with the same topics always share one row.

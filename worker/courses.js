@@ -4,7 +4,7 @@
 import { findClassByCode, enrollStudent } from './join.js';
 import { sweepEndedAccounts } from './term-sweep.js';
 import { ensureExamSecurity } from './exam-photos.js';
-import { ensureLecturerNotes, ensureReactivationColumns, ensureInviteCode, setInviteCode, ensureCourseRoom, ensureSeatLock } from './schema.js';
+import { ensureLecturerNotes, ensureReactivationColumns, ensureInviteCode, setInviteCode, ensureCourseRoom, ensureSeatLock, ensurePrograms } from './schema.js';
 import { CLEAR_REACTIVATION_SQL, getCurrentTerm } from './shared.js';
 import { groupNameIn, REPORTING } from './groups.js';
 
@@ -23,6 +23,7 @@ function cleanTerm(ay, sem) {
 
 // Returns a Response when the request is handled here, otherwise null.
 export async function handleCourses(request, env, path, url, corsHeaders) {
+    if (path === "/api/programs") await ensurePrograms(env);
     if (request.method === "POST" && path === "/api/programs") {
         const body = await request.json();
         const code = body.programCode ? body.programCode.trim().toUpperCase() : "";
@@ -44,7 +45,7 @@ export async function handleCourses(request, env, path, url, corsHeaders) {
 
     if (request.method === "GET" && path === "/api/programs") {
         try {
-            const programs = await env.DB.prepare("SELECT * FROM Programs ORDER BY ProgramCode ASC").all();
+            const programs = await env.DB.prepare("SELECT Program_ID, ProgramCode FROM Programs WHERE COALESCE(Hidden, 0) = 0 ORDER BY ProgramCode ASC").all();
             return new Response(JSON.stringify({ success: true, programs: programs.results }), { status: 200, headers: corsHeaders });
         } catch (err) {
             return new Response(JSON.stringify({ success: true, programs: [] }), { status: 200, headers: corsHeaders });

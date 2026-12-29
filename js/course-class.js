@@ -618,7 +618,7 @@ const openEditClass = async (btn) => {
     loadUnitSelect(d.courseId);
 };
 
-// College / department of the class (used to sort the accomplishment report); the choices are the ones saved in Admin Tools > Accomplishment Report.
+// College / department of the class (used to sort the accomplishment report); the choices are the ones saved in Manage > Accomplishment Report.
 const loadUnitSelect = async (courseId) => {
     const sel = document.getElementById('ecUnit');
     if (!sel) return;
@@ -629,7 +629,7 @@ const loadUnitSelect = async (courseId) => {
         ]);
         const units = prof.units || [];
         const label = (u) => [u.college, u.department].filter(Boolean).join(' - ');
-        sel.innerHTML = `<option value="">${units.length ? 'Not set' : 'Add colleges in Admin Tools > Accomplishment Report first'}</option>` + units.map(u => `<option value="${escapeHtml(u.unitId)}"${u.unitId === cur.unitId ? ' selected' : ''}>${escapeHtml(label(u))}</option>`).join('');
+        sel.innerHTML = `<option value="">${units.length ? 'Not set' : 'Add colleges in Manage > Accomplishment Report first'}</option>` + units.map(u => `<option value="${escapeHtml(u.unitId)}"${u.unitId === cur.unitId ? ' selected' : ''}>${escapeHtml(label(u))}</option>`).join('');
         sel.dataset.unit = cur.unitId || '';
         sel.dataset.ready = '1';
     } catch (e) { sel.innerHTML = '<option value="">Could not load</option>'; }

@@ -33,7 +33,7 @@ const FIELD_DEFS = [
 
 export const CoursePlan = {
     courseId: '',
-    template: null,    // set while a Course Plan (Admin Tools > Course Plans) is open for editing: { id, name }
+    template: null,    // set while a Course Plan (Manage > Course Plans) is open for editing: { id, name }
     sharedTemplates: [],   // plans other lecturers share
     templates: [],     // the lecturer's Course Plans (the class picks one)
     data: { syllabus: null, topics: [], planId: null, planName: '' },
@@ -73,7 +73,7 @@ export const CoursePlan = {
         document.body.appendChild(el);
     },
 
-    // open(): this class's plan. open(templateId, name): a reusable plan (Admin Tools > Course Plans), edited with the same screen.
+    // open(): this class's plan. open(templateId, name): a reusable plan (Manage > Course Plans), edited with the same screen.
     open: async (templateId, name) => {
         CoursePlan.ensurePage();
         CoursePlan.template = templateId ? { id: templateId, name: name || 'Course Plan' } : null;
@@ -130,8 +130,8 @@ export const CoursePlan = {
                 })()}</select>
                 <button type="button" id="cpTplUse" class="${btn} w-full border-emerald-600 bg-emerald-600 text-white">Use this Course Plan</button>
                 ${planId ? `<button type="button" id="cpTplNone" class="${btn} w-full mt-2 border-gray-300 bg-white text-gray-700">Use no plan</button>` : ''}`
-                : '<p class="text-sm text-gray-700">No Course Plans yet. Write one in Admin Tools > Course Plans (or use one another lecturer shares), then choose it here.</p>'}
-            <p class="text-[11px] text-gray-500 mt-2">Topics and the syllabus come from the plan. To change them, edit the plan in Admin Tools > Course Plans.</p></section>` : '';
+                : '<p class="text-sm text-gray-700">No Course Plans yet. Write one in Manage > Course Plans (or use one another lecturer shares), then choose it here.</p>'}
+            <p class="text-[11px] text-gray-500 mt-2">Topics and the syllabus come from the plan. To change them, edit the plan in Manage > Course Plans.</p></section>` : '';
         body.innerHTML = `${tplMode ? '<p class="mb-4 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">Course Plan: upload the syllabus file and write the topics once. Any class chooses it from its own Course Plan page.</p>' : ''}${pick}${syl}
             <div class="flex items-center gap-2 mb-2">
                 <h4 class="flex-1 text-sm font-bold text-gray-800">Course learning plan <span class="text-gray-400 font-medium">(${topics.length})</span></h4>

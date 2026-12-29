@@ -1,6 +1,6 @@
 // js/dash-nav.js
 // Dashboard navigation (markup: components-dashboard.js, cards: course-dashboard.js).
-// Phones: bottom tabs (lecturer: Courses / New / Admin / Profile; student: Courses / Exams / Grades / Profile). All sizes: Admin Tools page, course search and day chips.
+// Phones: bottom tabs (lecturer: Courses / New / Manage / Profile; student: Courses / Exams / Grades / Profile). All sizes: Manage page, course search and day chips.
 import { CourseFab } from './course-fab.js';
 import { UI } from './ui-feedback.js';
 import { escapeHtml } from './html-utils.js';

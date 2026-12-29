@@ -286,6 +286,12 @@ export async function ensureCoreIndexes(env) {
     coreIndexesReady = all;
 }
 
+// Registration list (programs): Hidden = 1 keeps a code out of the registration and class drop-downs without deleting it.
+export const ensurePrograms = once(async (env) => {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS Programs (Program_ID TEXT PRIMARY KEY, ProgramCode TEXT NOT NULL)").run();
+    try { await env.DB.prepare("ALTER TABLE Programs ADD COLUMN Hidden INTEGER DEFAULT 0").run(); } catch (e) { /* already there */ }
+});
+
 // Room = the classroom the class meets in. Added to an existing Courses table the first time it is needed.
 export const ensureCourseRoom = once(async (env) => {
     // Archived = 1: the lecturer put the class away (hidden from the main list, nothing deleted).

@@ -106,7 +106,7 @@ const DashboardUI = {
             <button type="button" class="class-tab is-active" data-dash-tab="courses" aria-current="page"><i class="fa-solid fa-house" aria-hidden="true"></i><span>Courses</span></button>
             ${isLecturer ? `
             <button type="button" class="class-tab" data-dash-tab="new"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i><span>New</span></button>
-            <button type="button" class="class-tab relative" data-dash-tab="admin"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i><span>Admin</span><span id="adminTabBadge" class="hidden absolute top-1 right-[22%] min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold items-center justify-center" aria-hidden="true"></span></button>` : `
+            <button type="button" class="class-tab relative" data-dash-tab="admin"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Manage</span><span id="adminTabBadge" class="hidden absolute top-1 right-[22%] min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold items-center justify-center" aria-hidden="true"></span></button>` : `
             <button type="button" class="class-tab" data-dash-tab="exams"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><span>Exams</span></button>
             <button type="button" class="class-tab" data-dash-tab="grades"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i><span>Grades</span></button>`}
             <button type="button" class="class-tab" data-dash-tab="profile"><i class="fa-solid fa-circle-user" aria-hidden="true"></i><span>Profile</span></button>
@@ -114,30 +114,35 @@ const DashboardUI = {
     `,
 
     renderAdminPage: (user) => `
-        <div id="adminPage" class="hidden fixed inset-0 z-[55] flex items-center justify-center fade-in p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Admin tools">
+        <div id="adminPage" class="hidden fixed inset-0 z-[55] flex items-center justify-center fade-in p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Manage">
             <div id="closeAdminPageBg" class="absolute inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm"></div>
             <div class="bg-white rounded-none sm:rounded-lg shadow-xl w-full sm:max-w-sm h-full sm:h-auto p-4 sm:p-6 relative z-10 sheet-panel app-page max-h-full sm:max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center gap-3 mb-5 border-b pb-3 app-page-header">
-                    <div class="min-w-0 flex-1"><h3 class="text-lg font-bold text-gray-800 truncate"><i class="fa-solid fa-screwdriver-wrench text-blue-600 mr-2"></i>Admin Tools</h3><p class="keep-sub text-xs text-gray-500 truncate">Courses, registration list and users</p></div>
+                    <div class="min-w-0 flex-1"><h3 class="text-lg font-bold text-gray-800 truncate"><i class="fa-solid fa-sliders text-blue-600 mr-2"></i>Manage</h3><p class="keep-sub text-xs text-gray-500 truncate">Classes, plans, reports and people</p></div>
                     <button id="closeAdminPageBtn" type="button" aria-label="Back" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 transition-colors focus:outline-none">
                         <i class="fa-solid fa-arrow-left text-xl sm:hidden" aria-hidden="true"></i><i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>
                     </button>
                 </div>
-                <section aria-label="Admin">
-                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Manage</h4>
+                <section aria-label="Classes" class="">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Classes</h4>
                     <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openCreateCourseModalBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Create Course</span>
                         </button>
-                        <button type="button" id="openApModalBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-purple-100 text-purple-700"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Registration List</span>
-                        </button>
                         <button type="button" id="openCtModalBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-blue-100 text-blue-700"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Academic Term</span>
                         </button>
+                        <button type="button" id="openYaModalBtn" class="menu-tile">
+                            <span class="menu-tile-icon bg-orange-100 text-orange-700"><i class="fa-solid fa-turn-up" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Advance Year Level</span>
+                        </button>
+                    </div>
+                </section>
+                <section aria-label="Teaching" class="mt-4">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Teaching</h4>
+                    <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openPlanTemplatesBtn" class="menu-tile">
                             <span class="menu-tile-icon bg-emerald-100 text-emerald-700"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Course Plans</span>
@@ -146,15 +151,25 @@ const DashboardUI = {
                             <span class="menu-tile-icon bg-indigo-100 text-indigo-700"><i class="fa-solid fa-file-signature" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Accomplishment Report</span>
                         </button>
-                        <button type="button" id="openYaModalBtn" class="menu-tile">
-                            <span class="menu-tile-icon bg-orange-100 text-orange-700"><i class="fa-solid fa-turn-up" aria-hidden="true"></i></span>
-                            <span class="menu-tile-label">Advance Year Level</span>
-                        </button>
+                    </div>
+                </section>
+                <section aria-label="People and lists" class="mt-4">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">People and lists</h4>
+                    <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openMuModalBtn" class="menu-tile relative">
                             <span id="muReqBadge" class="hidden absolute top-1.5 right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center" title="Password reset requests"></span>
                             <span class="menu-tile-icon bg-green-100 text-green-700"><i class="fa-solid fa-users-gear" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Manage Users</span>
                         </button>
+                        <button type="button" id="openApModalBtn" class="menu-tile">
+                            <span class="menu-tile-icon bg-purple-100 text-purple-700"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Registration List</span>
+                        </button>
+                    </div>
+                </section>
+                <section aria-label="On this device" class="mt-4">
+                    <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">On this device</h4>
+                    <div class="grid grid-cols-3 gap-2">
                         <button type="button" class="menu-tile open-unsaved" style="position:relative">
                             <span class="menu-tile-icon bg-amber-100 text-amber-700"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Unsaved on Device</span>
@@ -162,7 +177,7 @@ const DashboardUI = {
                         </button>
                     </div>
                 </section>
-                ${user && user.isAdmin ? `<section aria-label="Admin only" class="mt-4">
+                ${user && user.isAdmin ? `                <section aria-label="Admin only" class="mt-4">
                     <h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-1">Admin only</h4>
                     <div class="grid grid-cols-3 gap-2">
                         <button type="button" id="openAdminPhotosBtn" class="menu-tile">
@@ -486,7 +501,7 @@ const DashboardUI = {
             <div id="apModalOverlay" class="absolute inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm"></div>
             <div class="bg-white rounded-none sm:rounded-lg shadow-xl w-full sm:max-w-sm h-full sm:h-auto p-4 sm:p-6 relative z-10 sm:scale-up sheet-panel app-page max-h-full sm:max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center gap-3 mb-5 border-b pb-3 app-page-header">
-                    <h3 class="min-w-0 flex-1 truncate text-lg font-bold text-gray-800"><i class="fa-solid fa-graduation-cap text-purple-600 mr-2"></i>Add Course (Program)</h3>
+                    <h3 class="min-w-0 flex-1 truncate text-lg font-bold text-gray-800"><i class="fa-solid fa-graduation-cap text-purple-600 mr-2"></i>Registration List</h3>
                     <button id="closeApModalBtn" type="button" aria-label="Back" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 transition-colors focus:outline-none">
                         <i class="fa-solid fa-arrow-left text-xl sm:hidden" aria-hidden="true"></i><i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>
                     </button>
@@ -505,6 +520,7 @@ const DashboardUI = {
                         Add to Registration List
                     </button>
                 </form>
+                <div id="apAdminList" class="mt-6"></div>
             </div>
         </div>
     `,

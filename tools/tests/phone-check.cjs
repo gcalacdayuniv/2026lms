@@ -910,9 +910,9 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.querySelector('#photoReviewModal [data-pr="AR2"] [data-pr-approve]').click()); await page.waitForTimeout(500);
     const left = await page.evaluate(() => ({ cards: document.querySelectorAll('#photoReviewModal [data-pr]').length, empty: document.getElementById('photoReviewList').textContent.includes('No photo is waiting') }));
     if (left.cards !== 0 || !left.empty) errors.push('answered photo requests stay on the review screen: ' + JSON.stringify(left));
-    // Accomplishment report screen (Admin Tools tile): days, Meet link, warnings, both buttons, escaped topic text
+    // Accomplishment report screen (Manage tile): days, Meet link, warnings, both buttons, escaped topic text
     const accTile = await page.evaluate(async () => { const m = await import('/js/components-dashboard.js'); return m.DashboardComponents.renderDashboard({ role: 'lecturer', Name: 'Cruz, Ana', User_ID: 'L1', isAdmin: false }).includes('id="openAccReportBtn"'); });
-    if (!accTile) errors.push('the Admin Tools page has no Accomplishment Report tile');
+    if (!accTile) errors.push('the Manage page has no Accomplishment Report tile');
     await page.evaluate(async () => { const { AccomplishmentReport } = await import('/js/accomplishment-report.js'); AccomplishmentReport.open(); }); await page.waitForTimeout(700); await look('accomplishment report');
     const ar = await page.evaluate(() => { const m = document.getElementById('accReportModal'); if (!m) return null; const q = (s) => [...m.querySelectorAll(s)];
         const small = q('button, input, summary').filter(e => e.getClientRects().length && e.type !== 'hidden' && e.type !== 'checkbox' && e.getBoundingClientRect().height < 43).map(e => (e.id || e.textContent.trim().slice(0, 20)) + ':' + Math.round(e.getBoundingClientRect().height));
@@ -938,7 +938,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     await page.evaluate(() => document.querySelector('#accReportModal [data-overlay-close]').click()); await page.waitForTimeout(200);
     // Course Plans (reusable plans) screen: tile, list, 44px buttons, escaped name
     const ptTile = await page.evaluate(async () => { const m = await import('/js/components-dashboard.js'); return m.DashboardComponents.renderDashboard({ role: 'lecturer', Name: 'Cruz, Ana', User_ID: 'L1', isAdmin: false }).includes('id="openPlanTemplatesBtn"'); });
-    if (!ptTile) errors.push('the Admin Tools page has no Course Plans tile');
+    if (!ptTile) errors.push('the Manage page has no Course Plans tile');
     await page.evaluate(async () => { const { PlanTemplates } = await import('/js/plan-templates.js'); PlanTemplates.open(); }); await page.waitForTimeout(600); await look('course plans');
     const ptRes = await page.evaluate(() => { const m = document.getElementById('planTemplatesModal'); if (!m) return null; const q = (s) => [...m.querySelectorAll(s)];
         return { rows: q('[data-tpl]').length, escaped: !m.querySelector('[data-tpl] b') && /FINMAN <b>plan<\/b>/.test(m.textContent), small: q('button').filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).map(e => e.textContent.trim().slice(0, 15)), sideways: m.scrollWidth > m.clientWidth + 1 }; });

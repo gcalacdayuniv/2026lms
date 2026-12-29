@@ -1,5 +1,5 @@
 // js/plan-templates.js
-// Lecturer: Admin Tools > Course Plans. Course Plans: make one once (name + topics + syllabus file), a class only chooses one
+// Lecturer: Manage > Course Plans. Course Plans: make one once (name + topics + syllabus file), a class only chooses one
 // (Course Plan of the class > Choose a Course Plan). The topics are edited with the Course Plan page (CoursePlan.open(templateId, name)).
 // Data: GET /api/plan-templates, POST /api/plan-template, POST /api/plan-template-delete.
 import { apiFetch, apiPost, AppState } from './globals.js';

@@ -8,6 +8,7 @@ import { handleLecturerToday } from './lecturer-today.js';
 import { handleRequirements } from './requirements.js';
 import { handleCoursePlan } from './course-plan.js';
 import { handlePlanTemplates } from './plan-templates.js';
+import { handlePrograms } from './programs.js';
 import { handleCourseDelete } from './course-delete.js';
 import { handleScores } from './scores.js';
 import { handlePracticals } from './practicals.js';
@@ -124,6 +125,9 @@ export default {
 
             const planTplResponse = await handlePlanTemplates(request, env, path, url, corsHeaders, gate.user);
             if (planTplResponse) return planTplResponse;
+
+            const programsResponse = await handlePrograms(request, env, path, url, corsHeaders, gate.user);
+            if (programsResponse) return programsResponse;
 
             const todayResponse = await handleStudentToday(request, env, path, url, corsHeaders);
             if (todayResponse) return todayResponse;
