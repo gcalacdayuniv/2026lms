@@ -122,6 +122,11 @@ export const AuthModule = {
                     email: document.getElementById('regEmail').value.trim(),
                     university_email: document.getElementById('regUniEmail').value.trim() || undefined,
                     contact_number: document.getElementById('regContact').value.trim(),
+                    birth_date: document.getElementById('regBirthDate').value || undefined,
+                    sex: document.getElementById('regSex').value || undefined,
+                    home_address: document.getElementById('regHomeAddress').value.trim() || undefined,
+                    guardian_name: document.getElementById('regGuardianName').value.trim() || undefined,
+                    guardian_contact: document.getElementById('regGuardianContact').value.trim() || undefined,
                     student_number: document.getElementById('regStudentNo').value.trim(),
                     program_course: document.getElementById('regPCourse').value,
                     program_year: document.getElementById('regPYear').value,
@@ -193,6 +198,13 @@ export const AuthModule = {
                 contact: document.getElementById('udContact').value.trim(),
                 studentNumber: document.getElementById('udStudentNumber').value.trim()
             };
+            if (document.getElementById('udBirthDate')) {
+                payload.birthDate = document.getElementById('udBirthDate').value;
+                payload.sex = document.getElementById('udSex').value;
+                payload.homeAddress = document.getElementById('udHomeAddress').value.trim();
+                payload.guardianName = document.getElementById('udGuardianName').value.trim();
+                payload.guardianContact = document.getElementById('udGuardianContact').value.trim();
+            }
             if (document.getElementById('udUniEmail')) payload.universityEmail = document.getElementById('udUniEmail').value.trim();
             if (document.getElementById('udMiddleName')) {
                 payload.middleName = document.getElementById('udMiddleName').value.trim();
@@ -215,6 +227,7 @@ export const AuthModule = {
                 AppState.user.Username = payload.username;
                 AppState.user.Email = payload.email;
                 if (payload.universityEmail !== undefined) AppState.user.University_Email = payload.universityEmail || null;
+                if (payload.birthDate !== undefined) Object.assign(AppState.user, { Birth_Date: payload.birthDate || null, Sex: payload.sex || null, Home_Address: payload.homeAddress || null, Guardian_Name: payload.guardianName || null, Guardian_Contact: payload.guardianContact || null });
                 AppState.user.Contact_Number = payload.contact;
                 AppState.user.Student_Number = payload.studentNumber;
                 if (payload.middleName !== undefined) { AppState.user.Middle_Name = payload.middleName; AppState.user.Barangay = payload.barangay; }
@@ -613,7 +626,7 @@ export const AuthModule = {
 
             if (data.programs && data.programs.length > 0) {
                 fill('<option value="" disabled selected>Select Course</option>' +
-                    data.programs.map(p => `<option value="${escapeHtml(p.ProgramCode)}">${escapeHtml(p.ProgramName ? p.ProgramCode + ' - ' + p.ProgramName : p.ProgramCode)}</option>`).join(''));
+                    data.programs.map(p => `<option value="${escapeHtml(p.ProgramCode)}">${escapeHtml(p.ProgramName || p.ProgramCode)}</option>`).join(''));
             } else {
                 fill('<option value="" disabled selected>No courses available</option>');
             }

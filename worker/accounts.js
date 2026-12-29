@@ -35,6 +35,37 @@ function nextYearLevel(v, maxYear) {
 const TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const makeTempPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => TEMP_ALPHABET[b % TEMP_ALPHABET.length]).join("");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Optional basic information (registration, profile, lecturer edit). `src` uses the keys birthDate, sex, homeAddress, guardianName, guardianContact
+// (undefined = not sent, "" = clear). Returns { error } or { fields: { Birth_Date, Sex, Home_Address, Guardian_Name, Guardian_Contact } } with only the keys that were sent.
+const SEX_OPTIONS = ["Female", "Male", "Prefer not to say"];
+function basicInfo(src) {
+    const fields = {};
+    const text = (v, max) => { const t = v == null ? "" : String(v).trim(); return t.length > max ? undefined : (t || null); };
+    if (src.birthDate !== undefined) {
+        const d = String(src.birthDate || "").trim();
+        if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)) || d < "1930-01-01" || d > new Date().toISOString().slice(0, 10))) return { error: "Birth date is not a valid date." };
+        fields.Birth_Date = d || null;
+    }
+    if (src.sex !== undefined) {
+        const x = String(src.sex || "").trim();
+        if (x && !SEX_OPTIONS.includes(x)) return { error: "Choose Female, Male or Prefer not to say." };
+        fields.Sex = x || null;
+    }
+    for (const [k, col, max, label] of [["homeAddress", "Home_Address", 200, "Home address"], ["guardianName", "Guardian_Name", 120, "Guardian name"], ["guardianContact", "Guardian_Contact", 30, "Guardian contact number"]]) {
+        if (src[k] === undefined) continue;
+        const v = text(src[k], max);
+        if (v === undefined) return { error: `${label} is too long.` };
+        fields[col] = v;
+    }
+    return { fields };
+}
+async function saveBasicInfo(env, userId, fields) {
+    const cols = Object.keys(fields);
+    if (!cols.length) return;
+    await ensureReactivationColumns(env);
+    await env.DB.prepare(`UPDATE Users SET ${cols.map(c => c + " = ?").join(", ")} WHERE User_ID = ?`).bind(...cols.map(c => fields[c]), userId).run();
+}
 const GMAIL_RE = /^[^\s@]+@gmail\.com$/i;
 
 // Emails a temporary password. Returns true only when the Apps Script accepted the mail.
@@ -185,6 +216,9 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             finalAvatarUrl = gasData.fileUrl;
         }
 
+        const basic = basicInfo({ birthDate: body.birth_date, sex: body.sex, homeAddress: body.home_address, guardianName: body.guardian_name, guardianContact: body.guardian_contact });
+        if (basic.error) return new Response(JSON.stringify({ error: basic.error }), { status: 400, headers: corsHeaders });
+
         const userId = crypto.randomUUID();
         const hashedPassword = await hashPassword(body.password, env);
 
@@ -199,6 +233,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             body.program_course.trim(), body.program_year.trim(), body.program_section.trim(),
             body.middle_name.trim(), body.barangay.trim(), body.university_email
         ).run();
+        await saveBasicInfo(env, userId, basic.fields);
 
         if (joinClass) await ensureEnrolled(env, joinClass.Course_ID, userId);
         return new Response(JSON.stringify({ success: true, message: "User registered", activated: !!joinClass, course: joinClass }), { status: 201, headers: corsHeaders });
@@ -215,7 +250,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         await ensureReactivationColumns(env);
         const user = (id && body.password)
             ? await findUserByCredentials(env, id, body.password,
-                "User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, role, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Middle_Name, Barangay, University_Email")
+                "User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, role, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Middle_Name, Barangay, University_Email, Birth_Date, Sex, Home_Address, Guardian_Name, Guardian_Contact")
             : null;
 
         if (!user) {
@@ -396,6 +431,8 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         if (uniEmail && (!EMAIL_RE.test(uniEmail) || uniEmail.length > 120 || uniEmail.toLowerCase() === String(email || '').trim().toLowerCase())) {
             return new Response(JSON.stringify({ error: "The university email must be a valid email address, different from your Gmail." }), { status: 400, headers: corsHeaders });
         }
+        const basicDetails = basicInfo(body);
+        if (basicDetails.error) return new Response(JSON.stringify({ error: basicDetails.error }), { status: 400, headers: corsHeaders });
         if ((middleName !== undefined && (!middleName || middleName.length > 60)) || (barangay !== undefined && (!barangay || barangay.length > 80))) {
             return new Response(JSON.stringify({ error: "Middle name and barangay are required (type N/A if you have no middle name)." }), { status: 400, headers: corsHeaders });
         }
@@ -443,6 +480,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             await ensureReactivationColumns(env);
             await env.DB.prepare("UPDATE Users SET University_Email = ? WHERE User_ID = ?").bind(uniEmail || null, userId).run();
         }
+        if (basicDetails.fields) await saveBasicInfo(env, userId, basicDetails.fields);
         if (middleName !== undefined || barangay !== undefined) {
             await ensureReactivationColumns(env);
             await env.DB.prepare("UPDATE Users SET Middle_Name = ?, Barangay = ? WHERE User_ID = ?").bind(middleName ?? null, barangay ?? null, userId).run();
@@ -494,6 +532,9 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
             if (f.Contact_Number && clash.Contact_Number === f.Contact_Number) c.push("Contact Number");
             return new Response(JSON.stringify({ error: `Already used by another account: ${c.join(", ")}.` }), { status: 400, headers: corsHeaders });
         }
+        const bi = basicInfo(body);
+        if (bi.error) return new Response(JSON.stringify({ error: bi.error }), { status: 400, headers: corsHeaders });
+        await saveBasicInfo(env, stu.User_ID, bi.fields);
         if (body.universityEmail !== undefined) {
             const ue = String(body.universityEmail || "").trim();
             if (ue && (!EMAIL_RE.test(ue) || ue.length > 120)) return new Response(JSON.stringify({ error: "The university email is not a valid email address." }), { status: 400, headers: corsHeaders });
@@ -730,7 +771,7 @@ export async function handleAccounts(request, env, path, url, corsHeaders) {
         await ensureReactivationColumns(env);
         await ensureExamSecurity(env);
         const users = await env.DB.prepare(
-            `SELECT User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Exam_Secure, role, registration_timestamp, Reactivation_Requested, Middle_Name, Barangay, University_Email
+            `SELECT User_ID, Username, Name, Avatar, Email, Contact_Number, Student_Number, account_status, course, year, section, Program_Course, Program_Year, Program_Section, eye_condition, Exam_Secure, role, registration_timestamp, Reactivation_Requested, Middle_Name, Barangay, University_Email, Birth_Date, Sex, Home_Address, Guardian_Name, Guardian_Contact
              FROM Users ORDER BY Name ASC`
         ).all();
         return new Response(JSON.stringify({ success: true, users: users.results }), { status: 200, headers: corsHeaders });

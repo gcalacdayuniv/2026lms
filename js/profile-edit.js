@@ -10,7 +10,7 @@ const fields = () => [...document.querySelectorAll('#updateDetailsForm .ud-field
 let snapshot = null;   // field values when editing started
 
 const setEditing = (on) => {
-    fields().forEach(f => { if (on) f.removeAttribute('readonly'); else f.setAttribute('readonly', ''); });
+    fields().forEach(f => { if (f.tagName === 'SELECT') { f.disabled = !on; return; } if (on) f.removeAttribute('readonly'); else f.setAttribute('readonly', ''); });
     $('udActions')?.classList.toggle('hidden', !on);
     $('udEditBtn')?.classList.toggle('hidden', on);
     $('updateDetailsForm')?.classList.toggle('is-editing', on);

@@ -181,6 +181,34 @@ export const AuthUI = {
                         </div>
                     </div>
                     
+                    <details id="regMore" class="mt-4 rounded-md border border-gray-200 bg-white">
+                        <summary class="min-h-[44px] flex items-center px-3 text-sm font-medium text-gray-700 cursor-pointer">More about you <span class="ml-1 font-normal text-gray-400">(optional)</span></summary>
+                        <div class="px-3 pb-3 space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700" for="regBirthDate">Birth date</label>
+                                    <input type="date" id="regBirthDate" autocomplete="bday" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700" for="regSex">Sex</label>
+                                    <select id="regSex" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"><option value="">Not set</option><option>Female</option><option>Male</option><option>Prefer not to say</option></select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700" for="regHomeAddress">Home address</label>
+                                <input type="text" id="regHomeAddress" autocomplete="street-address" maxlength="200" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700" for="regGuardianName">Parent / guardian name</label>
+                                <input type="text" id="regGuardianName" autocomplete="off" maxlength="120" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700" for="regGuardianContact">Parent / guardian contact number</label>
+                                <input type="text" id="regGuardianContact" autocomplete="off" inputmode="tel" maxlength="30" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                            </div>
+                        </div>
+                    </details>
+
                     <div class="mt-4">
                         <label class="block text-sm font-medium text-gray-700">Password</label>
                         <input type="password" id="regPassword" autocomplete="new-password" enterkeyhint="done" required minlength="6" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">

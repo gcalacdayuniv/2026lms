@@ -398,6 +398,23 @@ ok('profile: a new Gmail and the university email save', ue2.s === 200 && sql.pr
 sql.prepare("update Users set Email='old@yahoo.com' where User_ID=?").run(uId);
 const ue3 = await ud('old@yahoo.com');
 ok('profile: an old non-Gmail address may stay when unchanged', ue3.s === 200, JSON.stringify(ue3));
+// optional basic information
+const bi1 = await reg('26-0199', { username: 'bi199', email: 'bi199@gmail.com', contact_number: '0199', birth_date: '2006-03-04', sex: 'Female', home_address: '12 Rizal St, Valenzuela', guardian_name: 'Ana Cruz', guardian_contact: '09170000000' });
+const biRow = sql.prepare("select Birth_Date b, Sex s, Home_Address a, Guardian_Name g, Guardian_Contact c from Users where Student_Number='26-0199'").get();
+ok('registration: optional basic information is saved', bi1.s === 201 && biRow.b === '2006-03-04' && biRow.s === 'Female' && biRow.a === '12 Rizal St, Valenzuela' && biRow.g === 'Ana Cruz' && biRow.c === '09170000000', JSON.stringify([bi1, biRow]));
+ok('registration: basic information is optional (98 has none)', sql.prepare("select Birth_Date b, Sex s from Users where Student_Number='26-0098'").get().b === null);
+const bi2 = await reg('26-0198', { username: 'bi198', email: 'bi198@gmail.com', contact_number: '0198', birth_date: '2999-01-01' });
+const bi3 = await reg('26-0198', { username: 'bi198', email: 'bi198@gmail.com', contact_number: '0198', sex: 'Other' });
+ok('registration: a future birth date or an unknown sex is refused', bi2.s === 400 && bi3.s === 400, JSON.stringify([bi2, bi3]));
+const bi4 = await ud('old@yahoo.com', { birthDate: '2005-12-01', sex: 'Male', homeAddress: 'New address', guardianName: '', guardianContact: '0917' });
+const biRow2 = sql.prepare("select Birth_Date b, Sex s, Home_Address a, Guardian_Name g, Guardian_Contact c from Users where User_ID=?").get(uId);
+ok('profile: basic information can be saved and cleared', bi4.s === 200 && biRow2.b === '2005-12-01' && biRow2.s === 'Male' && biRow2.a === 'New address' && biRow2.g === null && biRow2.c === '0917', JSON.stringify([bi4, biRow2]));
+const bi5 = await ud('old@yahoo.com', { homeAddress: 'x'.repeat(201) });
+ok('profile: a too long address is refused', bi5.s === 400 && sql.prepare("select Home_Address a from Users where User_ID=?").get(uId).a === 'New address');
+const bi6 = await call('POST', '/api/admin-update-student', { token: L1, body: { studentId: uId, name: 'N, N', studentNumber: '26-0097', contact: '0997', email: 'old@yahoo.com', birthDate: '2005-01-02', guardianName: 'Lecturer edit' } });
+ok('lecturer: can edit the basic information of a student', bi6.s === 200 && sql.prepare("select Guardian_Name g, Birth_Date b from Users where User_ID=?").get(uId).g === 'Lecturer edit', JSON.stringify(bi6));
+const biLogin = await call('POST', '/api/login', { body: { identifier: 'u97', password: 'secret12' } });
+ok('login returns the basic information to the owner', biLogin.s === 200 && biLogin.j.user && biLogin.j.user.Home_Address === 'New address', JSON.stringify(biLogin.j).slice(0, 200));
 sql.exec("delete from Users where Student_Number in ('26-0097','26-0098')");
 ok('registration saves middle name and barangay', rres && rres.m === 'Mid' && rres.b === 'Poblacion', JSON.stringify(rres));
 ok('registration saves the program only (no class fields)', okReg.s === 201 && prow && prow.c === 'BSArch' && prow.y === '5' && prow.s === '3' && prow.cc === null, JSON.stringify([okReg, prow]));

@@ -29,6 +29,13 @@ const open = (userId) => {
                 </div>
                 <div class="grid grid-cols-2 gap-3">${input('esMiddle', 'Middle name', u.Middle_Name)}${input('esBarangay', 'Barangay', u.Barangay)}</div>
                 ${input('esEmail', 'Gmail', u.Email, 'inputmode="email"')}${input('esUniEmail', 'University email (optional)', u.University_Email, 'inputmode="email"')}
+                <p class="text-xs font-bold text-gray-700 pt-1">More about the student (optional)</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label for="esBirth" class="${LABEL}">Birth date</label><input id="esBirth" type="date" value="${escapeHtml(u.Birth_Date || '')}" class="${FIELD}"></div>
+                    <div><label for="esSex" class="${LABEL}">Sex</label><select id="esSex" class="${FIELD}">${[['', 'Not set'], ['Female', 'Female'], ['Male', 'Male'], ['Prefer not to say', 'Prefer not to say']].map(([v, t]) => `<option value="${v}"${(u.Sex || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+                </div>
+                ${input('esAddress', 'Home address', u.Home_Address)}
+                <div class="grid grid-cols-2 gap-3">${input('esGuardian', 'Parent / guardian', u.Guardian_Name)}${input('esGuardianNo', 'Guardian contact', u.Guardian_Contact, 'inputmode="tel"')}</div>
                 <p class="text-xs font-bold text-gray-700 pt-1">Program</p>
                 <div class="grid grid-cols-3 gap-3">${input('esPCourse', 'Course', u.Program_Course)}${input('esPYear', 'Year', u.Program_Year)}${input('esPSection', 'Section', u.Program_Section)}</div>
                 <div><label for="esEye" class="${LABEL}">Eye condition / disability tag</label>
@@ -54,7 +61,7 @@ const save = async () => {
         const r = await apiFetch('/api/admin-update-student', {
             method: 'POST',
             body: JSON.stringify({
-                studentId: m.dataset.userId, name: $('esName').value, studentNumber: $('esNo').value, contact: $('esContact').value, email: $('esEmail').value, universityEmail: $('esUniEmail').value, middleName: $('esMiddle').value, barangay: $('esBarangay').value,
+                studentId: m.dataset.userId, name: $('esName').value, studentNumber: $('esNo').value, contact: $('esContact').value, email: $('esEmail').value, universityEmail: $('esUniEmail').value, middleName: $('esMiddle').value, barangay: $('esBarangay').value, birthDate: $('esBirth').value, sex: $('esSex').value, homeAddress: $('esAddress').value, guardianName: $('esGuardian').value, guardianContact: $('esGuardianNo').value,
                 
                 programCourse: $('esPCourse').value, programYear: $('esPYear').value, programSection: $('esPSection').value, eyeCondition: $('esEye').value, examSecure: $('esSecure').value
             })

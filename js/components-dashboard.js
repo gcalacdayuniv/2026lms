@@ -388,6 +388,28 @@ const DashboardUI = {
                                 <input type="email" id="udUniEmail" readonly value="${escapeHtml(user.University_Email || '')}" placeholder="name@university.edu.ph" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                         </div>` : ''}
 
+                        ${(user.role || '').toLowerCase() === 'student' ? `
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Birth date (optional)</label>
+                                <input type="date" id="udBirthDate" readonly value="${escapeHtml(user.Birth_Date || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                        </div>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Sex (optional)</label>
+                                <select id="udSex" disabled class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">${[['','Not set'],['Female','Female'],['Male','Male'],['Prefer not to say','Prefer not to say']].map(([v,t]) => `<option value="${v}" ${(user.Sex || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+                        </div>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Home address (optional)</label>
+                                <input type="text" id="udHomeAddress" readonly value="${escapeHtml(user.Home_Address || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                        </div>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Parent / guardian (optional)</label>
+                                <input type="text" id="udGuardianName" readonly value="${escapeHtml(user.Guardian_Name || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                        </div>
+                        <div class="ud-card">
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Guardian contact number (optional)</label>
+                                <input type="text" id="udGuardianContact" readonly value="${escapeHtml(user.Guardian_Contact || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                        </div>
+                        ` : ''}
                         <div class="space-y-2">
                             <div class="ud-card">
                                 <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number</label>
