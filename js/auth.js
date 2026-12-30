@@ -1,6 +1,7 @@
 // js/auth.js
 import './terms-consent.js';
 import { clearClassCache } from './course-class.js';
+import { RegisterSteps } from './register-steps.js';
 import { apiFetch, AppState, getDeviceId, apiPost, fileToBase64 } from './globals.js';
 import { getLoadableAvatarSrc } from './components-utils.js';
 import { UI } from './ui-feedback.js';
@@ -164,6 +165,7 @@ export const AuthModule = {
             } catch (err) {
                 errorDiv.textContent = err.message;
                 errorDiv.classList.remove('hidden');
+                RegisterSteps.showFor(err.message);
             } finally {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 (errorDiv.classList.contains('hidden') ? successDiv : errorDiv).scrollIntoView({ block: 'center', behavior: 'smooth' });

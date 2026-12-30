@@ -999,6 +999,26 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return { titles, missing };
     });
     if (cm.titles.join('|') !== 'Class setup|Teaching|Assessments|Grades|This class' || cm.missing.length) errors.push('course actions menu wrong: ' + JSON.stringify(cm));
+    // registration wizard: step 1 of 5 first, Next checks only its own step, Back works, last step submits, sideways scroll none
+    const rw = await page.evaluate(async () => {
+        const { AuthUI } = await import('/js/components-auth.js'); const { RegisterSteps } = await import('/js/register-steps.js');
+        RegisterSteps.init();
+        const host = document.createElement('div'); host.id = 'regHost'; host.innerHTML = AuthUI.renderRegister(); document.body.appendChild(host);
+        const vis = () => [...host.querySelectorAll('[data-reg-step]')].filter(x => !x.classList.contains('hidden')).map(x => x.dataset.regStep).join();
+        const out = { first: vis(), label: document.getElementById('regStepLabel').textContent };
+        document.getElementById('regNext').click();   // no photo, nothing typed: must stay on step 1 with a message
+        out.blocked = vis(); out.msg = !document.getElementById('registerError').classList.contains('hidden');
+        document.getElementById('regAvatarBase64').value = 'x';
+        ['regGivenName', 'regLastName', 'regMiddleName', 'regBarangay'].forEach(id => { document.getElementById(id).value = 'Aa'; });
+        document.getElementById('regNext').click(); out.second = vis();
+        document.getElementById('regBack').click(); out.back = vis();
+        RegisterSteps.go(5, false); out.lastBtns = { submit: !document.getElementById('regSubmitBtn').classList.contains('hidden'), next: document.getElementById('regNext').classList.contains('hidden') };
+        RegisterSteps.showFor('Username is already taken.'); out.jump = vis();
+        out.tall = [...host.querySelectorAll('button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 43).map(b => b.id || b.textContent.trim().slice(0, 12));
+        out.side = document.documentElement.scrollWidth - innerWidth;
+        host.remove(); return out;
+    });
+    if (rw.first !== '1' || !/Step 1 of 5/.test(rw.label) || rw.blocked !== '1' || !rw.msg || rw.second !== '2' || rw.back !== '1' || !rw.lastBtns.submit || !rw.lastBtns.next || rw.jump !== '4' || rw.tall.length || rw.side > 1) errors.push('registration wizard wrong: ' + JSON.stringify(rw));
     // face check screen (before every exam): oval, instructions area, big buttons, Cancel closes it
     await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); window.__fc = ExamSecure.verifyFace(); }); await page.waitForTimeout(500); await look('face check');
     const fcs = await page.evaluate(() => { const m = document.getElementById('examVerifyScr'); if (!m) return null;

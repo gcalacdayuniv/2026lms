@@ -45,6 +45,7 @@ import { ProfilePhoto } from './profile-photo.js';
 import { AccomplishmentReport } from './accomplishment-report.js';
 import { PlanTemplates } from './plan-templates.js';
 import { RegistrationList } from './registration-list.js';
+import { RegisterSteps } from './register-steps.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -94,6 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
     AccomplishmentReport.init();
     PlanTemplates.init();
     RegistrationList.init();
+    RegisterSteps.init();
     refreshSessionRole();
     SiteIcon.init();
 });
