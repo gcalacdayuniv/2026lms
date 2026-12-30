@@ -1009,6 +1009,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         document.getElementById('regNext').click();   // no photo, nothing typed: must stay on step 1 with a message
         out.blocked = vis(); out.msg = !document.getElementById('registerError').classList.contains('hidden');
         document.getElementById('regAvatarBase64').value = 'x';
+        const mid = document.getElementById('regMiddleName'), nm = document.getElementById('regNoMiddle');
+        out.midRequired = mid.required && !mid.disabled && !!nm && !/N\/A/i.test(mid.placeholder);
+        nm.checked = true; nm.dispatchEvent(new Event('change', { bubbles: true })); out.midOff = mid.disabled && !mid.required;
+        nm.checked = false; nm.dispatchEvent(new Event('change', { bubbles: true })); out.midOn = !mid.disabled && mid.required;
+        out.optLabels = ['regSuffix', 'regContact', 'regBirthDate', 'regSex', 'regHomeAddress', 'regGuardianName', 'regGuardianContact', 'regUniEmail'].filter(id => !/optional/i.test((document.querySelector('label[for="' + id + '"]') || document.getElementById(id).closest('div').querySelector('label')).textContent));
         ['regGivenName', 'regLastName', 'regMiddleName', 'regBarangay'].forEach(id => { document.getElementById(id).value = 'Aa'; });
         document.getElementById('regNext').click(); out.second = vis();
         document.getElementById('regBack').click(); out.back = vis();
@@ -1018,7 +1023,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         out.side = document.documentElement.scrollWidth - innerWidth;
         host.remove(); return out;
     });
-    if (rw.first !== '1' || !/Step 1 of 5/.test(rw.label) || rw.blocked !== '1' || !rw.msg || rw.second !== '2' || rw.back !== '1' || !rw.lastBtns.submit || !rw.lastBtns.next || rw.jump !== '4' || rw.tall.length || rw.side > 1) errors.push('registration wizard wrong: ' + JSON.stringify(rw));
+    if (rw.first !== '1' || !/Step 1 of 5/.test(rw.label) || rw.blocked !== '1' || !rw.msg || rw.second !== '2' || rw.back !== '1' || !rw.lastBtns.submit || !rw.lastBtns.next || rw.jump !== '4' || rw.tall.length || rw.side > 1 || !rw.midRequired || !rw.midOff || !rw.midOn || rw.optLabels.length) errors.push('registration wizard wrong: ' + JSON.stringify(rw));
     // face check screen (before every exam): oval, instructions area, big buttons, Cancel closes it
     await page.evaluate(async () => { const { ExamSecure } = await import('/js/exam-secure.js'); window.__fc = ExamSecure.verifyFace(); }); await page.waitForTimeout(500); await look('face check');
     const fcs = await page.evaluate(() => { const m = document.getElementById('examVerifyScr'); if (!m) return null;

@@ -143,12 +143,14 @@ export const AuthUI = {
                             <label class="block text-sm font-medium text-gray-700">Last Name</label>
                             <input type="text" id="regLastName" autocomplete="family-name" enterkeyhint="next" required class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                         </div><div>
-                            <label class="block text-sm font-medium text-gray-700">Suffix</label>
+                            <label class="block text-sm font-medium text-gray-700">Suffix <span class="font-normal text-gray-500">(optional)</span></label>
                             <input type="text" id="regSuffix" autocomplete="honorific-suffix" enterkeyhint="next" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="e.g. Jr. (Optional)">
                         </div></div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div>
                             <label class="block text-sm font-medium text-gray-700">Middle Name</label>
-                            <input type="text" id="regMiddleName" autocomplete="additional-name" enterkeyhint="next" required maxlength="60" placeholder="Type N/A if none" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                            <input type="text" id="regMiddleName" autocomplete="additional-name" enterkeyhint="next" required maxlength="60" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+                        
+                            <label class="flex items-center gap-2 mt-1 min-h-[44px] text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="regNoMiddle" data-no-middle data-for="regMiddleName" class="w-5 h-5 rounded border-gray-300"> I have no middle name</label>
                         </div><div>
                             <label class="block text-sm font-medium text-gray-700">Barangay of Residence</label>
                             <input type="text" id="regBarangay" autocomplete="address-level3" enterkeyhint="next" required maxlength="80" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -171,7 +173,7 @@ export const AuthUI = {
                             <label class="block text-sm font-medium text-gray-700">Student Number</label>
                             <input type="text" id="regStudentNo" autocomplete="off" enterkeyhint="next" required placeholder="00-0000" maxlength="7" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 font-mono">
                         </div><div>
-                            <label class="block text-sm font-medium text-gray-700">Contact Number</label>
+                            <label class="block text-sm font-medium text-gray-700">Contact Number <span class="font-normal text-gray-500">(optional)</span></label>
                             <input type="text" id="regContact" autocomplete="tel" inputmode="tel" enterkeyhint="next" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                         </div></div>
                         </div>
@@ -239,24 +241,24 @@ export const AuthUI = {
                     </section>
                     <section class="reg-step hidden" data-reg-step="5" aria-labelledby="regStepTitle5">
                         <h3 id="regStepTitle5" class="text-base font-bold text-gray-800">Almost done</h3>
-                        <p class="text-xs text-gray-500 mb-3">Everything here is optional except the Terms.</p>
+                        <p class="text-xs text-gray-500 mb-3">Every field here is optional. Only the Terms are required.</p>
                         <div class="space-y-4">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div>
-                                    <label class="block text-sm font-medium text-gray-700" for="regBirthDate">Birth date</label>
+                                    <label class="block text-sm font-medium text-gray-700" for="regBirthDate">Birth date <span class="font-normal text-gray-500">(optional)</span></label>
                                     <input type="date" id="regBirthDate" autocomplete="bday" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                                 </div><div>
-                                    <label class="block text-sm font-medium text-gray-700" for="regSex">Sex</label>
+                                    <label class="block text-sm font-medium text-gray-700" for="regSex">Sex <span class="font-normal text-gray-500">(optional)</span></label>
                                     <select id="regSex" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"><option value="">Not set</option><option>Female</option><option>Male</option><option>Prefer not to say</option></select>
                                 </div></div>
 <div>
-                                <label class="block text-sm font-medium text-gray-700" for="regHomeAddress">Home address</label>
+                                <label class="block text-sm font-medium text-gray-700" for="regHomeAddress">Home address <span class="font-normal text-gray-500">(optional)</span></label>
                                 <input type="text" id="regHomeAddress" autocomplete="street-address" maxlength="200" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div>
-                                <label class="block text-sm font-medium text-gray-700" for="regGuardianName">Parent / guardian name</label>
+                                <label class="block text-sm font-medium text-gray-700" for="regGuardianName">Parent / guardian name <span class="font-normal text-gray-500">(optional)</span></label>
                                 <input type="text" id="regGuardianName" autocomplete="off" maxlength="120" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                             </div><div>
-                                <label class="block text-sm font-medium text-gray-700" for="regGuardianContact">Parent / guardian contact number</label>
+                                <label class="block text-sm font-medium text-gray-700" for="regGuardianContact">Parent / guardian contact number <span class="font-normal text-gray-500">(optional)</span></label>
                                 <input type="text" id="regGuardianContact" autocomplete="off" inputmode="tel" maxlength="30" class="mt-1 block w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
                             </div></div>
 <label class="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer min-h-[44px] py-1">

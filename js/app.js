@@ -46,6 +46,7 @@ import { AccomplishmentReport } from './accomplishment-report.js';
 import { PlanTemplates } from './plan-templates.js';
 import { RegistrationList } from './registration-list.js';
 import { RegisterSteps } from './register-steps.js';
+import { NoMiddle } from './no-middle.js';
 import { VersionCheck } from './version-check.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -96,6 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PlanTemplates.init();
     RegistrationList.init();
     RegisterSteps.init();
+    NoMiddle.init();
     refreshSessionRole();
     SiteIcon.init();
 });

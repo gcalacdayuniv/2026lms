@@ -11,16 +11,18 @@ let snapshot = null;   // field values when editing started
 
 const setEditing = (on) => {
     fields().forEach(f => { if (f.tagName === 'SELECT') { f.disabled = !on; return; } if (on) f.removeAttribute('readonly'); else f.setAttribute('readonly', ''); });
+    const nm = $('udNoMiddle'); if (nm) nm.disabled = !on;
     $('udActions')?.classList.toggle('hidden', !on);
     $('udEditBtn')?.classList.toggle('hidden', on);
     $('updateDetailsForm')?.classList.toggle('is-editing', on);
     if (!on) snapshot = null;
 };
 
-const isDirty = () => !!snapshot && fields().some(f => snapshot[f.id] !== f.value);
+const isDirty = () => !!snapshot && (fields().some(f => snapshot[f.id] !== f.value) || ($('udNoMiddle') && snapshot.__noMiddle !== $('udNoMiddle').checked));
 
 const restore = () => {
     if (snapshot) fields().forEach(f => { if (f.id in snapshot) f.value = snapshot[f.id]; });
+    if (snapshot && $('udNoMiddle')) { $('udNoMiddle').checked = snapshot.__noMiddle; const mid = $('udMiddleName'); mid.disabled = snapshot.__noMiddle; mid.required = !snapshot.__noMiddle; }
     $('udError')?.classList.add('hidden');
     $('udSuccess')?.classList.add('hidden');
 };
@@ -58,6 +60,7 @@ export const ProfileEdit = {
             if (e.target.closest('#udEditBtn')) {
                 snapshot = {};
                 fields().forEach(f => { snapshot[f.id] = f.value; });
+                snapshot.__noMiddle = !!($('udNoMiddle') && $('udNoMiddle').checked);
                 setEditing(true);
                 fields()[0]?.focus();
             } else if (e.target.closest('#udCancelBtn')) {

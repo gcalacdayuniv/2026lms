@@ -25,17 +25,17 @@ const open = (userId) => {
                 ${input('esName', 'Name', u.Name)}
                 <div class="grid grid-cols-2 gap-3">
                     ${input('esNo', 'Student number', u.Student_Number, 'placeholder="00-0000" inputmode="numeric" maxlength="7"')}
-                    ${input('esContact', 'Contact number', u.Contact_Number, 'inputmode="tel"')}
+                    ${input('esContact', 'Contact number (optional)', u.Contact_Number, 'inputmode="tel"')}
                 </div>
-                <div class="grid grid-cols-2 gap-3">${input('esMiddle', 'Middle name', u.Middle_Name)}${input('esBarangay', 'Barangay', u.Barangay)}</div>
+                <div class="grid grid-cols-2 gap-3"><div><label for="esMiddle" class="${LABEL}">Middle name</label><input id="esMiddle" type="text" value="${/^n\/?a$/i.test((u.Middle_Name || '').trim()) ? '' : escapeHtml(u.Middle_Name || '')}" class="${FIELD}" ${/^n\/?a$/i.test((u.Middle_Name || '').trim()) ? 'disabled' : 'required'}><label class="flex items-center gap-2 mt-1 min-h-[44px] text-sm text-gray-700"><input type="checkbox" id="esNoMiddle" data-no-middle data-for="esMiddle" class="w-5 h-5" ${/^n\/?a$/i.test((u.Middle_Name || '').trim()) ? 'checked' : ''}> I have no middle name</label></div>${input('esBarangay', 'Barangay', u.Barangay)}</div>
                 ${input('esEmail', 'Gmail', u.Email, 'inputmode="email"')}${input('esUniEmail', 'University email (optional)', u.University_Email, 'inputmode="email"')}
                 <p class="text-xs font-bold text-gray-700 pt-1">More about the student (optional)</p>
                 <div class="grid grid-cols-2 gap-3">
-                    <div><label for="esBirth" class="${LABEL}">Birth date</label><input id="esBirth" type="date" value="${escapeHtml(u.Birth_Date || '')}" class="${FIELD}"></div>
-                    <div><label for="esSex" class="${LABEL}">Sex</label><select id="esSex" class="${FIELD}">${[['', 'Not set'], ['Female', 'Female'], ['Male', 'Male'], ['Prefer not to say', 'Prefer not to say']].map(([v, t]) => `<option value="${v}"${(u.Sex || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+                    <div><label for="esBirth" class="${LABEL}">Birth date (optional)</label><input id="esBirth" type="date" value="${escapeHtml(u.Birth_Date || '')}" class="${FIELD}"></div>
+                    <div><label for="esSex" class="${LABEL}">Sex (optional)</label><select id="esSex" class="${FIELD}">${[['', 'Not set'], ['Female', 'Female'], ['Male', 'Male'], ['Prefer not to say', 'Prefer not to say']].map(([v, t]) => `<option value="${v}"${(u.Sex || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
                 </div>
-                ${input('esAddress', 'Home address', u.Home_Address)}
-                <div class="grid grid-cols-2 gap-3">${input('esGuardian', 'Parent / guardian', u.Guardian_Name)}${input('esGuardianNo', 'Guardian contact', u.Guardian_Contact, 'inputmode="tel"')}</div>
+                ${input('esAddress', 'Home address (optional)', u.Home_Address)}
+                <div class="grid grid-cols-2 gap-3">${input('esGuardian', 'Parent / guardian (optional)', u.Guardian_Name)}${input('esGuardianNo', 'Guardian contact (optional)', u.Guardian_Contact, 'inputmode="tel"')}</div>
                 <p class="text-xs font-bold text-gray-700 pt-1">Program</p>
                 <div class="grid grid-cols-3 gap-3">${input('esPCourse', 'Course', u.Program_Course)}${input('esPYear', 'Year', u.Program_Year)}${input('esPSection', 'Section', u.Program_Section)}</div>
                 <div><label for="esEye" class="${LABEL}">Eye condition / disability tag</label>
@@ -61,7 +61,7 @@ const save = async () => {
         const r = await apiFetch('/api/admin-update-student', {
             method: 'POST',
             body: JSON.stringify({
-                studentId: m.dataset.userId, name: $('esName').value, studentNumber: $('esNo').value, contact: $('esContact').value, email: $('esEmail').value, universityEmail: $('esUniEmail').value, middleName: $('esMiddle').value, barangay: $('esBarangay').value, birthDate: $('esBirth').value, sex: $('esSex').value, homeAddress: $('esAddress').value, guardianName: $('esGuardian').value, guardianContact: $('esGuardianNo').value,
+                studentId: m.dataset.userId, name: $('esName').value, studentNumber: $('esNo').value, contact: $('esContact').value, email: $('esEmail').value, universityEmail: $('esUniEmail').value, middleName: $('esNoMiddle').checked ? 'N/A' : $('esMiddle').value, barangay: $('esBarangay').value, birthDate: $('esBirth').value, sex: $('esSex').value, homeAddress: $('esAddress').value, guardianName: $('esGuardian').value, guardianContact: $('esGuardianNo').value,
                 
                 programCourse: $('esPCourse').value, programYear: $('esPYear').value, programSection: $('esPSection').value, eyeCondition: $('esEye').value, examSecure: $('esSecure').value
             })

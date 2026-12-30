@@ -2,6 +2,7 @@
 import './terms-consent.js';
 import { clearClassCache } from './course-class.js';
 import { RegisterSteps } from './register-steps.js';
+import { NoMiddle } from './no-middle.js';
 import { apiFetch, AppState, getDeviceId, apiPost, fileToBase64 } from './globals.js';
 import { getLoadableAvatarSrc } from './components-utils.js';
 import { UI } from './ui-feedback.js';
@@ -118,7 +119,7 @@ export const AuthModule = {
                     username: document.getElementById('regUsername').value.trim(),
                     password: pw,
                     name: `${document.getElementById('regLastName').value.trim()}, ${document.getElementById('regGivenName').value.trim()} ${document.getElementById('regSuffix').value.trim()}`.trim(),
-                    middle_name: document.getElementById('regMiddleName').value.trim(),
+                    middle_name: NoMiddle.value('regMiddleName', 'regNoMiddle'),
                     barangay: document.getElementById('regBarangay').value.trim(),
                     email: document.getElementById('regEmail').value.trim(),
                     university_email: document.getElementById('regUniEmail').value.trim() || undefined,
@@ -209,7 +210,7 @@ export const AuthModule = {
             }
             if (document.getElementById('udUniEmail')) payload.universityEmail = document.getElementById('udUniEmail').value.trim();
             if (document.getElementById('udMiddleName')) {
-                payload.middleName = document.getElementById('udMiddleName').value.trim();
+                payload.middleName = NoMiddle.value('udMiddleName', 'udNoMiddle');
                 payload.barangay = document.getElementById('udBarangay').value.trim();
             }
 

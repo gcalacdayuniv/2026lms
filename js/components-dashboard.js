@@ -359,7 +359,7 @@ const DashboardUI = {
                         </div>
                         <div class="space-y-2">
                             <div class="ud-card">
-                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Suffix</label>
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Suffix <span class="font-normal text-gray-500">(optional)</span></label>
                                 <input type="text" id="udSuffix" readonly value="${escapeHtml(suffix)}" placeholder="e.g. Jr. (Optional)" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                             <div class="ud-card">
@@ -371,7 +371,9 @@ const DashboardUI = {
                         <div class="space-y-2">
                             <div class="ud-card">
                                 <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Middle Name</label>
-                                <input type="text" id="udMiddleName" readonly required maxlength="60" value="${escapeHtml(user.Middle_Name || '')}" placeholder="N/A if none" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                                <input type="text" id="udMiddleName" readonly ${/^n\/?a$/i.test((user.Middle_Name || '').trim()) ? 'disabled' : 'required'} maxlength="60" value="${/^n\/?a$/i.test((user.Middle_Name || '').trim()) ? '' : escapeHtml(user.Middle_Name || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
+                            
+                                <label class="flex items-center gap-2 mt-1.5 min-h-[44px] text-sm text-gray-700"><input type="checkbox" id="udNoMiddle" data-no-middle data-for="udMiddleName" disabled ${/^n\/?a$/i.test((user.Middle_Name || '').trim()) ? 'checked' : ''} class="w-5 h-5 rounded border-gray-300"> I have no middle name</label>
                             </div>
                             <div class="ud-card">
                                 <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Barangay of Residence</label>
@@ -412,7 +414,7 @@ const DashboardUI = {
                         ` : ''}
                         <div class="space-y-2">
                             <div class="ud-card">
-                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number</label>
+                                <label data-no-float class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-0.5">Contact Number <span class="font-normal text-gray-500">(optional)</span></label>
                                 <input type="text" id="udContact" readonly value="${escapeHtml(user.Contact_Number || '')}" class="ud-field ctl block w-full px-2.5 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-gray-50">
                             </div>
                             <div class="ud-card">
@@ -538,7 +540,7 @@ const DashboardUI = {
                         <input type="text" id="programCode" required class="w-full border border-gray-300 p-2 rounded-md mt-1 focus:ring-2 focus:ring-purple-500 outline-none bg-gray-50 text-sm uppercase" placeholder="e.g. BSCS">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider" for="programName">Full name (shown at registration)</label>
+                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider" for="programName">Full name (optional, shown at registration)</label>
                         <input type="text" id="programName" maxlength="120" class="w-full border border-gray-300 p-2 rounded-md mt-1 focus:ring-2 focus:ring-purple-500 outline-none bg-gray-50 text-sm" style="font-size:16px" placeholder="Bachelor of Science in Accountancy">
                     </div>
 
