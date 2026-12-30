@@ -920,11 +920,28 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     if (!ar || ar.days !== 2 || !ar.warn || !ar.word || !ar.pdf || !ar.pick || !ar.escaped || ar.small.length || ar.sideways) errors.push('accomplishment report screen wrong: ' + JSON.stringify(ar));
     // report details form: one page per person / college-department, Previous and Next
     // the Word and PDF buttons really make a file (a removed helper once broke this)
-    for (const kind of ['docx', 'pdf']) {
+    {
         const dl = page.waitForEvent('download', { timeout: 20000 }).catch(() => null);
-        await page.evaluate((k) => document.querySelector(`#accReportModal [data-acc-make="${k}"][data-acc-unit="U1"]`).click(), kind);
+        await page.evaluate(() => document.querySelector('#accReportModal [data-acc-make="docx"][data-acc-unit="U1"]').click());
         const got = await dl;
-        if (!got || !got.suggestedFilename().endsWith('.' + kind)) errors.push(`report: the ${kind} button did not download a file`);
+        if (!got || !got.suggestedFilename().endsWith('.docx')) errors.push('report: the docx button did not download a file');
+        await page.waitForTimeout(300);
+    }
+    // the PDF opens a "Report is ready" screen first (View in browser / Download), nothing is saved until Download
+    {
+        let early = false; const onDl = () => { early = true; }; page.on('download', onDl);
+        await page.evaluate(() => document.querySelector('#accReportModal [data-acc-make="pdf"][data-acc-unit="U1"]').click());
+        await page.waitForSelector('#accPdfReady', { timeout: 20000 }).catch(() => null);
+        const pr = await page.evaluate(() => { const m = document.getElementById('accPdfReady'); if (!m) return null; const v = m.querySelector('#accPdfView'), d = m.querySelector('#accPdfDownload');
+            return { view: v && v.target === '_blank' && /^blob:/.test(v.href), dl: d && /\.pdf$/.test(d.getAttribute('download')) && /^blob:/.test(d.href), small: [...m.querySelectorAll('a, button')].filter(e => e.getBoundingClientRect().height < 43).length, side: m.scrollWidth > m.clientWidth + 1 }; });
+        await look('report ready');
+        if (!pr || !pr.view || !pr.dl || pr.small || pr.side) errors.push('report ready screen wrong: ' + JSON.stringify(pr));
+        if (early) errors.push('report: the PDF downloaded before the person chose Download');
+        const dl2 = page.waitForEvent('download', { timeout: 20000 }).catch(() => null);
+        await page.evaluate(() => document.getElementById('accPdfDownload').click());
+        const got2 = await dl2; page.off('download', onDl);
+        if (!got2 || !got2.suggestedFilename().endsWith('.pdf')) errors.push('report: Download on the ready screen did not save the pdf');
+        await page.evaluate(() => { const m = document.getElementById('accPdfReady'); if (m) m.querySelector('[data-overlay-close]').click(); });
         await page.waitForTimeout(300);
     }
     await page.evaluate(() => document.getElementById('accDetailsBtn').click()); await page.waitForTimeout(400); await look('report details');

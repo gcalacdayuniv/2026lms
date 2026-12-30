@@ -36,6 +36,29 @@ const download = (blob, name) => {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 
+// The PDF is not saved straight away: this screen lets the person open it in a browser tab first (the phone's own PDF viewer), then Download.
+// "View" is a real link (a tap, so pop-up blockers allow it); the file is only in memory until the screen is closed.
+const showPdf = (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const kb = Math.max(1, Math.round(blob.size / 1024));
+    const dlg = UI.overlay({
+        id: 'accPdfReady', label: 'Report ready', z: 160, padClass: 'p-4',
+        panelClass: 'bg-white rounded-xl shadow-2xl max-w-sm p-5',
+        onClose: () => setTimeout(() => URL.revokeObjectURL(url), 300000),
+        html: `<div class="text-center">
+            <div class="mx-auto w-14 h-14 rounded-full bg-red-100 text-red-700 flex items-center justify-center text-2xl mb-3"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></div>
+            <h3 class="text-lg font-bold text-gray-800">Report is ready</h3>
+            <p class="text-xs text-gray-500 mt-1 break-words">${esc(name)} · ${kb} KB</p>
+            <p class="text-sm text-gray-600 mt-3">Look it over first. Check the dates, topics and screenshots, then download it.</p>
+            <div class="grid gap-2 mt-4">
+                <a id="accPdfView" href="${url}" target="_blank" rel="noopener" class="min-h-[48px] flex items-center justify-center rounded-md bg-blue-700 text-white font-bold"><i class="fa-solid fa-eye mr-2" aria-hidden="true"></i>View in browser</a>
+                <a id="accPdfDownload" href="${url}" download="${esc(name)}" class="min-h-[48px] flex items-center justify-center rounded-md border border-gray-300 bg-white text-gray-800 font-bold"><i class="fa-solid fa-download mr-2" aria-hidden="true"></i>Download</a>
+                <button type="button" data-overlay-close class="min-h-[44px] rounded-md text-sm font-bold text-gray-600">Close</button>
+            </div></div>`
+    });
+    return dlg;
+};
+
 export const AccomplishmentReport = {
     o: null, days: [], courses: [], profile: {}, units: [], draft: null, d: null, opened: false, busy: false, token: 0,
 
@@ -296,8 +319,8 @@ export const AccomplishmentReport = {
                 catch (e) { shots.push(null); }
             }
             if (kind === 'docx') { const { buildDocx } = await import('./accomplishment-docx.js'); download(await buildDocx(model, banner, shots), fileName(name, from, to, 'docx')); }
-            else { const { buildPdf } = await import('./accomplishment-pdf.js'); download(await buildPdf(model, banner, shots), fileName(name, from, to, 'pdf')); }
-            UI.success(shots.some(s => !s) ? 'Report made. Some days have no screenshot.' : 'Report made.');
+            else { const { buildPdf } = await import('./accomplishment-pdf.js'); showPdf(await buildPdf(model, banner, shots), fileName(name, from, to, 'pdf')); }
+            if (kind === 'docx' || shots.some(s => !s)) UI.success(shots.some(s => !s) ? 'Report made. Some days have no screenshot.' : 'Report made.');
         } catch (err) { UI.error(err.message || 'Could not make the report.'); }
         finally { AccomplishmentReport.busy = false; btn.innerHTML = label; AccomplishmentReport.paintSummary(); }
     }
