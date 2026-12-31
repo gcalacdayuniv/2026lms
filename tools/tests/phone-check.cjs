@@ -61,6 +61,11 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { courseId: 'C1', unitId: 'U1', date: '2026-11-02', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetId: 'abc-defg-hij', hasProof: true, topics: [{ contents: 'Networks <b>basics</b>', task: '', output: '' }], attendanceTaken: true },
         { courseId: 'C1', unitId: 'U1', date: '2026-11-09', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetId: '', hasProof: false, topics: [], attendanceTaken: false }] };
     if (p === '/api/class-mode-link') return req.method() === 'POST' ? { success: true, meetId: 'abc-defg-hij' } : { success: true, link: 'https://meet.google.com/abc-defg-hij', meetId: 'abc-defg-hij' };
+    if (p === '/api/inbox-unread') return { success: true, unread: 2, conversations: 1 };
+    if (p === '/api/inbox') return { success: true, unread: 2, conversations: [{ convId: 'V1', classTag: 'IT101', other: { id: 'S1', name: 'Reyes, <b>Ben</b>', avatar: '', role: 'student' }, unread: 2, last: { mine: false, body: 'Good day <i>sir</i>', deleted: false, files: 0, at: '2026-11-30T01:00:00.000Z' } }] };
+    if (p === '/api/message-contacts') return { success: true, contacts: [{ id: 'S1', name: 'Reyes, Ben', avatar: '', role: 'student', classes: ['IT101'] }] };
+    if (p === '/api/conversation') return { success: true, convId: 'V1', classTag: 'IT101', other: { id: 'S1', name: 'Reyes, Ben', avatar: '', role: 'student' }, otherRead: 2, myRead: 0, messages: [{ id: 1, mine: false, body: 'Good day <i>sir</i>', deleted: false, at: '2026-11-30T01:00:00.000Z', files: [{ fileId: 'F1', name: 'work.pdf', mimeType: 'application/pdf', size: 20480 }] }, { id: 2, mine: true, body: 'Hello', deleted: false, at: '2026-11-30T01:05:00.000Z', files: [] }] };
+    if (p === '/api/conversation-read') return { success: true };
     if (p === '/api/lecturer-today') return { success: true, photoRequests: 2, essays: [{ classExamId: 'CE9', courseId: 'C1', code: 'IT101', courseTitle: 'Intro', section: 'BSIT 3-A', examTitle: 'Essay Quiz', pending: 3 }], date: '2026-11-30', classes: [
         { courseId: 'C1', code: 'IT101', title: 'IT Fundamentals 1', section: 'BSIT 3-A', time: '8:00 AM - 10:00 AM', room: 'Rm 2', noClass: false, online: false, attendanceTaken: false, students: 38 },
         { courseId: 'C2', code: 'IT102', title: 'Networks', time: '1:00 PM', room: '', noClass: true, online: false, attendanceTaken: false, students: 30 },
@@ -110,6 +115,21 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         }
     };
     await page.goto(`http://localhost:${PORT}/#dashboard`); await page.waitForTimeout(1500); await look('dashboard');
+    // Messages: envelope badge, inbox list, thread (escaped text, file chip, Seen), 44px targets
+    {
+        const bd = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 1800)); const b = document.getElementById('inboxBadge'); return b && !b.classList.contains('hidden') && b.textContent; });
+        if (bd !== '2') errors.push('messages: envelope badge not shown (' + bd + ')');
+        await page.evaluate(() => document.getElementById('inboxBtn').click()); await page.waitForTimeout(600); await look('inbox');
+        const li = await page.evaluate(() => { const m = document.getElementById('inboxPage'); if (!m) return null; return { rows: m.querySelectorAll('[data-conv]').length, raw: m.innerHTML.includes('<b>Ben') || m.innerHTML.includes('<i>sir'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).map(e => e.id || e.textContent.trim().slice(0, 20)) }; });
+        if (!li || li.rows !== 1 || li.raw || li.small.length) errors.push('messages: inbox list wrong ' + JSON.stringify(li));
+        await page.evaluate(() => document.querySelector('#inboxPage [data-conv]').click()); await page.waitForTimeout(700); await look('thread');
+        const th = await page.evaluate(() => { const m = document.getElementById('inboxPage'); return { bubbles: m.querySelectorAll('[data-msg]').length, file: !!m.querySelector('[data-file]'), seen: m.textContent.includes('Seen'), raw: m.innerHTML.includes('<i>sir'), input16: parseFloat(getComputedStyle(m.querySelector('#inboxText')).fontSize) >= 16, small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 31).map(e => e.id || e.textContent.trim().slice(0, 20)), side: m.scrollWidth > m.clientWidth + 1 }; });
+        if (!th.bubbles || !th.file || !th.seen || th.raw || !th.input16 || th.small.length || th.side) errors.push('messages: thread wrong ' + JSON.stringify(th));
+        await page.evaluate(() => document.querySelector('#inboxPage #inboxBack').click()); await page.waitForTimeout(300);
+        await page.evaluate(() => document.getElementById('inboxNew').click()); await page.waitForTimeout(500); await look('new message');
+        if (!(await page.evaluate(() => !!document.querySelector('#inboxPage [data-contact]')))) errors.push('messages: new message picker shows nobody');
+        await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    }
     // Course card shortcut row: icon above the label, one row of four, tap height >= 44px (a lost stylesheet block once broke this).
     const ca = await page.evaluate(() => { const b = document.querySelector('.card-action.stacked'); if (!b) return null; const cs = getComputedStyle(b); return { dir: cs.flexDirection, h: b.getBoundingClientRect().height }; });
     if (!ca) errors.push('dashboard: no course card shortcut row found');

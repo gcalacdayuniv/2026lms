@@ -27,6 +27,7 @@ import { PracticalGrade } from './course-practical.js';
 import { ActivityCaller } from './course-activity-caller.js';
 import { StudentToday } from './student-today.js';
 import { LecturerToday } from './lecturer-today.js';
+import { Inbox } from './inbox.js';
 import { PracticalReview } from './practical-review.js';
 import { UploadGrading } from './upload-grading.js';
 import { Requirements } from './upload-requirements.js';
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ActivityCaller.init();
     StudentToday.init();
     LecturerToday.init();
+    Inbox.init();
     VersionCheck.init();
     PracticalReview.init();
     UploadGrading.init();

@@ -90,6 +90,16 @@ const PUBLIC = { who: 'public' };
 const LECTURER = { who: 'lecturer' };
 
 export const RULES = {
+    // Messages: any signed-in user; membership of the conversation is checked inside worker/messages.js
+    'GET /api/inbox': { who: 'any' },
+    'GET /api/inbox-unread': { who: 'any' },
+    'GET /api/message-contacts': { who: 'any' },
+    'POST /api/conversation-start': { who: 'any' },
+    'GET /api/conversation': { who: 'any' },
+    'POST /api/message-send': { who: 'any' },
+    'POST /api/conversation-read': { who: 'any' },
+    'POST /api/message-delete': { who: 'any' },
+    'GET /api/message-file': { who: 'any' },
     'POST /api/login': PUBLIC,
     'POST /api/register': PUBLIC,
     'POST /api/forgot-password': PUBLIC,          // always answers the same; rate limited

@@ -286,6 +286,21 @@ export async function ensureCoreIndexes(env) {
     coreIndexesReady = all;
 }
 
+// Messages (inbox): one direct conversation per student-lecturer pair. Class_Tag (not Course_ID, so deleting a class does not sweep the
+// thread) says which class it was started from. Msg_ID is a number so "after this message" and the read pointer are simple comparisons.
+export const ensureMessaging = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Conversations (Conv_ID TEXT PRIMARY KEY, Kind TEXT NOT NULL, Pair_Key TEXT, Class_Tag TEXT, Title TEXT, Created_By TEXT, Created_At TEXT, Last_Message_At TEXT)"),
+        env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_pair ON Conversations (Pair_Key)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Conv_Members (Conv_ID TEXT NOT NULL, User_ID TEXT NOT NULL, Role TEXT DEFAULT 'member', Last_Read_Msg_ID INTEGER DEFAULT 0, Muted INTEGER DEFAULT 0, Joined_At TEXT, PRIMARY KEY (Conv_ID, User_ID))"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_convm_user ON Conv_Members (User_ID)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Messages (Msg_ID INTEGER PRIMARY KEY AUTOINCREMENT, Conv_ID TEXT NOT NULL, Sender_ID TEXT NOT NULL, Body TEXT, Created_At TEXT, Deleted_At TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msg_conv ON Messages (Conv_ID, Msg_ID)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Files (File_ID TEXT PRIMARY KEY, Msg_ID INTEGER NOT NULL, Drive_File_ID TEXT NOT NULL, Name TEXT, Mime TEXT, Size INTEGER)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msgf_msg ON Message_Files (Msg_ID)")
+    ]);
+});
+
 // Registration list (programs): Hidden = 1 keeps a code out of the registration and class drop-downs without deleting it.
 export const ensurePrograms = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Programs (Program_ID TEXT PRIMARY KEY, ProgramCode TEXT NOT NULL)").run();

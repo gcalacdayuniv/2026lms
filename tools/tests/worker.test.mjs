@@ -691,7 +691,7 @@ ok(`all ${routes.size} routes in the source are reachable`, routes.size > 55 && 
 // ---- The feature blocks below live in tools/tests/worker-blocks/*.mjs (run in this order; the database carries over from one to the next).
 // Each gets the harness: call, ok, sql, env, the tokens and the shared fixtures.
 const h = { call, ok, sql, env, L1, l2, s1, U, ce };
-for (const name of ["classes-uploads", "scores-exams", "groups-passwords", "seats-modes-plan", "practicals-bells", "upload-list-requirements", "avatar", "accomplishment", "plan-templates", "course-delete", "programs"]) await (await import(`./worker-blocks/${name}.mjs`)).default(h);
+for (const name of ["classes-uploads", "scores-exams", "groups-passwords", "seats-modes-plan", "practicals-bells", "upload-list-requirements", "avatar", "accomplishment", "plan-templates", "course-delete", "programs", "messages"]) await (await import(`./worker-blocks/${name}.mjs`)).default(h);
 
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASSED');
 process.exit(fail ? 1 : 0);

@@ -165,6 +165,12 @@ When asked to add features, debug, or refactor, you must strictly adhere to the 
 - Do not copy notes when a class is duplicated to another term. Keep notes out of any shared or student-visible export.
 - After any change to these routes, re-test as a student and as a different lecturer: both must be refused.
 
+### Messages: Privacy Rules (must hold for every future change)
+- A conversation is readable only by its members (`worker/messages.js`: every route checks `Conv_Members`). A stranger gets 404, never the thread or a file.
+- A student can start a thread only with a lecturer of a class they are enrolled in (not archived); a lecturer only with a student of their own classes. No student-to-student chats and no lecturer-to-lecturer chats yet. If they stop sharing a class the thread stays readable, sending is refused.
+- Files go to Drive (`Messages/<conversation>`) and are read back only after the membership check; a deleted message hides its text and files.
+- Never name a conversation column `Course_ID` (delete-course would sweep the thread); the class is only a label (`Class_Tag`).
+
 ## Exams Tied to a Course Title
 - An exam's **Course** line (`Exams.Course`, set in the exam builder) ties it to a course title. Such an exam can only be shown and used by classes whose Course Title is the same (ignoring capital letters and extra spaces). An exam with "No course line" can be used by any class.
 - Worker: `EXAM_FITS_CLASS_SQL` / `examFitsTitle` in `worker/worker.js`.
