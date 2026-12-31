@@ -13,6 +13,7 @@ const byId = (id) => document.getElementById(id);
 export const CourseGroups = {
     courseId: null,
     sets: [],
+    chatOn: {},
     setId: 'reporting',
     students: [],          // everyone in the class: { User_ID, Name, Student_Number }
     groups: [],            // [{ gid, name, topic }]
@@ -139,6 +140,15 @@ export const CourseGroups = {
 
     handleChanges: async (e) => {
         if (e.target.id === 'cgSort') { CourseGroups.render(); return; }
+        if (e.target.id === 'cgChatToggle') {
+            const box = e.target, want = box.checked;
+            if (want && !await UI.confirm({ title: 'Switch on group chat', message: 'Students of each group in this set will be able to chat with each other. You will be added as a reader, and the students are told that you can read the chat.', confirmText: 'Switch on' })) { box.checked = false; return; }
+            box.disabled = true;
+            try { await post('/api/group-chat-enable', { courseId: CourseGroups.courseId, setId: CourseGroups.setId, enabled: want }); CourseGroups.chatOn[CourseGroups.setId] = want; UI.success(want ? 'Group chats are on. They show in the Inbox.' : 'Group chats are off. Students can still read them.'); }
+            catch (err) { box.checked = !want; UI.error(err.message); }
+            box.disabled = false;
+            return;
+        }
         if (e.target.id === 'cgSetSelect') {
             CourseGroups.setId = e.target.value;
             await CourseGroups.loadSet();
@@ -212,6 +222,10 @@ export const CourseGroups = {
         byId('cgSetNote').textContent = isReporting
             ? 'The Reporting set is the group shown on the roster and used for reporting topics.'
             : 'Use this set for a different activity. It does not change the Reporting groups.';
+        apiFetch(`/api/group-chat-status?courseId=${CourseGroups.courseId}`).then(d => {
+            CourseGroups.chatOn = Object.fromEntries(d.sets.map(s => [s.setId, s.enabled]));
+            const box = byId('cgChatToggle'); if (box) box.checked = !!CourseGroups.chatOn[CourseGroups.setId];
+        }).catch(() => {});
         try {
             const r = await apiFetch(`/api/group-set?courseId=${CourseGroups.courseId}&setId=${encodeURIComponent(CourseGroups.setId)}&_t=${Date.now()}`);
             CourseGroups.students = [...r.groups.flatMap(g => g.members), ...r.unassigned]
@@ -238,7 +252,7 @@ export const CourseGroups = {
         byId('cgStudents').innerHTML = CourseGroups.sorted().map(s => `
             <tr>
                 <td class="px-3 py-2"><div class="font-bold text-gray-800">${esc(s.Name)}</div><div class="text-[10px] text-gray-500">${esc(s.Student_Number || 'N/A')}${s.Seat_Number ? ` &middot; Seat ${esc(s.Seat_Number)}` : ''}</div></td>
-                <td class="px-3 py-2"><select class="cg-assign w-full px-2 py-1.5 border border-gray-300 rounded text-sm bg-gray-50" data-id="${esc(s.User_ID)}"></select></td>
+                <td class="px-3 py-2"><select class="cg-assign w-full px-2 py-1.5 border border-gray-300 rounded text-sm bg-gray-50" data-id="${esc(s.User_ID)}" aria-label="Group of ${esc(s.Name)}"></select></td>
             </tr>`).join('');
         CourseGroups.renderAssignOptions();
     },

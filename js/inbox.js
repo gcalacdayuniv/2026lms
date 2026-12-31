@@ -11,14 +11,16 @@ import { Bulletin } from './bulletin.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
-const state = { o: null, view: 'list', convId: null, timer: null, badgeTimer: null, lastId: 0, pending: [], contacts: [], sending: false };
+const state = { kind: 'direct', o: null, view: 'list', convId: null, timer: null, badgeTimer: null, lastId: 0, pending: [], contacts: [], sending: false };
 
 const when = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : ''; };
 const day = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }) : ''; };
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const initials = (name) => esc((String(name).split(',').pop().trim()[0] || '?').toUpperCase());
 const shortName = (name) => { const p = String(name || '').split(','); return p.length > 1 ? `${p[1].trim()} ${p[0].trim()}` : String(name || ''); };
-const avatar = (p, size = 'w-11 h-11') => p.avatar
+const avatar = (p, size = 'w-11 h-11') => p.role === 'group'
+    ? `<span aria-hidden="true" class="${size} rounded-full bg-violet-100 text-violet-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-group"></i></span>`
+    : p.avatar
     ? `<img src="${esc(p.avatar)}" alt="" class="${size} rounded-full object-cover shrink-0" referrerpolicy="no-referrer">`
     : `<span aria-hidden="true" class="${size} rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0">${initials(p.name)}</span>`;
 
@@ -69,7 +71,7 @@ const showList = async (tab = 'messages') => {
             const l = c.last;
             const line = !l ? 'No messages yet' : l.deleted ? 'Message deleted' : `${l.mine ? 'You: ' : ''}${esc(l.body) || (l.files ? `<i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${l.files} file${l.files > 1 ? 's' : ''}` : '')}`;
             return `<li><button type="button" data-conv="${esc(c.convId)}" class="w-full text-left flex items-center gap-3 py-3 px-1 min-h-[64px] hover:bg-gray-50">
-                ${avatar(c.other)}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-bold text-gray-800 truncate ${c.unread ? '' : 'font-semibold'}">${esc(shortName(c.other.name))}</span>${c.classTag ? `<span class="text-[11px] text-gray-500 shrink-0">${esc(c.classTag)}</span>` : ''}<span class="ml-auto text-[11px] text-gray-500 shrink-0">${l ? esc(when(l.at)) : ''}</span></span>
+                ${avatar(c.other)}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-bold text-gray-800 truncate ${c.unread ? '' : 'font-semibold'}">${esc(shortName(c.other.name))}</span>${c.classTag ? `<span class="text-[11px] text-gray-600 truncate shrink min-w-0">${esc(c.classTag)}${c.observer ? ' - observing' : ''}${c.left ? ' - left' : ''}</span>` : ''}<span class="ml-auto text-[11px] text-gray-500 shrink-0">${l ? esc(when(l.at)) : ''}</span></span>
                 <span class="block text-sm truncate ${c.unread ? 'text-gray-900 font-semibold' : 'text-gray-600'}">${line}</span></span>
                 ${c.unread ? `<span class="min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-xs font-black flex items-center justify-center" aria-label="${c.unread} unread">${c.unread}</span>` : ''}
             </button></li>`;
@@ -100,11 +102,12 @@ const showPicker = async () => {
 };
 
 const bubble = (m) => {
+    if (m.system) return `<p class="text-center my-2" data-msg="${m.id}"><span class="inline-block px-3 py-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-700">${esc(m.body)}</span></p>`;
     const files = m.files.map(f => `<button type="button" data-file="${esc(f.fileId)}" data-name="${esc(f.name)}" class="flex items-center gap-2 mt-1 px-2 min-h-[44px] rounded-lg ${m.mine ? 'bg-blue-700' : 'bg-white border border-gray-200'} text-left max-w-full"><i class="fa-solid fa-file shrink-0" aria-hidden="true"></i><span class="min-w-0"><span class="block text-sm font-semibold truncate">${esc(f.name)}</span><span class="block text-[11px] opacity-80">${kb(f.size || 0)} - tap to download</span></span></button>`).join('');
     const body = m.deleted ? '<span class="italic opacity-80">Message deleted</span>' : (m.body ? `<span class="whitespace-pre-wrap break-words">${esc(m.body)}</span>` : '');
     return `<div class="flex ${m.mine ? 'justify-end' : 'justify-start'} mb-2" data-msg="${m.id}">
         <div class="max-w-[85%] rounded-2xl px-3 py-2 ${m.mine ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-100 text-gray-900 rounded-bl-sm'}">
-            ${body}${files}
+            ${state.kind === 'group' && !m.mine && m.senderName ? `<span class="block text-xs font-bold text-violet-800 mb-0.5">${esc(shortName(m.senderName))}</span>` : ''}${body}${files}
             <div class="flex items-center gap-2 mt-1 text-[11px] ${m.mine ? 'text-white' : 'text-gray-700'}"><span>${esc(when(m.at))}</span>${m.mine && !m.deleted ? `<span data-seen="${m.id}"></span><button type="button" data-del="${m.id}" aria-label="Delete this message" class="ml-auto min-w-[32px] min-h-[32px] -my-1.5 -mr-1 opacity-80 hover:opacity-100"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}</div>
         </div></div>`;
 };
@@ -150,18 +153,34 @@ const fetchThread = async (initial) => {
     if (id !== state.convId || state.view !== 'thread') return;
     if (initial) {
         state.lastId = 0;
+        state.kind = d.kind === 'group' ? 'group' : 'direct';
         const hd = q('#inboxHdr');
-        if (hd) hd.innerHTML = header(esc(shortName(d.other.name)), { avatar: d.other, text: `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list');
+        const group = state.kind === 'group';
+        if (hd) hd.innerHTML = header(esc(group ? d.other.name : shortName(d.other.name)), { avatar: d.other, text: group ? `${d.members.length} students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list');
+        const banner = q('#inboxBanner'), foot = q('#inboxFoot'), form = q('#inboxForm');
+        if (group && banner) {
+            banner.classList.remove('hidden');
+            banner.textContent = d.myRole === 'observer' ? 'You are reading this chat. The students can see that you can read it.' : 'Your lecturer can read this chat.';
+        }
+        const readOnly = group && (d.myRole === 'observer' || d.left);
+        if (form) form.classList.toggle('hidden', readOnly);
+        if (foot) {
+            foot.classList.toggle('hidden', !readOnly);
+            foot.innerHTML = d.left ? '<p class="text-sm text-gray-600 py-2">You are no longer in this group. You can read what was said before you left.</p>'
+                : readOnly ? '<button type="button" id="inboxJoin" class="min-h-[44px] px-4 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm">Join chat to write</button>' : '';
+        }
     }
     appendMessages(d.messages, d.otherRead, initial);
     if (d.messages.some(m => !m.mine && m.id > d.myRead)) { apiPost('/api/conversation-read', { convId: id }).then(pollBadge).catch(() => {}); }
 };
 
 const openThread = async (convId) => {
-    state.view = 'thread'; state.convId = convId; state.pending = []; state.lastId = 0; stopTimer();
+    state.view = 'thread'; state.kind = 'direct'; state.convId = convId; state.pending = []; state.lastId = 0; stopTimer();
     state.o.panel.innerHTML = `<div id="inboxHdr">${header('Message', null, 'list')}</div>
+        <p id="inboxBanner" class="hidden mb-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 shrink-0"></p>
         <div id="inboxThread" class="flex-1 overflow-y-auto px-1" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
         <div id="inboxPending" class="hidden flex flex-wrap gap-2 pt-2 shrink-0"></div>
+        <div id="inboxFoot" class="hidden pt-2 shrink-0 border-t mt-2 text-center"></div>
         <form id="inboxForm" class="flex items-end gap-2 pt-2 shrink-0 border-t mt-2">
             <input id="inboxFile" type="file" multiple accept="${ACCEPT}" class="hidden">
             <button type="button" id="inboxAttach" aria-label="Attach a file" class="min-w-[44px] min-h-[44px] rounded-full text-gray-600 hover:bg-gray-100"><i class="fa-solid fa-paperclip text-lg" aria-hidden="true"></i></button>
@@ -209,6 +228,8 @@ export const Inbox = {
             const tab = t.closest('[data-tab]');
             if (tab) return showList(tab.dataset.tab);
             if (t.closest('#inboxNew')) return showPicker();
+            const join = t.closest('#inboxJoin');
+            if (join) { join.disabled = true; try { await apiPost('/api/group-chat-join', { convId: state.convId }); await openThread(state.convId); } catch (err) { join.disabled = false; UI.error(err.message); } return; }
             if (t.closest('#inboxRetry')) return showList();
             const conv = t.closest('[data-conv]');
             if (conv) return openThread(conv.dataset.conv);

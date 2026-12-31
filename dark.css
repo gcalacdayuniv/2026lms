@@ -118,6 +118,7 @@ html[data-theme="dark"] .hover\:bg-teal-50:hover, html[data-theme="dark"] .hover
 html[data-theme="dark"] .border-teal-100, html[data-theme="dark"] .border-teal-200 { border-color: rgba(20,184,166,.3); }
 html[data-theme="dark"] .border-teal-300 { border-color: rgba(20,184,166,.5); }
 html[data-theme="dark"] .text-teal-500, html[data-theme="dark"] .text-teal-600, html[data-theme="dark"] .text-teal-700 { color: #2dd4bf; }
+html[data-theme="dark"] .text-violet-700, html[data-theme="dark"] .text-violet-800 { color: #c4b5fd; }
 html[data-theme="dark"] .text-teal-800, html[data-theme="dark"] .text-teal-900 { color: #5eead4; }
 html[data-theme="dark"] .bg-sky-50 { background-color: rgba(14,165,233,.12); }
 html[data-theme="dark"] .bg-sky-100 { background-color: rgba(14,165,233,.2); }

@@ -157,12 +157,16 @@ export const ClassUI = {
                         <button type="button" id="cgRenameSetBtn" class="hidden px-3 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded text-xs font-bold">Rename</button>
                         <button type="button" id="cgDeleteSetBtn" class="hidden px-3 py-2 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded text-xs font-bold"><i class="fa-solid fa-trash"></i></button>
                     </div>
-                    <p id="cgSetNote" class="text-[11px] text-gray-500 mb-3"></p>
+                    <p id="cgSetNote" class="text-[11px] text-gray-500 mb-2"></p>
+                    <label class="flex items-start gap-3 mb-3 p-2 bg-gray-50 border border-gray-200 rounded min-h-[44px] cursor-pointer">
+                        <input type="checkbox" id="cgChatToggle" class="w-5 h-5 mt-0.5 shrink-0">
+                        <span class="text-sm text-gray-800"><span class="font-bold">Group chat</span> for each group of this set<span id="cgChatNote" class="block text-[11px] text-gray-600">Students of a group can chat. You read along and students are told so; tap Join chat in a chat to write.</span></span>
+                    </label>
                     <div class="flex flex-wrap items-center gap-2 mb-3 p-2 bg-gray-50 border border-gray-200 rounded">
                         <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Random split into</span>
                         <input type="number" id="cgSplitCount" min="1" value="4" class="w-16 px-2 py-1.5 border border-gray-300 rounded text-sm text-center" aria-label="Number of groups">
                         <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">groups</span>
-                        <button type="button" id="cgSplitBtn" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-bold"><i class="fa-solid fa-shuffle mr-1"></i>Split</button>
+                        <button type="button" id="cgSplitBtn" class="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded text-xs font-bold"><i class="fa-solid fa-shuffle mr-1"></i>Split</button>
                         <button type="button" id="cgClearBtn" class="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded text-xs font-bold">Clear all</button>
                     </div>
                     <div id="cgGroups" class="mb-2"></div>

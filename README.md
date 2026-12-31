@@ -172,6 +172,7 @@ When asked to add features, debug, or refactor, you must strictly adhere to the 
 - A conversation is readable only by its members (`worker/messages.js`: every route checks `Conv_Members`). A stranger gets 404, never the thread or a file.
 - A student can start a thread only with a lecturer of a class they are enrolled in (not archived); a lecturer only with a student of their own classes. No student-to-student chats and no lecturer-to-lecturer chats yet. If they stop sharing a class the thread stays readable, sending is refused.
 - Files go to Drive (`Messages/<conversation>`) and are read back only after the membership check; a deleted message hides its text and files.
+- Group chats (`worker/group-chats.js`): only the lecturer of the class switches them on; the lecturer is always a visible observer (students see "Your lecturer can read this chat"; the lecturer cannot write until "Join chat", which posts a line everyone sees). A student who leaves the group reads only what was said while in it and cannot write. No hidden reading, ever.
 - Bulletin posts (`worker/announcements.js`) are readable only by students of the targeted class (or of the author's classes for "all my classes") and by the author; only the author posts, pins or deletes. Files are read back after that check.
 - Never name a conversation column `Course_ID` (delete-course would sweep the thread); the class is only a label (`Class_Tag`).
 

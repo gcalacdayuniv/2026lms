@@ -297,8 +297,17 @@ export const ensureMessaging = once(async (env) => {
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Messages (Msg_ID INTEGER PRIMARY KEY AUTOINCREMENT, Conv_ID TEXT NOT NULL, Sender_ID TEXT NOT NULL, Body TEXT, Created_At TEXT, Deleted_At TEXT)"),
         env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msg_conv ON Messages (Conv_ID, Msg_ID)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Files (File_ID TEXT PRIMARY KEY, Msg_ID INTEGER NOT NULL, Drive_File_ID TEXT NOT NULL, Name TEXT, Mime TEXT, Size INTEGER)"),
-        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msgf_msg ON Message_Files (Msg_ID)")
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msgf_msg ON Message_Files (Msg_ID)"),
+        // Group chats (phase 3): switched on per group set; Course_ID here is swept when the class is deleted.
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Group_Chats_On (Course_ID TEXT NOT NULL, Set_ID TEXT NOT NULL, Enabled_At TEXT, PRIMARY KEY (Course_ID, Set_ID))")
     ]);
+    for (const sqlText of [
+        "ALTER TABLE Conversations ADD COLUMN Group_Key TEXT", "ALTER TABLE Conversations ADD COLUMN Set_ID TEXT", "ALTER TABLE Conversations ADD COLUMN Group_Name TEXT",
+        "ALTER TABLE Conversations ADD COLUMN Grp_Course TEXT", "ALTER TABLE Conv_Members ADD COLUMN Left_At TEXT", "ALTER TABLE Messages ADD COLUMN Kind TEXT"
+    ]) {
+        try { await env.DB.prepare(sqlText).run(); } catch (err) { if (!/duplicate column/i.test(String(err && err.message))) throw err; }
+    }
+    await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_groupkey ON Conversations (Group_Key)").run();
 });
 
 // Bulletin: one-way posts. Course_ID null = all of the author's classes (a class-specific post is swept by delete-course through Course_ID).

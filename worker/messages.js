@@ -15,6 +15,8 @@ import { json } from './http.js';
 import { callGas } from './gas.js';
 import { isLecturerRole } from './roles.js';
 import { bulletinUnread } from './announcements.js';
+import { syncGroupChatsFor } from './group-chats.js';
+import { setRows } from './groups.js';
 import { ensureMessaging, ensureCourseRoom } from './schema.js';
 
 const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file']);
@@ -62,17 +64,23 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
          WHERE en.Student_ID = ? AND c.Lecturer_ID = ? AND COALESCE(c.Archived, 0) = 0 ORDER BY c.CourseCode`).bind(studentId, lecturerId).all()).results || [];
 
     const memberOf = async (convId) => {
-        const m = await env.DB.prepare("SELECT Last_Read_Msg_ID FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(String(convId || ''), me).first();
+        const m = await env.DB.prepare("SELECT Last_Read_Msg_ID, Role, Left_At FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(String(convId || ''), me).first();
         if (!m) return null;
-        return env.DB.prepare("SELECT * FROM Conversations WHERE Conv_ID = ?").bind(String(convId)).first();
+        const c = await env.DB.prepare("SELECT * FROM Conversations WHERE Conv_ID = ?").bind(String(convId)).first();
+        if (c) { c._role = m.Role || 'member'; c._left = m.Left_At || null; }
+        return c;
     };
-    const otherOf = async (convId) => {
+    const groupShape = (c) => ({ id: '', name: c.Title || c.Group_Name || 'Group', avatar: '', role: 'group' });
+    const otherOf = async (convId, c) => {
+        if (c && c.Kind === 'group') return groupShape(c);
         const o = await env.DB.prepare("SELECT u.User_ID, u.Name, u.Avatar, u.role FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.User_ID <> ?").bind(convId, me).first();
         return o ? shape(o) : { id: '', name: 'Unknown', avatar: '', role: 'student' };
     };
     const unreadCounts = async () => (await env.DB.prepare(
         `SELECT m.Conv_ID, COUNT(*) AS N FROM Conv_Members cm JOIN Messages m ON m.Conv_ID = cm.Conv_ID AND m.Msg_ID > cm.Last_Read_Msg_ID AND m.Sender_ID <> ? AND m.Deleted_At IS NULL
-         WHERE cm.User_ID = ? GROUP BY m.Conv_ID`).bind(me, me).all()).results || [];
+         WHERE cm.User_ID = ? AND cm.Role <> 'observer' AND cm.Left_At IS NULL GROUP BY m.Conv_ID`).bind(me, me).all()).results || [];
+
+    if (request.method === 'GET' && (path === '/api/inbox-unread' || path === '/api/inbox')) await syncGroupChatsFor(env, user);
 
     if (request.method === 'GET' && path === '/api/inbox-unread') {
         const rows = await unreadCounts();
@@ -83,13 +91,13 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
 
     if (request.method === 'GET' && path === '/api/inbox') {
         const convs = (await env.DB.prepare(
-            `SELECT c.Conv_ID, c.Class_Tag, c.Last_Message_At FROM Conv_Members cm JOIN Conversations c ON c.Conv_ID = cm.Conv_ID WHERE cm.User_ID = ? ORDER BY COALESCE(c.Last_Message_At, c.Created_At) DESC LIMIT 200`).bind(me).all()).results || [];
+            `SELECT c.Conv_ID, c.Class_Tag, c.Kind, c.Title, c.Group_Name, c.Last_Message_At, cm.Role AS MyRole, cm.Left_At FROM Conv_Members cm JOIN Conversations c ON c.Conv_ID = cm.Conv_ID WHERE cm.User_ID = ? ORDER BY COALESCE(c.Last_Message_At, c.Created_At) DESC LIMIT 200`).bind(me).all()).results || [];
         const unread = new Map((await unreadCounts()).map(r => [r.Conv_ID, r.N]));
         const out = [];
         for (const c of convs) {
             const last = await env.DB.prepare("SELECT Msg_ID, Sender_ID, Body, Created_At, Deleted_At, (SELECT COUNT(*) FROM Message_Files f WHERE f.Msg_ID = Messages.Msg_ID) AS Files FROM Messages WHERE Conv_ID = ? ORDER BY Msg_ID DESC LIMIT 1").bind(c.Conv_ID).first();
             out.push({
-                convId: c.Conv_ID, classTag: c.Class_Tag || '', other: await otherOf(c.Conv_ID), unread: unread.get(c.Conv_ID) || 0,
+                convId: c.Conv_ID, classTag: c.Class_Tag || '', other: await otherOf(c.Conv_ID, c), kind: c.Kind === 'group' ? 'group' : 'direct', observer: c.MyRole === 'observer', left: !!c.Left_At, unread: unread.get(c.Conv_ID) || 0,
                 last: last ? { mine: last.Sender_ID === me, body: last.Deleted_At ? '' : clean(last.Body, 140), deleted: !!last.Deleted_At, files: last.Files || 0, at: last.Created_At } : null
             });
         }
@@ -138,16 +146,23 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const conv = await memberOf(q.get('convId'));
         if (!conv) return json(corsHeaders, { error: 'Conversation not found.' }, 404);
         const after = Number(q.get('after')) || 0;
+        const upTo = conv._left || '9999';   // someone who left the group reads only up to the day they left
         const rows = after
-            ? (await env.DB.prepare("SELECT * FROM Messages WHERE Conv_ID = ? AND Msg_ID > ? ORDER BY Msg_ID ASC LIMIT 200").bind(conv.Conv_ID, after).all()).results || []
-            : ((await env.DB.prepare("SELECT * FROM Messages WHERE Conv_ID = ? ORDER BY Msg_ID DESC LIMIT ?").bind(conv.Conv_ID, PAGE).all()).results || []).reverse();
+            ? (await env.DB.prepare("SELECT * FROM Messages WHERE Conv_ID = ? AND Msg_ID > ? AND Created_At <= ? ORDER BY Msg_ID ASC LIMIT 200").bind(conv.Conv_ID, after, upTo).all()).results || []
+            : ((await env.DB.prepare("SELECT * FROM Messages WHERE Conv_ID = ? AND Created_At <= ? ORDER BY Msg_ID DESC LIMIT ?").bind(conv.Conv_ID, upTo, PAGE).all()).results || []).reverse();
+        const isGroup = conv.Kind === 'group';
+        const senders = new Map();
+        if (isGroup) for (const id of new Set(rows.map(r => r.Sender_ID))) senders.set(id, (await env.DB.prepare("SELECT Name FROM Users WHERE User_ID = ?").bind(id).first() || {}).Name || '');
+        const members = isGroup ? ((await env.DB.prepare("SELECT u.Name FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Role = 'member' AND m.Left_At IS NULL ORDER BY u.Name").bind(conv.Conv_ID).all()).results || []).map(r => r.Name) : [];
         const ids = rows.map(r => r.Msg_ID);
         const files = ids.length ? ((await env.DB.prepare(`SELECT File_ID, Msg_ID, Name, Mime, Size FROM Message_Files WHERE Msg_ID IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
         const otherRead = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ?").bind(conv.Conv_ID, me).first();
         const mine = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, me).first();
         return json(corsHeaders, {
-            success: true, convId: conv.Conv_ID, classTag: conv.Class_Tag || '', other: await otherOf(conv.Conv_ID), otherRead: otherRead ? otherRead.r : 0, myRead: mine ? mine.r : 0,
+            success: true, convId: conv.Conv_ID, classTag: conv.Class_Tag || '', other: await otherOf(conv.Conv_ID, conv), otherRead: isGroup ? 0 : (otherRead ? otherRead.r : 0), myRead: mine ? mine.r : 0,
+            kind: isGroup ? 'group' : 'direct', myRole: conv._role, left: !!conv._left, members,
             messages: rows.map(r => ({
+                system: r.Kind === 'system', senderName: isGroup ? (senders.get(r.Sender_ID) || '') : '',
                 id: r.Msg_ID, mine: r.Sender_ID === me, body: r.Deleted_At ? '' : (r.Body || ''), deleted: !!r.Deleted_At, at: r.Created_At,
                 files: r.Deleted_At ? [] : files.filter(f => f.Msg_ID === r.Msg_ID).map(f => ({ fileId: f.File_ID, name: f.Name, mimeType: f.Mime, size: f.Size }))
             }))
@@ -166,11 +181,19 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
             if (typeof f.base64 !== 'string' || f.base64.length < 4 || f.base64.length > MAX_B64) return json(corsHeaders, { error: 'Each file must be 4 MB or smaller.' }, 400);
             if (!FILE_TYPES.test(clean(f.name, 120))) return json(corsHeaders, { error: 'That file type is not allowed. Use an image, PDF, Office file, CSV, TXT or ZIP.' }, 400);
         }
-        // the two people must still share a class
-        const other = await otherOf(conv.Conv_ID);
         const meRow = await person(me);
         const lecturerSide = isLecturerRow(meRow);
+        if (conv.Kind === 'group') {
+            // a group chat: I must be a member (not the silent observer, not someone who left), the chat must be on, and I must still be in the group
+            if (conv._role !== 'member' || conv._left) return json(corsHeaders, { error: conv._role === 'observer' ? 'You are only reading this chat. Tap "Join chat" to write.' : 'You are no longer in this group, so you cannot send a message.' }, 403);
+            const on = await env.DB.prepare("SELECT 1 AS x FROM Group_Chats_On WHERE Course_ID = ? AND Set_ID = ?").bind(conv.Grp_Course, conv.Set_ID).first();
+            const course = await env.DB.prepare("SELECT Lecturer_ID FROM Courses WHERE Course_ID = ? AND COALESCE(Archived, 0) = 0").bind(conv.Grp_Course).first();
+            const inGroup = lecturerSide ? !!course && course.Lecturer_ID === me : (await setRows(env, conv.Grp_Course, conv.Set_ID)).some(r => r.Student_ID === me && r.Group_Name === conv.Group_Name);
+            if (!on || !course || !inGroup) return json(corsHeaders, { error: 'This group chat is closed, so you cannot send a message. You can still read it.' }, 403);
+        } else {
+        const other = await otherOf(conv.Conv_ID, conv);
         if (!(await sharedClasses(lecturerSide ? other.id : me, lecturerSide ? me : other.id)).length) return json(corsHeaders, { error: 'You no longer share a class with this person, so you cannot send a message. You can still read the thread.' }, 403);
+        }
         const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM Messages WHERE Sender_ID = ? AND Created_At > ?").bind(me, new Date(Date.now() - 60000).toISOString()).first();
         if (recent.n >= PER_MINUTE) return json(corsHeaders, { error: 'You are sending too fast. Wait a moment.' }, 429);
 
@@ -200,7 +223,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
     }
 
     if (request.method === 'POST' && path === '/api/message-delete') {
-        const m = await env.DB.prepare("SELECT Msg_ID, Conv_ID, Sender_ID FROM Messages WHERE Msg_ID = ?").bind(Number(body.msgId) || 0).first();
+        const m = await env.DB.prepare("SELECT Msg_ID, Conv_ID, Sender_ID FROM Messages WHERE Msg_ID = ? AND Kind IS NULL").bind(Number(body.msgId) || 0).first();
         if (!m || m.Sender_ID !== me || !(await memberOf(m.Conv_ID))) return json(corsHeaders, { error: 'You can only delete your own messages.' }, 403);
         await env.DB.prepare("UPDATE Messages SET Deleted_At = ?, Body = NULL WHERE Msg_ID = ?").bind(now, m.Msg_ID).run();
         return json(corsHeaders, { success: true });

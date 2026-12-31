@@ -106,6 +106,7 @@ export const RULES = {
     'POST /api/announcement-pin': { who: 'any' },
     'POST /api/announcement-delete': { who: 'any' },
     'GET /api/announcement-file': { who: 'any' },
+    // group-chat-status / -enable / -join are lecturer-only (not listed); the class is owner-checked by the gate
     'POST /api/login': PUBLIC,
     'POST /api/register': PUBLIC,
     'POST /api/forgot-password': PUBLIC,          // always answers the same; rate limited
