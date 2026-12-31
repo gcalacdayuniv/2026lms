@@ -1603,3 +1603,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Code:** `worker/announcements.js`, `ensureBulletin`, `RULES` (`who: 'any'`, role checked in the handler), `js/bulletin.js`, `js/file-save.js`; file checks shared with messages (`checkFiles`/`storeFiles` in `worker/messages.js`).
 - **Tests:** `tools/tests/worker-blocks/bulletin.mjs`; phone-check opens the tab and the form.
 - **Deploy:** Worker + site files. No secrets, no Apps Script change.
+
+## No iPhone zoom into fields (v290)
+- **Why:** iPhone Safari zooms the page into any field under 16px. Fields were already 16px under 768px wide; the rule now also covers touch devices and widths up to 1024px (landscape phones, tablets) with `!important`, so no Tailwind `text-sm`/`text-xs` class can shrink a field.
+- **Guard:** `js/ios-zoom-guard.js` (iOS only): if the page is still zoomed after a field loses focus, it snaps back to 100% for a moment (maximum-scale=1, then restored) so pinch-zoom still works.
+- **Test:** phone-check scans every visible field on every screen it opens and reports any under 16px ("Fields under 16px: none"). Standing rule added to README.
+- **Deploy:** site files only. Not verified on a real iPhone: if the zoom still happens, tell me which field and Safari or the installed app.

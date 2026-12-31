@@ -165,6 +165,9 @@ When asked to add features, debug, or refactor, you must strictly adhere to the 
 - Do not copy notes when a class is duplicated to another term. Keep notes out of any shared or student-visible export.
 - After any change to these routes, re-test as a student and as a different lecturer: both must be refused.
 
+### Standing rule: no iPhone zoom into fields
+- Every text field, select and textarea must render at 16px or more on phones and tablets (`styles.css`, `!important`, up to 1024px wide and on touch devices). Do not set a smaller font on a field; `phone-check` fails on any visible field under 16px.
+
 ### Messages: Privacy Rules (must hold for every future change)
 - A conversation is readable only by its members (`worker/messages.js`: every route checks `Conv_Members`). A stranger gets 404, never the thread or a file.
 - A student can start a thread only with a lecturer of a class they are enrolled in (not archived); a lecturer only with a student of their own classes. No student-to-student chats and no lecturer-to-lecturer chats yet. If they stop sharing a class the thread stays readable, sending is refused.

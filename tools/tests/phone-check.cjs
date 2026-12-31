@@ -102,9 +102,12 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         return r.abort();
     });
     const seen = new Set(), overflow = [];
-    const axeFound = [];
+    const axeFound = [], zoomFound = [];
     const look = async (name) => {
         (await page.evaluate(() => [...new Set([...document.querySelectorAll('[class]')].flatMap(e => String(e.getAttribute('class')).split(/\s+/)).filter(Boolean))])).forEach(c => seen.add(c));
+        // iPhone zooms the page into any text field under 16px: no visible field may be smaller
+        const tiny = await page.evaluate(() => [...document.querySelectorAll('input, select, textarea')].filter(e => !/^(checkbox|radio|file|range|color|hidden|button|submit|reset|image)$/.test(e.type) && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => (e.id || e.name || e.className || e.tagName).toString().slice(0, 40) + ' ' + getComputedStyle(e).fontSize));
+        tiny.forEach(t => { const m = name + ': field under 16px (iPhone zoom) ' + t; if (!zoomFound.includes(m)) zoomFound.push(m); });
         const ox = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (ox > 1) overflow.push(name + ' (' + ox + ' px)');
         if (process.env.AXE_PATH) {   // optional accessibility scan: AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs
@@ -1033,6 +1036,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     console.log(missingTw.length ? 'Tailwind classes missing from tailwind.css (run sh tools/build-css.sh):\n  ' + missingTw.join('\n  ') : 'Tailwind classes missing: none');
     console.log(overflow.length ? 'Sideways scrolling: ' + overflow.join(', ') : 'Sideways scrolling: none');
     console.log(errors.length ? 'Script errors:\n  ' + [...new Set(errors)].join('\n  ') : 'Script errors: none');
+    console.log(zoomFound.length ? 'Fields under 16px (iPhone zooms into them):\n  ' + zoomFound.join('\n  ') : 'Fields under 16px: none');
     if (process.env.AXE_PATH) console.log(axeFound.length ? 'Accessibility (serious/critical):\n  ' + [...new Set(axeFound)].join('\n  ') : 'Accessibility (serious/critical): none');
     // Version check: a newer sw.js on the server shows the banner; with work in progress it waits, otherwise the app reloads itself.
     await page.route('**/sw.js*', r => r.fulfill({ contentType: 'text/javascript', body: "const CACHE = 'portal-shell-v9999';" }));
