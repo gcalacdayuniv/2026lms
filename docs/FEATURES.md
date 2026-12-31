@@ -1596,3 +1596,10 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Code:** `worker/messages.js`, `ensureMessaging` (`worker/schema.js`), `RULES` entries (`who: 'any'`, membership checked in the handler), `js/inbox.js`, envelope in `components-dashboard.js`. Class tag column is `Class_Tag` (not `Course_ID`) so delete-course leaves threads alone.
 - **Tests:** `tools/tests/worker-blocks/messages.mjs`; phone-check opens the inbox, a thread and the picker.
 - **Deploy:** Worker + site files. No secrets, no Apps Script change (uses the existing upload/read actions).
+
+## Messages, phase 2: Bulletin (v289)
+- **What:** a Bulletin tab in the Inbox. A lecturer posts an announcement (title, text, one class or all own classes, pin, "Hide after" date, up to 3 files) and sees "Seen by N of M", can pin/unpin and delete. A student sees read-only posts for their classes, pinned first, with "New" chips; opening the tab marks them read. The envelope badge = unread messages + unseen posts (`/api/inbox-unread` returns `messages` and `bulletin`).
+- **Rules:** students never post; a class post shows only to students enrolled in that (non-archived) class; "all my classes" to students of the author's non-archived classes; expired and deleted posts disappear for students; only the author changes a post; files read back after the visibility check. Class posts carry `Course_ID`, so delete-course removes them (their `Ann_Reads`/`Ann_Files` rows and Drive files stay: known small leftover).
+- **Code:** `worker/announcements.js`, `ensureBulletin`, `RULES` (`who: 'any'`, role checked in the handler), `js/bulletin.js`, `js/file-save.js`; file checks shared with messages (`checkFiles`/`storeFiles` in `worker/messages.js`).
+- **Tests:** `tools/tests/worker-blocks/bulletin.mjs`; phone-check opens the tab and the form.
+- **Deploy:** Worker + site files. No secrets, no Apps Script change.

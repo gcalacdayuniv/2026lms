@@ -6,6 +6,8 @@ import { escapeHtml as esc } from './html-utils.js';
 import { UI } from './ui-feedback.js';
 import { emptyState } from './empty-state.js';
 import { AppState, apiFetch, apiPost, fileToBase64 } from './globals.js';
+import { saveFromApi } from './file-save.js';
+import { Bulletin } from './bulletin.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
@@ -43,15 +45,24 @@ const header = (title, sub, back) => `<div class="flex items-center gap-3 mb-3 b
         <i class="fa-solid fa-arrow-left text-xl ${back === 'list' ? '' : 'sm:hidden'}" aria-hidden="true"></i>${back === 'list' ? '' : '<i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>'}
     </button></div>`;
 
-const showList = async () => {
+const showList = async (tab = 'messages') => {
     state.view = 'list'; state.convId = null; stopTimer();
     const p = state.o.panel;
-    p.innerHTML = `${header('<i class="fa-solid fa-envelope text-blue-600 mr-2" aria-hidden="true"></i>Messages', null, 'close')}
-        <button type="button" id="inboxNew" class="w-full min-h-[44px] mb-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm"><i class="fa-solid fa-pen-to-square mr-2" aria-hidden="true"></i>New message</button>
+    const tabBtn = (id, key, label) => `<button type="button" role="tab" id="${id}" data-tab="${key}" aria-selected="${tab === key}" class="flex-1 min-h-[44px] text-sm font-bold border-b-2 ${tab === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600'}">${label}<span data-tab-badge="${key}" class="hidden ml-1.5 min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-black leading-5 inline-block text-center align-middle"></span></button>`;
+    p.innerHTML = `${header('<i class="fa-solid fa-envelope text-blue-600 mr-2" aria-hidden="true"></i>Inbox', null, 'close')}
+        <div role="tablist" aria-label="Inbox sections" class="flex mb-3 border-b border-gray-200 shrink-0">${tabBtn('inboxTabMsg', 'messages', 'Messages')}${tabBtn('inboxTabBul', 'bulletin', 'Bulletin')}</div>
+        <div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
+    apiFetch('/api/inbox-unread').then(d => {
+        paintBadge(d.unread || 0);
+        const set = (k, n) => { const el = q(`[data-tab-badge="${k}"]`); if (el) { el.textContent = n; el.classList.toggle('hidden', !n || tab === k); } };
+        set('messages', d.messages || 0); set('bulletin', d.bulletin || 0);
+    }).catch(() => {});
+    const body = q('#inboxBody');
+    if (tab === 'bulletin') return Bulletin.render(body, pollBadge);
+    body.innerHTML = `<button type="button" id="inboxNew" class="w-full min-h-[44px] mb-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shrink-0"><i class="fa-solid fa-pen-to-square mr-2" aria-hidden="true"></i>New message</button>
         <div id="inboxList" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
     try {
         const d = await apiFetch('/api/inbox');
-        paintBadge(d.unread || 0);
         const list = q('#inboxList');
         if (!list) return;
         list.innerHTML = d.conversations.length ? `<ul class="divide-y divide-gray-100">${d.conversations.map(c => {
@@ -181,14 +192,8 @@ const send = async () => {
 
 const download = async (fileId, name, btn) => {
     btn.disabled = true;
-    try {
-        const d = await apiFetch(`/api/message-file?fileId=${encodeURIComponent(fileId)}`);
-        const bin = atob(d.base64), bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const url = URL.createObjectURL(new Blob([bytes], { type: d.mimeType || 'application/octet-stream' }));
-        const a = document.createElement('a'); a.href = url; a.download = name || d.name || 'file'; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (e) { UI.error(e.message); } finally { btn.disabled = false; }
+    try { await saveFromApi(`/api/message-file?fileId=${encodeURIComponent(fileId)}`, name); }
+    catch (e) { UI.error(e.message); } finally { btn.disabled = false; }
 };
 
 const close = () => { stopTimer(); state.o = null; pollBadge(); };
@@ -201,6 +206,8 @@ export const Inbox = {
             const t = e.target;
             const back = t.closest('#inboxBack');
             if (back) { if (back.dataset.back === 'close') state.o.close(); else showList(); return; }
+            const tab = t.closest('[data-tab]');
+            if (tab) return showList(tab.dataset.tab);
             if (t.closest('#inboxNew')) return showPicker();
             if (t.closest('#inboxRetry')) return showList();
             const conv = t.closest('[data-conv]');

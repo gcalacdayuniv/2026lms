@@ -301,6 +301,18 @@ export const ensureMessaging = once(async (env) => {
     ]);
 });
 
+// Bulletin: one-way posts. Course_ID null = all of the author's classes (a class-specific post is swept by delete-course through Course_ID).
+export const ensureBulletin = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Announcements (Ann_ID TEXT PRIMARY KEY, Author_ID TEXT NOT NULL, Course_ID TEXT, Title TEXT NOT NULL, Body TEXT, Pinned INTEGER DEFAULT 0, Created_At TEXT, Expires_At TEXT, Deleted_At TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_ann_author ON Announcements (Author_ID)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_ann_course ON Announcements (Course_ID)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Ann_Reads (Ann_ID TEXT NOT NULL, User_ID TEXT NOT NULL, Read_At TEXT, PRIMARY KEY (Ann_ID, User_ID))"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Ann_Files (File_ID TEXT PRIMARY KEY, Ann_ID TEXT NOT NULL, Drive_File_ID TEXT NOT NULL, Name TEXT, Mime TEXT, Size INTEGER)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_annf_ann ON Ann_Files (Ann_ID)")
+    ]);
+});
+
 // Registration list (programs): Hidden = 1 keeps a code out of the registration and class drop-downs without deleting it.
 export const ensurePrograms = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Programs (Program_ID TEXT PRIMARY KEY, ProgramCode TEXT NOT NULL)").run();

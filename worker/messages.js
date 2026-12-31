@@ -14,12 +14,34 @@
 import { json } from './http.js';
 import { callGas } from './gas.js';
 import { isLecturerRole } from './roles.js';
+import { bulletinUnread } from './announcements.js';
 import { ensureMessaging, ensureCourseRoom } from './schema.js';
 
 const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file']);
 const MAX_BODY = 4000, MAX_FILES = 3, MAX_B64 = 5600000, PER_MINUTE = 30, PAGE = 60;
 const FILE_TYPES = /\.(png|jpe?g|gif|webp|heic|pdf|docx?|xlsx?|pptx?|csv|txt|zip)$/i;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+
+// Shared with announcements.js: check and store attached files (Drive, folder per conversation / bulletin).
+export const checkFiles = (files) => {
+    if (files.length > MAX_FILES) return `Attach up to ${MAX_FILES} files per message.`;
+    for (const f of files) {
+        if (typeof f.base64 !== 'string' || f.base64.length < 4 || f.base64.length > MAX_B64) return 'Each file must be 4 MB or smaller.';
+        if (!FILE_TYPES.test(clean(f.name, 120))) return 'That file type is not allowed. Use an image, PDF, Office file, CSV, TXT or ZIP.';
+    }
+    return null;
+};
+export const storeFiles = async (env, files, pathParts) => {
+    const stored = [];
+    for (const f of files) {
+        const name = clean(f.name, 120).replace(/[\\/:*?"<>|]/g, '_');
+        const mime = clean(f.mimeType, 100) || 'application/octet-stream';
+        const gas = await callGas(env, JSON.stringify({ filename: `${Date.now()}_${name}`, mimeType: mime, base64: f.base64, pathParts }));
+        if (!gas.fileId) throw new Error('Google Drive did not return a file id.');
+        stored.push({ fileId: crypto.randomUUID(), drive: gas.fileId, name, mime, size: Math.floor(f.base64.length * 3 / 4) });
+    }
+    return stored;
+};
 
 export async function handleMessages(request, env, path, url, corsHeaders, user) {
     if (!ROUTES.has(path) || !user) return null;
@@ -54,7 +76,9 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
 
     if (request.method === 'GET' && path === '/api/inbox-unread') {
         const rows = await unreadCounts();
-        return json(corsHeaders, { success: true, unread: rows.reduce((a, r) => a + r.N, 0), conversations: rows.length });
+        const messages = rows.reduce((a, r) => a + r.N, 0);
+        const bulletin = await bulletinUnread(env, user);
+        return json(corsHeaders, { success: true, unread: messages + bulletin, messages, bulletin, conversations: rows.length });
     }
 
     if (request.method === 'GET' && path === '/api/inbox') {

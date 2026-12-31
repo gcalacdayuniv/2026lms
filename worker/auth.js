@@ -100,6 +100,12 @@ export const RULES = {
     'POST /api/conversation-read': { who: 'any' },
     'POST /api/message-delete': { who: 'any' },
     'GET /api/message-file': { who: 'any' },
+    'GET /api/bulletin': { who: 'any' },
+    'POST /api/announcement-post': { who: 'any' },
+    'POST /api/announcement-read': { who: 'any' },
+    'POST /api/announcement-pin': { who: 'any' },
+    'POST /api/announcement-delete': { who: 'any' },
+    'GET /api/announcement-file': { who: 'any' },
     'POST /api/login': PUBLIC,
     'POST /api/register': PUBLIC,
     'POST /api/forgot-password': PUBLIC,          // always answers the same; rate limited

@@ -10,6 +10,7 @@ import { handleCoursePlan } from './course-plan.js';
 import { handlePlanTemplates } from './plan-templates.js';
 import { handlePrograms } from './programs.js';
 import { handleMessages } from './messages.js';
+import { handleAnnouncements } from './announcements.js';
 import { handleCourseDelete } from './course-delete.js';
 import { handleScores } from './scores.js';
 import { handlePracticals } from './practicals.js';
@@ -126,6 +127,9 @@ export default {
 
             const planTplResponse = await handlePlanTemplates(request, env, path, url, corsHeaders, gate.user);
             if (planTplResponse) return planTplResponse;
+
+            const annResponse = await handleAnnouncements(request, env, path, url, corsHeaders, gate.user);
+            if (annResponse) return annResponse;
 
             const messagesResponse = await handleMessages(request, env, path, url, corsHeaders, gate.user);
             if (messagesResponse) return messagesResponse;
