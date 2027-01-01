@@ -309,6 +309,8 @@ export const ensureMessaging = once(async (env) => {
         try { await env.DB.prepare(sqlText).run(); } catch (err) { if (!/duplicate column/i.test(String(err && err.message))) throw err; }
     }
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_groupkey ON Conversations (Group_Key)").run();
+    // v294 put a "your lecturer can read this chat" line into new group chats; the lecturer is now a silent observer (disclosed in the Terms), so remove it
+    await env.DB.prepare("DELETE FROM Messages WHERE Kind = 'system' AND Body = 'Group chat started. Your lecturer can read this chat.'").run();
 });
 
 // Bulletin: one-way posts. Course_ID null = all of the author's classes (a class-specific post is swept by delete-course through Course_ID).

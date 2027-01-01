@@ -92,7 +92,7 @@ const paintList = (people) => {
             : people.length ? `<ul class="divide-y divide-gray-100">${people.map(c => `<li><button type="button" data-contact="${esc(c.id)}" class="w-full text-left flex items-center gap-3 py-2 px-1 min-h-[56px] hover:bg-gray-50">${avatar(c, 'w-10 h-10')}<span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(c.name))}</span><span class="block text-xs text-gray-600 truncate">${esc(c.classes.join(', '))}</span></span></button></li>`).join('')}</ul>`
             : '<p class="text-sm text-gray-500 px-1 py-2">Nobody found in your classes.</p>';
     } else if (!shown.length) {
-        html = emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: `Search for ${isLecturer() ? 'a student of your classes' : 'a lecturer of your classes'} to start a chat.` });
+        html = emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: `Search for ${isLecturer() ? 'a student of your classes' : 'a lecturer or classmate'} to start a chat.` });
     }
     box.innerHTML = html;
 };
@@ -229,13 +229,14 @@ const fetchThread = async (initial) => {
         state.kind = d.kind === 'group' ? 'group' : 'direct';
         const group = state.kind === 'group';
         const hd = q('#inboxHdr');
-        if (hd) hd.innerHTML = header(esc(group ? d.other.name : shortName(d.other.name)), { avatar: d.other, text: group ? `${d.members.length} students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list', true);
+        if (hd) hd.innerHTML = header(esc(group ? d.other.name : shortName(d.other.name)), { avatar: d.other, text: group ? `${d.members.length} students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : d.kind === 'peer' && d.myRole === 'observer' ? `Conversation between students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list', true);
         const foot = q('#inboxFoot'), form = q('#inboxForm');
-        const readOnly = group && (d.myRole === 'observer' || d.left);
+        const readOnly = (group && (d.myRole === 'observer' || d.left)) || (d.kind === 'peer' && d.myRole === 'observer');
         if (form) form.classList.toggle('hidden', readOnly);
         if (foot) {
             foot.classList.toggle('hidden', !readOnly);
             foot.innerHTML = d.left ? '<p class="text-sm text-gray-600 py-2">You are no longer in this group. You can read what was said before you left.</p>'
+                : readOnly && !group ? '<p class="text-sm text-gray-600 py-2">You are reading this conversation.</p>'
                 : readOnly ? '<button type="button" id="inboxJoin" class="min-h-[44px] px-4 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm">Join chat to write</button>' : '';
         }
     }
@@ -275,7 +276,7 @@ const showInfo = async () => {
     const readTxt = (p) => (p.read >= latest && latest ? '<span class="text-[11px] font-bold text-green-800 shrink-0"><i class="fa-solid fa-check-double mr-1" aria-hidden="true"></i>Read</span>' : '<span class="text-[11px] text-gray-600 shrink-0">Not yet</span>');
     state.o.panel.innerHTML = `${header(esc(title), null, 'thread')}
         <div class="flex-1 overflow-y-auto">
-            <div class="flex flex-col items-center text-center mb-4">${avatar(d.other, 'w-20 h-20', 'text-3xl')}<p class="mt-2 font-bold text-gray-900">${esc(title)}</p><p class="text-xs text-gray-600">${group ? `Group chat${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}`}</p></div>
+            <div class="flex flex-col items-center text-center mb-4">${avatar(d.other, 'w-20 h-20', 'text-3xl')}<p class="mt-2 font-bold text-gray-900">${esc(title)}</p><p class="text-xs text-gray-600">${group ? `Group chat${d.classTag ? ' - ' + esc(d.classTag) : ''}` : d.kind === 'peer' && d.myRole === 'observer' ? 'Conversation between students' : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}`}</p></div>
             <h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1 px-1">Members (${people.length})</h4>
             <ul class="divide-y divide-gray-100 mb-4">${people.map(p => `<li class="flex items-center gap-3 py-2 px-1 min-h-[56px]">${avatar(p, 'w-10 h-10')}<span class="min-w-0 flex-1"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(p.name))}</span><span class="block text-xs text-gray-600 truncate">${esc(tag(p))}</span></span>${p.me ? '' : readTxt(p)}</li>`).join('')}</ul>
             <h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1 px-1">Files</h4>

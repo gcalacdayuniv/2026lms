@@ -3,7 +3,8 @@
 //   GET  /api/group-chat-status?courseId        lecturer: the class's group sets with the chat switch (Reporting + others)
 //   POST /api/group-chat-enable {courseId, setId, enabled}   lecturer: switch on (creates the chats, adds members) or off (chats stay readable, sending stops)
 //   POST /api/group-chat-join {convId}          lecturer: from silent observer to a member who can write; everyone sees "<name> joined the chat"
-// Members follow the group: students of the group are `member`, the class lecturer is `observer` (reads, cannot write, and students are told).
+// Members follow the group: students of the group are `member`, the class lecturer is a silent `observer` (reads, cannot write; students are not shown
+// the lecturer anywhere in the chat, the disclosure is the Terms of Use section 5). "Join chat" makes the lecturer a visible member.
 // A student who leaves the group gets Left_At: they keep what they were in, see nothing newer, cannot write. Sync runs when a chat is
 // switched on and (throttled) whenever someone opens the inbox, so changes in the Groups screen are picked up without touching groups.js.
 import { json } from './http.js';
@@ -33,11 +34,7 @@ export async function syncSet(env, courseId, setId) {
             const convId = crypto.randomUUID();
             await env.DB.prepare("INSERT INTO Conversations (Conv_ID, Kind, Group_Key, Class_Tag, Title, Set_ID, Group_Name, Grp_Course, Created_By, Created_At) VALUES (?, 'group', ?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(convId, gkey, `${course.CourseCode} - ${setName}`, gname, setId, gname, courseId, course.Lecturer_ID, now).run();
-            // the first line of every group chat says openly that the lecturer can read it (no banner in the thread; this is part of its history)
-            const start = await env.DB.prepare("INSERT INTO Messages (Conv_ID, Sender_ID, Body, Created_At, Kind) VALUES (?, ?, ?, ?, 'system') RETURNING Msg_ID")
-                .bind(convId, course.Lecturer_ID, 'Group chat started. Your lecturer can read this chat.', now).first();
-            await env.DB.prepare("UPDATE Conversations SET Last_Message_At = ? WHERE Conv_ID = ?").bind(now, convId).run();
-            conv = { Conv_ID: convId, startMsg: start.Msg_ID };
+            conv = { Conv_ID: convId };
         }
         const have = new Map(((await env.DB.prepare("SELECT User_ID, Role, Left_At FROM Conv_Members WHERE Conv_ID = ?").bind(conv.Conv_ID).all()).results || []).map(m => [m.User_ID, m]));
         for (const id of ids) {

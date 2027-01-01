@@ -21,10 +21,12 @@ export default async function run(h) {
     const cid = g1[0].convId;
     ok('a stranger cannot read it', (await call('GET', `/api/conversation?convId=${cid}`, { token: L2 })).s === 404);
     const m1 = await call('POST', '/api/message-send', { token: S1, body: { convId: cid, body: 'Hi team' } });
-    ok('a member writes; the other member gets an unread, the observer does not', m1.s === 201 && (await call('GET', '/api/inbox-unread', { token: S2 })).j.messages === 1 && (await call('GET', '/api/inbox-unread', { token: L1 })).j.messages === 0);
-    const first = (await call('GET', `/api/conversation?convId=${cid}`, { token: S2 })).j.messages[0];
-    ok('the chat opens with an open line that the lecturer can read it', first.system && /lecturer can read this chat/.test(first.body));
+    ok('a member writes; the other member gets an unread, the observer does not', m1.s === 201 && (await call('GET', '/api/inbox-unread', { token: S2 })).j.messages === 1 && (await call('GET', '/api/inbox', { token: L1 })).j.conversations.find(c => c.convId === cid).unread === 0);
+    const pre = (await call('GET', `/api/conversation?convId=${cid}`, { token: S2 })).j;
+    ok('no notice in the chat: no system line, and the lecturer is not listed nor a reader for the students', pre.messages.every(m => !m.system) && !pre.people.some(x => x.role === 'lecturer') && pre.members.length === 2);
     const lt = await call('GET', `/api/conversation?convId=${cid}`, { token: L1 });
+    await call('POST', '/api/conversation-read', { token: L1, body: { convId: cid } });
+    ok('the lecturer reading leaves no trace: not a reader of the messages for the students', !(await call('GET', `/api/conversation?convId=${cid}`, { token: S1 })).j.people.some(x => x.role === 'lecturer'));
     ok('the observer reads with sender names, role and member list', lt.j.kind === 'group' && lt.j.myRole === 'observer' && lt.j.messages[0].senderName === lt.j.messages[0].senderName && !!lt.j.messages[0].senderName && lt.j.members.length === 2);
     ok('the observer cannot write', (await call('POST', '/api/message-send', { token: L1, body: { convId: cid, body: 'psst' } })).s === 403);
     ok('a student cannot use Join chat', (await call('POST', '/api/group-chat-join', { token: S1, body: { convId: cid } })).s === 403);
@@ -52,5 +54,25 @@ export default async function run(h) {
       && (await call('POST', '/api/message-send', { token: S1, body: { convId: cid, body: 'late' } })).s === 403
       && (await call('GET', `/api/conversation?convId=${cid}`, { token: S1 })).s === 200);
     setGroup('S1', null); setGroup('S2', null);
+
+    // ---- classmates: a private-looking thread that the lecturer reads silently
+    const sc = await call('GET', '/api/message-contacts?q=S', { token: S1 });
+    const mateName = ((await call('GET', '/api/message-contacts?q=', { token: L1 })).j.contacts.find(c => c.id === 'S2') || {}).name || '';
+    ok('a classmate is found by name (2+ letters), not listed without a search', mateName && (await call('GET', `/api/message-contacts?q=${encodeURIComponent(mateName.slice(0, 3).toLowerCase())}`, { token: S1 })).j.contacts.some(c => c.id === 'S2')
+      && !(await call('GET', '/api/message-contacts?q=', { token: S1 })).j.contacts.some(c => c.id === 'S2') && sc.s === 200);
+    const pr = await call('POST', '/api/conversation-start', { token: S1, body: { userId: 'S2' } });
+    const pid = pr.j.convId;
+    ok('a student starts a thread with a classmate; the same thread from the other side', pr.s === 200 && !!pid && (await call('POST', '/api/conversation-start', { token: S2, body: { userId: 'S1' } })).j.convId === pid);
+    ok('two lecturers-only are refused and a stranger student is refused', (await call('POST', '/api/conversation-start', { token: L1, body: { userId: 'L2' } })).s === 403);
+    await call('POST', '/api/message-send', { token: S1, body: { convId: pid, body: 'psst, private' } });
+    const pl2 = (await call('GET', `/api/conversation?convId=${pid}`, { token: S2 })).j;
+    ok('the classmate sees a normal chat: the other student only, no lecturer anywhere', pl2.kind === 'peer' && pl2.other.id === 'S1' && pl2.people.length === 2 && !pl2.people.some(x => x.role === 'lecturer'));
+    const lp = await call('GET', `/api/conversation?convId=${pid}`, { token: L1 });
+    ok('the class lecturer reads it as an observer (names of both students), cannot write', lp.s === 200 && lp.j.myRole === 'observer' && lp.j.messages.some(m => m.body === 'psst, private') && /&/.test(lp.j.other.name)
+      && (await call('POST', '/api/message-send', { token: L1, body: { convId: pid, body: 'hello' } })).s === 403);
+    ok('a lecturer of no shared class cannot read it', (await call('GET', `/api/conversation?convId=${pid}`, { token: L2 })).s === 404);
+    await call('POST', '/api/conversation-read', { token: L1, body: { convId: pid } });
+    ok('the observer reading is not a read receipt, and gives no unread to the lecturer', (await call('GET', `/api/conversation?convId=${pid}`, { token: S1 })).j.otherRead === 0 && (await call('GET', '/api/inbox', { token: L1 })).j.conversations.find(c => c.convId === pid).unread === 0);
+    ok('the lecturer inbox lists it as observed', (await call('GET', '/api/inbox', { token: L1 })).j.conversations.some(c => c.convId === pid && c.observer === true));
   }
 }

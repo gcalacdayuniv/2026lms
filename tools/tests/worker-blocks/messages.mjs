@@ -11,7 +11,6 @@ export default async function run(h) {
       && !(await call('GET', '/api/message-contacts', { token: S })).j.contacts.some(c => c.id === 'L2'));
     ok('contacts: lecturer sees their students', (await call('GET', '/api/message-contacts?q=', { token: L1 })).j.contacts.some(c => c.id === 'S1'));
     ok('a student cannot start a thread with a lecturer of no shared class', (await call('POST', '/api/conversation-start', { token: S, body: { userId: 'L2' } })).s === 403);
-    ok('student to student is refused', (await call('POST', '/api/conversation-start', { token: S, body: { userId: 'S2' } })).s === 403);
     const st = await call('POST', '/api/conversation-start', { token: S, body: { userId: 'L1' } });
     const cid = st.j.convId;
     ok('student starts a thread; starting again returns the same one (also from the lecturer side)', st.s === 200 && !!cid

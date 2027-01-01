@@ -9,6 +9,8 @@
 //   POST /api/conversation-read {convId}    mark everything up to now as read
 //   POST /api/message-delete {msgId}        delete my own message (it shows "Message deleted")
 //   GET  /api/message-file?fileId           a file of a conversation I am in (base64, read through Drive after the membership check)
+// Students may also message a classmate (Kind 'peer'); the lecturers of the classes they share are added as silent observers: they read, nobody
+// else sees them (not in the member list, no read receipts, no notice in the chat). The disclosure is in the Terms of Use (terms.html, section 5).
 // Every handler checks that the caller is a member of the conversation. A student can only start a thread with a lecturer of a class they are
 // enrolled in (not archived); a lecturer only with a student of their own classes. Nobody else can message anybody in this phase.
 import { json } from './http.js';
@@ -63,6 +65,11 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         `SELECT c.Course_ID, c.CourseCode FROM Enrollments en JOIN Courses c ON c.Course_ID = en.Course_ID
          WHERE en.Student_ID = ? AND c.Lecturer_ID = ? AND COALESCE(c.Archived, 0) = 0 ORDER BY c.CourseCode`).bind(studentId, lecturerId).all()).results || [];
 
+    // classes two students are both enrolled in (not archived), with each class's lecturer
+    const commonClasses = async (a, b) => (await env.DB.prepare(
+        `SELECT c.Course_ID, c.CourseCode, c.Lecturer_ID FROM Enrollments x JOIN Enrollments y ON y.Course_ID = x.Course_ID AND y.Student_ID = ? JOIN Courses c ON c.Course_ID = x.Course_ID
+         WHERE x.Student_ID = ? AND COALESCE(c.Archived, 0) = 0 ORDER BY c.CourseCode`).bind(b, a).all()).results || [];
+
     const memberOf = async (convId) => {
         const m = await env.DB.prepare("SELECT Last_Read_Msg_ID, Role, Left_At FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(String(convId || ''), me).first();
         if (!m) return null;
@@ -73,7 +80,12 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
     const groupShape = (c) => ({ id: '', name: c.Title || c.Group_Name || 'Group', avatar: '', role: 'group' });
     const otherOf = async (convId, c) => {
         if (c && c.Kind === 'group') return groupShape(c);
-        const o = await env.DB.prepare("SELECT u.User_ID, u.Name, u.Avatar, u.role FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.User_ID <> ?").bind(convId, me).first();
+        if (c && c.Kind === 'peer' && (c._role || c.MyRole) === 'observer') {
+            const two = (await env.DB.prepare("SELECT u.Name FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Role = 'member' ORDER BY u.Name").bind(convId).all()).results || [];
+            const nice = (n) => { const p = String(n || '').split(','); return p.length > 1 ? `${p[1].trim()} ${p[0].trim()}` : String(n || ''); };
+            return { id: '', name: two.map(r => nice(r.Name)).join(' & '), avatar: '', role: 'group' };
+        }
+        const o = await env.DB.prepare("SELECT u.User_ID, u.Name, u.Avatar, u.role FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.User_ID <> ? AND m.Role <> 'observer'").bind(convId, me).first();
         return o ? shape(o) : { id: '', name: 'Unknown', avatar: '', role: 'student' };
     };
     const unreadCounts = async () => (await env.DB.prepare(
@@ -116,14 +128,42 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
                 `SELECT u.User_ID, u.Name, u.Avatar, u.role, GROUP_CONCAT(DISTINCT c.CourseCode) AS Classes FROM Courses c JOIN Enrollments en ON en.Course_ID = c.Course_ID JOIN Users u ON u.User_ID = en.Student_ID
                  WHERE c.Lecturer_ID = ? AND COALESCE(c.Archived, 0) = 0 AND (LOWER(u.Name) LIKE ? OR LOWER(COALESCE(u.Student_Number, '')) LIKE ?) GROUP BY u.User_ID ORDER BY u.Name LIMIT 50`).bind(me, term, term).all()).results || [];
         }
-        return json(corsHeaders, { success: true, contacts: rows.map(r => ({ ...shape(r), classes: r.Classes ? String(r.Classes).split(',') : [] })) });
+        let mates = [];
+        if (user.role === 'student' && clean(q.get('q'), 60).length >= 2) {   // classmates only when searching by name (the roster is not listed)
+            mates = (await env.DB.prepare(
+                `SELECT u.User_ID, u.Name, u.Avatar, u.role, GROUP_CONCAT(DISTINCT c.CourseCode) AS Classes FROM Enrollments e1 JOIN Enrollments e2 ON e2.Course_ID = e1.Course_ID AND e2.Student_ID <> e1.Student_ID
+                 JOIN Courses c ON c.Course_ID = e1.Course_ID JOIN Users u ON u.User_ID = e2.Student_ID
+                 WHERE e1.Student_ID = ? AND COALESCE(c.Archived, 0) = 0 AND LOWER(u.Name) LIKE ? GROUP BY u.User_ID ORDER BY u.Name LIMIT 30`).bind(me, term).all()).results || [];
+        }
+        return json(corsHeaders, { success: true, contacts: [...rows, ...mates].map(r => ({ ...shape(r), classes: r.Classes ? String(r.Classes).split(',') : [] })) });
     }
+
+    // student <-> classmate: a private-looking thread; the lecturers of the shared classes read it as silent observers
+    const startPeer = async (other) => {
+        const shared = await commonClasses(me, other.User_ID);
+        if (!shared.length) return json(corsHeaders, { error: 'You can only message classmates of your own classes.' }, 403);
+        const key = [me, other.User_ID].sort().join('|');
+        let conv = await env.DB.prepare("SELECT Conv_ID FROM Conversations WHERE Pair_Key = ?").bind(key).first();
+        const ops = [];
+        if (!conv) {
+            const convId = crypto.randomUUID();
+            ops.push(env.DB.prepare("INSERT INTO Conversations (Conv_ID, Kind, Pair_Key, Class_Tag, Created_By, Created_At) VALUES (?, 'peer', ?, ?, ?, ?)").bind(convId, key, shared[0].CourseCode, me, now),
+                env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'member', ?)").bind(convId, me, now),
+                env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'member', ?)").bind(convId, other.User_ID, now));
+            conv = { Conv_ID: convId };
+        }
+        const have = new Set(((await env.DB.prepare("SELECT User_ID FROM Conv_Members WHERE Conv_ID = ?").bind(conv.Conv_ID).all()).results || []).map(r => r.User_ID));
+        for (const lid of new Set(shared.map(c => c.Lecturer_ID))) if (!have.has(lid)) ops.push(env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'observer', ?)").bind(conv.Conv_ID, lid, now));
+        if (ops.length) await env.DB.batch(ops);
+        return json(corsHeaders, { success: true, convId: conv.Conv_ID, other: shape(other) });
+    };
 
     if (request.method === 'POST' && path === '/api/conversation-start') {
         const other = await person(String(body.userId || ''));
         if (!other || other.User_ID === me) return json(corsHeaders, { error: 'Choose the person to message.' }, 400);
         const meRow = await person(me);
-        if (isLecturerRow(meRow) === isLecturerRow(other)) return json(corsHeaders, { error: 'Messages are between a student and a lecturer.' }, 403);
+        if (isLecturerRow(meRow) && isLecturerRow(other)) return json(corsHeaders, { error: 'Messages between lecturers are not available yet.' }, 403);
+        if (!isLecturerRow(meRow) && !isLecturerRow(other)) return startPeer(other);
         const studentId = isLecturerRow(meRow) ? other.User_ID : me, lecturerId = isLecturerRow(meRow) ? me : other.User_ID;
         const shared = await sharedClasses(studentId, lecturerId);
         const key = [me, other.User_ID].sort().join('|');
@@ -154,15 +194,16 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const senders = new Map();
         if (isGroup) for (const id of new Set(rows.map(r => r.Sender_ID))) senders.set(id, (await env.DB.prepare("SELECT Name FROM Users WHERE User_ID = ?").bind(id).first() || {}).Name || '');
         const people = ((await env.DB.prepare("SELECT m.User_ID, m.Role, m.Last_Read_Msg_ID AS Rd, u.Name, u.Avatar, u.role AS URole FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Left_At IS NULL ORDER BY u.Name").bind(conv.Conv_ID).all()).results || [])
+            .filter(r => conv._role === 'observer' || r.Role !== 'observer')   // an observer leaves no trace: the others never see them listed or as a reader
             .map(r => ({ id: r.User_ID, name: r.Name || '', avatar: r.Avatar || '', role: isLecturerRole(r.URole) ? 'lecturer' : 'student', observer: r.Role === 'observer', me: r.User_ID === me, read: r.Rd || 0 }));
         const members = isGroup ? ((await env.DB.prepare("SELECT u.Name FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Role = 'member' AND m.Left_At IS NULL ORDER BY u.Name").bind(conv.Conv_ID).all()).results || []).map(r => r.Name) : [];
         const ids = rows.map(r => r.Msg_ID);
         const files = ids.length ? ((await env.DB.prepare(`SELECT File_ID, Msg_ID, Name, Mime, Size FROM Message_Files WHERE Msg_ID IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
-        const otherRead = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ?").bind(conv.Conv_ID, me).first();
+        const otherRead = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ? AND Role <> 'observer'").bind(conv.Conv_ID, me).first();
         const mine = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, me).first();
         return json(corsHeaders, {
             success: true, convId: conv.Conv_ID, classTag: conv.Class_Tag || '', other: await otherOf(conv.Conv_ID, conv), otherRead: isGroup ? 0 : (otherRead ? otherRead.r : 0), myRead: mine ? mine.r : 0,
-            kind: isGroup ? 'group' : 'direct', myRole: conv._role, left: !!conv._left, members, people,
+            kind: isGroup ? 'group' : conv.Kind === 'peer' ? 'peer' : 'direct', myRole: conv._role, left: !!conv._left, members, people,
             messages: rows.map(r => ({
                 system: r.Kind === 'system', senderName: isGroup ? (senders.get(r.Sender_ID) || '') : '',
                 id: r.Msg_ID, mine: r.Sender_ID === me, body: r.Deleted_At ? '' : (r.Body || ''), deleted: !!r.Deleted_At, at: r.Created_At,
@@ -185,7 +226,11 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         }
         const meRow = await person(me);
         const lecturerSide = isLecturerRow(meRow);
-        if (conv.Kind === 'group') {
+        if (conv.Kind === 'peer') {
+            if (conv._role !== 'member') return json(corsHeaders, { error: 'You are only reading this chat.' }, 403);
+            const mate = await otherOf(conv.Conv_ID, conv);
+            if (!(await commonClasses(me, mate.id)).length) return json(corsHeaders, { error: 'You no longer share a class with this person, so you cannot send a message. You can still read the thread.' }, 403);
+        } else if (conv.Kind === 'group') {
             // a group chat: I must be a member (not the silent observer, not someone who left), the chat must be on, and I must still be in the group
             if (conv._role !== 'member' || conv._left) return json(corsHeaders, { error: conv._role === 'observer' ? 'You are only reading this chat. Tap "Join chat" to write.' : 'You are no longer in this group, so you cannot send a message.' }, 403);
             const on = await env.DB.prepare("SELECT 1 AS x FROM Group_Chats_On WHERE Course_ID = ? AND Set_ID = ?").bind(conv.Grp_Course, conv.Set_ID).first();
