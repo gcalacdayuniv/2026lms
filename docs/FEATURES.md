@@ -1616,3 +1616,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Code:** `worker/group-chats.js`, `ensureMessaging` (columns Group_Key, Set_ID, Group_Name, Grp_Course, Left_At, Messages.Kind), changes in `worker/messages.js` (group branch of send, read limit for who left, sender names), `js/inbox.js`, switch in `js/course-groups.js` + `components-class.js`. Group chat files use the same Drive path as direct messages.
 - **Tests:** `tools/tests/worker-blocks/group-chats.mjs`; phone-check: group row, observer thread, Join button, switch.
 - **Deploy:** Worker + site files. No secrets, no Apps Script change.
+
+## Messages: typing like Messenger, avatars, iPhone zoom (v293)
+- **Keyboard:** the Inbox/thread page is sized to `visualViewport` (top + height follow the keyboard), so the header stays and the latest messages stay above the composer; the thread sticks to the bottom when it was at the bottom, and on focusing the message box.
+- **iPhone zoom:** on iOS the viewport gets `maximum-scale=1` (iOS ignores it for pinch-zoom but it stops the auto-zoom on focus); Android and desktop are unchanged. The 16px field rule and the guard stay.
+- **Avatars:** Drive `uc?id=` photo links were shown raw and did not load. They go through `getLoadableAvatarSrc` + `safeUrl` like the dashboard; a photo that fails to load falls back to the initials.
+- **Not verified on a real iPhone:** please check the keyboard fit and the zoom again.

@@ -2,7 +2,8 @@
 // Inbox and direct messages (student <-> lecturer). Envelope button in the dashboard header with an unread badge; the Inbox and each thread are
 // full-screen app pages on phones. Data: /api/inbox, inbox-unread, message-contacts, conversation-start, conversation, message-send,
 // conversation-read, message-delete, message-file (worker/messages.js). All text is escaped; files are fetched on tap and saved as a download.
-import { escapeHtml as esc } from './html-utils.js';
+import { escapeHtml as esc, safeUrl } from './html-utils.js';
+import { getLoadableAvatarSrc } from './components-utils.js';
 import { UI } from './ui-feedback.js';
 import { emptyState } from './empty-state.js';
 import { AppState, apiFetch, apiPost, fileToBase64 } from './globals.js';
@@ -21,7 +22,7 @@ const shortName = (name) => { const p = String(name || '').split(','); return p.
 const avatar = (p, size = 'w-11 h-11') => p.role === 'group'
     ? `<span aria-hidden="true" class="${size} rounded-full bg-violet-100 text-violet-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-group"></i></span>`
     : p.avatar
-    ? `<img src="${esc(p.avatar)}" alt="" class="${size} rounded-full object-cover shrink-0" referrerpolicy="no-referrer">`
+    ? `<img src="${safeUrl(getLoadableAvatarSrc(p.avatar, 128))}" alt="" loading="lazy" decoding="async" data-avatar-initials="${initials(p.name)}" data-avatar-size="${size}" class="${size} rounded-full object-cover aspect-square shrink-0">`
     : `<span aria-hidden="true" class="${size} rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0">${initials(p.name)}</span>`;
 
 const stopTimer = () => { clearInterval(state.timer); state.timer = null; };
@@ -215,7 +216,25 @@ const download = async (fileId, name, btn) => {
     catch (e) { UI.error(e.message); } finally { btn.disabled = false; }
 };
 
-const close = () => { stopTimer(); state.o = null; pollBadge(); };
+const stickToEnd = () => { const box = q('#inboxThread'); if (box) box.scrollTop = box.scrollHeight; };
+// Size the full-screen overlay to the visible part of the screen (iOS keeps the layout viewport and slides it under the keyboard).
+let vvOff = null;
+const fitToKeyboard = (el) => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const apply = () => {
+        if (!el.isConnected) return;
+        const atEnd = (() => { const b = q('#inboxThread'); return !b || b.scrollHeight - b.scrollTop - b.clientHeight < 80; })();
+        el.style.top = vv.offsetTop + 'px'; el.style.bottom = 'auto'; el.style.height = vv.height + 'px';
+        if (atEnd) requestAnimationFrame(stickToEnd);
+        if (window.scrollY) window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', apply); vv.addEventListener('scroll', apply);
+    vvOff = () => { vv.removeEventListener('resize', apply); vv.removeEventListener('scroll', apply); };
+    apply();
+};
+
+const close = () => { stopTimer(); if (vvOff) { vvOff(); vvOff = null; } state.o = null; pollBadge(); };
 
 export const Inbox = {
     open: async (convId) => {
@@ -259,6 +278,19 @@ export const Inbox = {
             }
             e.target.value = ''; renderPending();
         });
+        // a photo that fails to load falls back to the initials
+        state.o.panel.addEventListener('error', (e) => {
+            const img = e.target;
+            if (!img || img.tagName !== 'IMG' || !img.dataset.avatarInitials) return;
+            const span = document.createElement('span');
+            span.setAttribute('aria-hidden', 'true');
+            span.className = `${img.dataset.avatarSize} rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0`;
+            span.textContent = img.dataset.avatarInitials;
+            img.replaceWith(span);
+        }, true);
+        // Like Messenger: when the keyboard opens the page shrinks to the visible area, so the header stays and the latest messages stay above the composer.
+        fitToKeyboard(state.o.el);
+        state.o.panel.addEventListener('focusin', (e) => { if (e.target.id === 'inboxText') setTimeout(stickToEnd, 350); });
         state.o.panel.addEventListener('submit', (e) => { e.preventDefault(); send(); });
         state.o.panel.addEventListener('input', (e) => { if (e.target.id === 'inboxText') { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 128) + 'px'; } });
         state.o.panel.addEventListener('keydown', (e) => { if (e.target.id === 'inboxText' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(hover: hover)').matches) { e.preventDefault(); send(); } });
