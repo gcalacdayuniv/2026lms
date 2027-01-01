@@ -1,7 +1,9 @@
 // js/inbox.js
-// Inbox and direct messages (student <-> lecturer). Envelope button in the dashboard header with an unread badge; the Inbox and each thread are
-// full-screen app pages on phones. Data: /api/inbox, inbox-unread, message-contacts, conversation-start, conversation, message-send,
-// conversation-read, message-delete, message-file (worker/messages.js). All text is escaped; files are fetched on tap and saved as a download.
+// One Inbox for everything: chats (student <-> lecturer, group chats) and each class's Announcements in a single list, with a Messenger-style
+// search bar (filters the list and finds people to start a chat). Envelope button in the dashboard header with an unread badge; every screen is a
+// full-screen app page on phones and follows the keyboard. Screens: list, channel (a class's announcements), compose, thread, info (tap the
+// thread header: members, files, report), report. Under the last message each person has read their small photo shows (tap: who has seen it).
+// Data: worker/messages.js, group-chats.js, announcements.js. All text is escaped; files are fetched on tap and saved as a download.
 import { escapeHtml as esc, safeUrl } from './html-utils.js';
 import { getLoadableAvatarSrc } from './components-utils.js';
 import { UI } from './ui-feedback.js';
@@ -12,20 +14,27 @@ import { Bulletin } from './bulletin.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
-const state = { kind: 'direct', o: null, view: 'list', convId: null, timer: null, badgeTimer: null, lastId: 0, pending: [], contacts: [], sending: false };
+const REASONS = ['Harassment or bullying', 'Inappropriate content', 'Spam', 'Other'];
+const state = { kind: 'direct', o: null, view: 'list', convId: null, channel: null, conv: null, timer: null, listTimer: null, badgeTimer: null, lastId: 0, lastDay: '', pending: [], sending: false, items: { convs: [], channels: [] }, query: '' };
 
 const when = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : ''; };
 const day = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }) : ''; };
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const initials = (name) => esc((String(name).split(',').pop().trim()[0] || '?').toUpperCase());
 const shortName = (name) => { const p = String(name || '').split(','); return p.length > 1 ? `${p[1].trim()} ${p[0].trim()}` : String(name || ''); };
-const avatar = (p, size = 'w-11 h-11') => p.role === 'group'
+const isLecturer = () => String((AppState.user && AppState.user.role) || '').toLowerCase() === 'lecturer';
+
+// a round picture: photo (loadable Drive thumbnail, initials if it fails), group icon, or initials
+const avatar = (p, size = 'w-11 h-11', textSize = '') => p.role === 'group'
     ? `<span aria-hidden="true" class="${size} rounded-full bg-violet-100 text-violet-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-group"></i></span>`
+    : p.role === 'channel'
+    ? `<span aria-hidden="true" class="${size} rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-bullhorn"></i></span>`
     : p.avatar
-    ? `<img src="${safeUrl(getLoadableAvatarSrc(p.avatar, 128))}" alt="" loading="lazy" decoding="async" data-avatar-initials="${initials(p.name)}" data-avatar-size="${size}" class="${size} rounded-full object-cover aspect-square shrink-0">`
-    : `<span aria-hidden="true" class="${size} rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0">${initials(p.name)}</span>`;
+    ? `<img src="${safeUrl(getLoadableAvatarSrc(p.avatar, 128))}" alt="" loading="lazy" decoding="async" data-avatar-initials="${initials(p.name)}" data-avatar-size="${size} ${textSize}" class="${size} rounded-full object-cover aspect-square shrink-0">`
+    : `<span aria-hidden="true" class="${size} ${textSize} rounded-full bg-blue-100 text-blue-800 font-bold flex items-center justify-center shrink-0">${initials(p.name)}</span>`;
 
 const stopTimer = () => { clearInterval(state.timer); state.timer = null; };
+const stopList = () => { clearInterval(state.listTimer); state.listTimer = null; };
 const q = (sel) => state.o && state.o.panel.querySelector(sel);
 
 // ---- unread badge on the envelope
@@ -41,67 +50,108 @@ const pollBadge = async () => {
     try { paintBadge((await apiFetch('/api/inbox-unread')).unread || 0); } catch (_) { /* quiet: it is only a badge */ }
 };
 
-// ---- screens
-const header = (title, sub, back) => `<div class="flex items-center gap-3 mb-3 border-b pb-3 app-page-header shrink-0">
-    <div class="min-w-0 flex-1 flex items-center gap-3">${sub && sub.avatar ? avatar(sub.avatar, 'w-9 h-9') : ''}<div class="min-w-0"><h3 class="text-lg font-bold text-gray-800 truncate">${title}</h3>${sub && sub.text ? `<p class="keep-sub text-xs text-gray-500 truncate">${sub.text}</p>` : ''}</div></div>
-    <button type="button" id="inboxBack" data-back="${back}" aria-label="${back === 'list' ? 'Back to inbox' : 'Back'}" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 min-w-[44px] min-h-[44px] flex items-center justify-center">
-        <i class="fa-solid fa-arrow-left text-xl ${back === 'list' ? '' : 'sm:hidden'}" aria-hidden="true"></i>${back === 'list' ? '' : '<i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>'}
+// ---- page header. `info`: the title block is a button that opens the chat details
+const header = (title, sub, back, info) => {
+    const inner = `${sub && sub.avatar ? avatar(sub.avatar, 'w-9 h-9') : ''}<span class="min-w-0 text-left"><span class="block text-lg font-bold text-gray-800 truncate">${title}</span>${sub && sub.text ? `<span class="block text-xs text-gray-600 truncate">${sub.text}</span>` : ''}</span>`;
+    return `<div class="flex items-center gap-3 mb-3 border-b pb-3 app-page-header shrink-0">
+    ${info ? `<button type="button" id="inboxInfoBtn" class="min-w-0 flex-1 flex items-center gap-3 min-h-[44px] text-left">${inner}<span class="sr-only"> - chat details</span><i class="fa-solid fa-circle-info text-gray-400 ml-auto shrink-0" aria-hidden="true"></i></button>`
+        : `<div class="min-w-0 flex-1 flex items-center gap-3">${inner}</div>`}
+    <button type="button" id="inboxBack" data-back="${back}" aria-label="${back === 'close' ? 'Close' : 'Back'}" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 min-w-[44px] min-h-[44px] flex items-center justify-center">
+        <i class="fa-solid fa-arrow-left text-xl ${back === 'close' ? 'sm:hidden' : ''}" aria-hidden="true"></i>${back === 'close' ? '<i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>' : ''}
     </button></div>`;
+};
 
-const showList = async (tab = 'messages') => {
-    state.view = 'list'; state.convId = null; stopTimer();
-    const p = state.o.panel;
-    const tabBtn = (id, key, label) => `<button type="button" role="tab" id="${id}" data-tab="${key}" aria-selected="${tab === key}" class="flex-1 min-h-[44px] text-sm font-bold border-b-2 ${tab === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600'}">${label}<span data-tab-badge="${key}" class="hidden ml-1.5 min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-black leading-5 inline-block text-center align-middle"></span></button>`;
-    p.innerHTML = `${header('<i class="fa-solid fa-envelope text-blue-600 mr-2" aria-hidden="true"></i>Inbox', null, 'close')}
-        <div role="tablist" aria-label="Inbox sections" class="flex mb-3 border-b border-gray-200 shrink-0">${tabBtn('inboxTabMsg', 'messages', 'Messages')}${tabBtn('inboxTabBul', 'bulletin', 'Bulletin')}</div>
-        <div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
-    apiFetch('/api/inbox-unread').then(d => {
-        paintBadge(d.unread || 0);
-        const set = (k, n) => { const el = q(`[data-tab-badge="${k}"]`); if (el) { el.textContent = n; el.classList.toggle('hidden', !n || tab === k); } };
-        set('messages', d.messages || 0); set('bulletin', d.bulletin || 0);
-    }).catch(() => {});
-    const body = q('#inboxBody');
-    if (tab === 'bulletin') return Bulletin.render(body, pollBadge);
-    body.innerHTML = `<button type="button" id="inboxNew" class="w-full min-h-[44px] mb-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shrink-0"><i class="fa-solid fa-pen-to-square mr-2" aria-hidden="true"></i>New message</button>
-        <div id="inboxList" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
+// ---- the list: chats + class announcements, one search bar
+const lastActivity = (it) => (it.kind === 'channel' ? it.lastAt : (it.last && it.last.at) || '') || '';
+
+const rowHtml = (it) => {
+    if (it.kind === 'channel') return `<li><button type="button" data-channel="${esc(it.id)}" data-code="${esc(it.code)}" class="w-full text-left flex items-center gap-3 py-3 px-1 min-h-[64px] hover:bg-gray-50">
+        ${avatar({ role: 'channel' })}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-bold text-gray-800 truncate">${esc(it.code)} announcements</span><span class="ml-auto text-[11px] text-gray-600 shrink-0">${it.lastAt ? esc(when(it.lastAt)) : ''}</span></span>
+        <span class="block text-sm truncate ${it.unread ? 'text-gray-900 font-semibold' : 'text-gray-600'}">${esc(it.lastTitle)}</span></span>
+        ${it.unread ? `<span class="min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-xs font-black flex items-center justify-center" aria-label="${it.unread} unread">${it.unread}</span>` : ''}</button></li>`;
+    const c = it, l = c.last;
+    const line = !l ? 'No messages yet' : l.deleted ? 'Message deleted' : `${l.mine ? 'You: ' : ''}${esc(l.body) || (l.files ? `<i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${l.files} file${l.files > 1 ? 's' : ''}` : '')}`;
+    return `<li><button type="button" data-conv="${esc(c.convId)}" class="w-full text-left flex items-center gap-3 py-3 px-1 min-h-[64px] hover:bg-gray-50">
+        ${avatar(c.other)}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-bold text-gray-800 truncate">${esc(c.other.role === 'group' ? c.other.name : shortName(c.other.name))}</span>${c.classTag ? `<span class="text-[11px] text-gray-600 truncate shrink min-w-0">${esc(c.classTag)}${c.observer ? ' - observing' : ''}${c.left ? ' - left' : ''}</span>` : ''}<span class="ml-auto text-[11px] text-gray-600 shrink-0">${l ? esc(when(l.at)) : ''}</span></span>
+        <span class="block text-sm truncate ${c.unread ? 'text-gray-900 font-semibold' : 'text-gray-600'}">${line}</span></span>
+        ${c.unread ? `<span class="min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-xs font-black flex items-center justify-center" aria-label="${c.unread} unread">${c.unread}</span>` : ''}
+    </button></li>`;
+};
+
+const paintList = (people) => {
+    const box = q('#inboxBody');
+    if (!box || state.view !== 'list') return;
+    const term = state.query.trim().toLowerCase();
+    const all = [...state.items.convs.map(c => ({ ...c, kind: c.kind })), ...state.items.channels.map(c => ({ ...c, kind: 'channel' }))];
+    const shown = all.filter(it => !term || (it.kind === 'channel' ? `${it.code} announcements` : `${it.other.name} ${it.classTag || ''}`).toLowerCase().includes(term))
+        .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)));
+    let html = shown.length ? `<ul class="divide-y divide-gray-100">${shown.map(rowHtml).join('')}</ul>` : '';
+    if (term) {
+        html += `<h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mt-4 mb-1 px-1">People</h4>`;
+        html += people === undefined ? '<p class="text-sm text-gray-500 px-1 py-2">Searching...</p>'
+            : people.length ? `<ul class="divide-y divide-gray-100">${people.map(c => `<li><button type="button" data-contact="${esc(c.id)}" class="w-full text-left flex items-center gap-3 py-2 px-1 min-h-[56px] hover:bg-gray-50">${avatar(c, 'w-10 h-10')}<span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(c.name))}</span><span class="block text-xs text-gray-600 truncate">${esc(c.classes.join(', '))}</span></span></button></li>`).join('')}</ul>`
+            : '<p class="text-sm text-gray-500 px-1 py-2">Nobody found in your classes.</p>';
+    } else if (!shown.length) {
+        html = emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: `Search for ${isLecturer() ? 'a student of your classes' : 'a lecturer of your classes'} to start a chat.` });
+    }
+    box.innerHTML = html;
+};
+
+const loadList = async (quiet) => {
     try {
-        const d = await apiFetch('/api/inbox');
-        const list = q('#inboxList');
-        if (!list) return;
-        list.innerHTML = d.conversations.length ? `<ul class="divide-y divide-gray-100">${d.conversations.map(c => {
-            const l = c.last;
-            const line = !l ? 'No messages yet' : l.deleted ? 'Message deleted' : `${l.mine ? 'You: ' : ''}${esc(l.body) || (l.files ? `<i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${l.files} file${l.files > 1 ? 's' : ''}` : '')}`;
-            return `<li><button type="button" data-conv="${esc(c.convId)}" class="w-full text-left flex items-center gap-3 py-3 px-1 min-h-[64px] hover:bg-gray-50">
-                ${avatar(c.other)}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-bold text-gray-800 truncate ${c.unread ? '' : 'font-semibold'}">${esc(shortName(c.other.name))}</span>${c.classTag ? `<span class="text-[11px] text-gray-600 truncate shrink min-w-0">${esc(c.classTag)}${c.observer ? ' - observing' : ''}${c.left ? ' - left' : ''}</span>` : ''}<span class="ml-auto text-[11px] text-gray-500 shrink-0">${l ? esc(when(l.at)) : ''}</span></span>
-                <span class="block text-sm truncate ${c.unread ? 'text-gray-900 font-semibold' : 'text-gray-600'}">${line}</span></span>
-                ${c.unread ? `<span class="min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-xs font-black flex items-center justify-center" aria-label="${c.unread} unread">${c.unread}</span>` : ''}
-            </button></li>`;
-        }).join('')}</ul>` : emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: AppState.user.role.toLowerCase() === 'lecturer' ? 'Tap New message to write to a student of your classes.' : 'Tap New message to write to a lecturer of your classes.' });
-    } catch (e) { const l = q('#inboxList'); if (l) l.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)} <button type="button" id="inboxRetry" class="underline font-bold min-h-[44px]">Try again</button></p>`; }
+        const [inbox, bulletin] = await Promise.all([apiFetch('/api/inbox'), apiFetch('/api/bulletin').catch(() => null)]);
+        state.items = { convs: inbox.conversations, channels: Bulletin.channels(bulletin) };
+        paintBadge((inbox.unread || 0) + state.items.channels.reduce((a, c) => a + c.unread, 0));
+        if (state.view === 'list') paintList(state.query.trim() ? state.people : undefined);
+    } catch (e) {
+        const box = q('#inboxBody');
+        if (!quiet && box) box.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)} <button type="button" id="inboxRetry" class="underline font-bold min-h-[44px]">Try again</button></p>`;
+    }
 };
 
-const showPicker = async () => {
-    state.view = 'pick';
-    const p = state.o.panel;
-    p.innerHTML = `${header('New message', null, 'list')}
-        <label for="inboxSearch" class="sr-only">Search by name</label>
-        <input id="inboxSearch" type="search" autocomplete="off" placeholder="Search by name" class="w-full border border-gray-300 rounded-lg px-3 min-h-[44px] mb-3" style="font-size:16px">
-        <div id="inboxContacts" class="flex-1 overflow-y-auto" aria-live="polite"></div>`;
-    let t = null;
-    const load = async () => {
-        const box = q('#inboxContacts'), term = (q('#inboxSearch') || {}).value || '';
-        if (!box) return;
+let searchT = null;
+const onSearch = (value) => {
+    state.query = value; state.people = undefined;
+    paintList();
+    clearTimeout(searchT);
+    if (!value.trim()) return;
+    searchT = setTimeout(async () => {
         try {
-            const d = await apiFetch(`/api/message-contacts?q=${encodeURIComponent(term.trim())}`);
-            if (!q('#inboxContacts')) return;
-            box.innerHTML = d.contacts.length ? `<ul class="divide-y divide-gray-100">${d.contacts.map(c => `<li><button type="button" data-contact="${esc(c.id)}" class="w-full text-left flex items-center gap-3 py-2 px-1 min-h-[56px] hover:bg-gray-50">${avatar(c, 'w-10 h-10')}<span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(c.name))}</span><span class="block text-xs text-gray-500 truncate">${esc(c.classes.join(', '))}</span></span></button></li>`).join('')}</ul>`
-                : emptyState({ icon: 'fa-solid fa-user-slash', title: 'Nobody found', hint: term ? 'Try another name.' : 'You can message people of your own classes.' });
-        } catch (e) { box.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; }
-    };
-    q('#inboxSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
-    load();
+            const d = await apiFetch(`/api/message-contacts?q=${encodeURIComponent(value.trim())}`);
+            if (state.query !== value) return;
+            state.people = d.contacts; paintList(state.people);
+        } catch (e) { if (state.query === value) { state.people = []; paintList([]); } }
+    }, 250);
 };
 
+const showList = async () => {
+    state.view = 'list'; state.convId = null; state.channel = null; stopTimer();
+    state.o.panel.innerHTML = `${header('<i class="fa-solid fa-envelope text-blue-600 mr-2" aria-hidden="true"></i>Inbox', null, 'close')}
+        <div class="flex items-center gap-2 mb-3 shrink-0">
+            <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"></i>
+                <label for="inboxSearch" class="sr-only">Search chats and people</label>
+                <input id="inboxSearch" type="search" autocomplete="off" placeholder="Search" value="${esc(state.query)}" class="w-full min-h-[44px] rounded-full bg-gray-100 border border-transparent focus:border-blue-400 focus:bg-white pl-10 pr-4" style="font-size:16px"></div>
+            ${isLecturer() ? '<button type="button" id="annCompose" aria-label="New announcement" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shrink-0"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></button>' : ''}
+        </div>
+        <div id="inboxBody" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
+    await loadList(false);
+    stopList();
+    state.listTimer = setInterval(() => { if (!document.hidden && state.view === 'list') loadList(true); }, 20000);
+};
+
+const showChannel = (classId, code) => {
+    state.view = 'channel'; state.channel = { id: classId, code }; stopList();
+    state.o.panel.innerHTML = `${header(`${esc(code)} announcements`, null, 'list')}<div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
+    Bulletin.renderClass(q('#inboxBody'), classId, code, pollBadge);
+};
+
+const showCompose = () => {
+    state.view = 'compose'; stopList();
+    state.o.panel.innerHTML = `${header('New announcement', null, 'list')}<div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
+    Bulletin.compose(q('#inboxBody'), pollBadge, { onDone: showList });
+};
+
+// ---- the thread
 const bubble = (m) => {
     if (m.system) return `<p class="text-center my-2" data-msg="${m.id}"><span class="inline-block px-3 py-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-700">${esc(m.body)}</span></p>`;
     const files = m.files.map(f => `<button type="button" data-file="${esc(f.fileId)}" data-name="${esc(f.name)}" class="flex items-center gap-2 mt-1 px-2 min-h-[44px] rounded-lg ${m.mine ? 'bg-blue-700' : 'bg-white border border-gray-200'} text-left max-w-full"><i class="fa-solid fa-file shrink-0" aria-hidden="true"></i><span class="min-w-0"><span class="block text-sm font-semibold truncate">${esc(f.name)}</span><span class="block text-[11px] opacity-80">${kb(f.size || 0)} - tap to download</span></span></button>`).join('');
@@ -109,18 +159,40 @@ const bubble = (m) => {
     return `<div class="flex ${m.mine ? 'justify-end' : 'justify-start'} mb-2" data-msg="${m.id}">
         <div class="max-w-[85%] rounded-2xl px-3 py-2 ${m.mine ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-100 text-gray-900 rounded-bl-sm'}">
             ${state.kind === 'group' && !m.mine && m.senderName ? `<span class="block text-xs font-bold text-violet-800 mb-0.5">${esc(shortName(m.senderName))}</span>` : ''}${body}${files}
-            <div class="flex items-center gap-2 mt-1 text-[11px] ${m.mine ? 'text-white' : 'text-gray-700'}"><span>${esc(when(m.at))}</span>${m.mine && !m.deleted ? `<span data-seen="${m.id}"></span><button type="button" data-del="${m.id}" aria-label="Delete this message" class="ml-auto min-w-[32px] min-h-[32px] -my-1.5 -mr-1 opacity-80 hover:opacity-100"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}</div>
+            <div class="flex items-center gap-2 mt-1 text-[11px] ${m.mine ? 'text-white' : 'text-gray-700'}"><span>${esc(when(m.at))}</span>${m.mine && !m.deleted ? `<button type="button" data-del="${m.id}" aria-label="Delete this message" class="ml-auto min-w-[32px] min-h-[32px] -my-1.5 -mr-1 opacity-80 hover:opacity-100"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}</div>
         </div></div>`;
 };
 
-const paintSeen = (otherRead) => {
-    const mine = [...(state.o ? state.o.panel.querySelectorAll('[data-seen]') : [])];
-    mine.forEach(el => { el.textContent = ''; });
-    const last = mine.filter(el => Number(el.dataset.seen) <= otherRead).pop();
-    if (last) last.textContent = 'Seen';
+// Read receipts: under the newest message each other person has read, their small photo; tap = everyone who has seen that message
+const miniAvatar = (p) => avatar(p, 'w-5 h-5 ring-2 ring-white', 'text-[10px]');
+const paintReceipts = (people) => {
+    const box = q('#inboxThread');
+    if (!box) return;
+    box.querySelectorAll('[data-rcpt]').forEach(n => n.remove());
+    const ids = [...box.querySelectorAll('[data-msg]')].map(n => Number(n.dataset.msg));
+    const anchors = new Map();
+    for (const p of (people || []).filter(x => !x.me)) {
+        const a = ids.filter(id => id <= p.read).pop();
+        if (a) anchors.set(a, [...(anchors.get(a) || []), p]);
+    }
+    for (const [id, list] of anchors) {
+        const el = box.querySelector(`[data-msg="${id}"]`);
+        if (!el) continue;
+        const names = list.map(p => shortName(p.name)).join(', ');
+        el.insertAdjacentHTML('afterend', `<div data-rcpt="${id}" class="flex justify-end -mt-1 mb-1 pr-1"><button type="button" data-seenby="${id}" aria-label="Seen by ${esc(names)}" class="flex items-center min-h-[44px] -my-3 px-1"><span class="flex -space-x-1.5">${list.slice(0, 4).map(miniAvatar).join('')}</span>${list.length > 4 ? `<span class="ml-1 text-[11px] font-bold text-gray-700">+${list.length - 4}</span>` : ''}</button></div>`);
+    }
 };
 
-const appendMessages = (messages, otherRead, replace) => {
+const openSheet = (title, rowsHtml) => {
+    closeSheet();
+    const p = state.o.panel;
+    p.insertAdjacentHTML('beforeend', `<div id="inboxSheetBg" class="absolute inset-0 bg-gray-900/40 z-20"></div>
+        <div id="inboxSheet" role="dialog" aria-label="${esc(title)}" class="absolute inset-x-0 bottom-0 z-30 bg-white rounded-t-2xl shadow-2xl p-4 max-h-[60%] overflow-y-auto">
+            <div class="flex items-center mb-2"><h4 class="flex-1 font-bold text-gray-800">${esc(title)}</h4><button type="button" id="inboxSheetClose" aria-label="Close" class="min-w-[44px] min-h-[44px] text-gray-500"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button></div>${rowsHtml}</div>`);
+};
+const closeSheet = () => { const p = state.o && state.o.panel; if (!p) return; p.querySelector('#inboxSheet')?.remove(); p.querySelector('#inboxSheetBg')?.remove(); };
+
+const appendMessages = (messages, replace) => {
     const box = q('#inboxThread');
     if (!box) return;
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -129,14 +201,13 @@ const appendMessages = (messages, otherRead, replace) => {
     for (const m of messages) {
         if (box.querySelector(`[data-msg="${m.id}"]`)) continue;
         const d = day(m.at);
-        if (d !== state.lastDay) { html += `<p class="text-center text-[11px] font-bold text-gray-500 my-3">${esc(d)}</p>`; state.lastDay = d; }
+        if (d !== state.lastDay) { html += `<p class="text-center text-[11px] font-bold text-gray-600 my-3">${esc(d)}</p>`; state.lastDay = d; }
         html += bubble(m);
         state.lastId = Math.max(state.lastId, m.id);
     }
     if (html) box.insertAdjacentHTML('beforeend', html);
-    if (replace && !messages.length) box.innerHTML = '<p class="text-center text-sm text-gray-500 mt-8">No messages yet. Say hello.</p>';
+    if (replace && !messages.length) box.innerHTML = '<p class="text-center text-sm text-gray-600 mt-8">No messages yet. Say hello.</p>';
     else box.querySelector('p.mt-8')?.remove();
-    paintSeen(otherRead);
     if (replace || (html && near)) box.scrollTop = box.scrollHeight;
 };
 
@@ -152,17 +223,14 @@ const fetchThread = async (initial) => {
     const id = state.convId;
     const d = await apiFetch(`/api/conversation?convId=${encodeURIComponent(id)}${initial ? '' : `&after=${state.lastId}`}`);
     if (id !== state.convId || state.view !== 'thread') return;
+    state.conv = d;
     if (initial) {
         state.lastId = 0;
         state.kind = d.kind === 'group' ? 'group' : 'direct';
-        const hd = q('#inboxHdr');
         const group = state.kind === 'group';
-        if (hd) hd.innerHTML = header(esc(group ? d.other.name : shortName(d.other.name)), { avatar: d.other, text: group ? `${d.members.length} students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list');
-        const banner = q('#inboxBanner'), foot = q('#inboxFoot'), form = q('#inboxForm');
-        if (group && banner) {
-            banner.classList.remove('hidden');
-            banner.textContent = d.myRole === 'observer' ? 'You are reading this chat. The students can see that you can read it.' : 'Your lecturer can read this chat.';
-        }
+        const hd = q('#inboxHdr');
+        if (hd) hd.innerHTML = header(esc(group ? d.other.name : shortName(d.other.name)), { avatar: d.other, text: group ? `${d.members.length} students${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}` }, 'list', true);
+        const foot = q('#inboxFoot'), form = q('#inboxForm');
         const readOnly = group && (d.myRole === 'observer' || d.left);
         if (form) form.classList.toggle('hidden', readOnly);
         if (foot) {
@@ -171,14 +239,14 @@ const fetchThread = async (initial) => {
                 : readOnly ? '<button type="button" id="inboxJoin" class="min-h-[44px] px-4 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-bold text-sm">Join chat to write</button>' : '';
         }
     }
-    appendMessages(d.messages, d.otherRead, initial);
+    appendMessages(d.messages, initial);
+    paintReceipts(d.people);
     if (d.messages.some(m => !m.mine && m.id > d.myRead)) { apiPost('/api/conversation-read', { convId: id }).then(pollBadge).catch(() => {}); }
 };
 
 const openThread = async (convId) => {
-    state.view = 'thread'; state.kind = 'direct'; state.convId = convId; state.pending = []; state.lastId = 0; stopTimer();
+    state.view = 'thread'; state.kind = 'direct'; state.convId = convId; state.pending = []; state.lastId = 0; stopTimer(); stopList();
     state.o.panel.innerHTML = `<div id="inboxHdr">${header('Message', null, 'list')}</div>
-        <p id="inboxBanner" class="hidden mb-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 shrink-0"></p>
         <div id="inboxThread" class="flex-1 overflow-y-auto px-1" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
         <div id="inboxPending" class="hidden flex flex-wrap gap-2 pt-2 shrink-0"></div>
         <div id="inboxFoot" class="hidden pt-2 shrink-0 border-t mt-2 text-center"></div>
@@ -194,6 +262,46 @@ const openThread = async (convId) => {
     state.timer = setInterval(() => { if (!document.hidden) fetchThread(false).catch(() => {}); }, 5000);
 };
 
+// ---- chat details: who is in it, files, report
+const showInfo = async () => {
+    const d = state.conv;
+    if (!d) return showList();
+    state.view = 'info'; stopTimer();
+    const group = d.kind === 'group';
+    const title = group ? d.other.name : shortName(d.other.name);
+    const latest = state.lastId;
+    const people = d.people || [];
+    const tag = (p) => p.me ? (p.observer ? 'You - lecturer, can read this chat' : 'You') : p.role === 'lecturer' ? (p.observer ? 'Lecturer - can read this chat' : 'Lecturer') : 'Student';
+    const readTxt = (p) => (p.read >= latest && latest ? '<span class="text-[11px] font-bold text-green-800 shrink-0"><i class="fa-solid fa-check-double mr-1" aria-hidden="true"></i>Read</span>' : '<span class="text-[11px] text-gray-600 shrink-0">Not yet</span>');
+    state.o.panel.innerHTML = `${header(esc(title), null, 'thread')}
+        <div class="flex-1 overflow-y-auto">
+            <div class="flex flex-col items-center text-center mb-4">${avatar(d.other, 'w-20 h-20', 'text-3xl')}<p class="mt-2 font-bold text-gray-900">${esc(title)}</p><p class="text-xs text-gray-600">${group ? `Group chat${d.classTag ? ' - ' + esc(d.classTag) : ''}` : `${d.other.role === 'lecturer' ? 'Lecturer' : 'Student'}${d.classTag ? ' - ' + esc(d.classTag) : ''}`}</p></div>
+            <h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1 px-1">Members (${people.length})</h4>
+            <ul class="divide-y divide-gray-100 mb-4">${people.map(p => `<li class="flex items-center gap-3 py-2 px-1 min-h-[56px]">${avatar(p, 'w-10 h-10')}<span class="min-w-0 flex-1"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(p.name))}</span><span class="block text-xs text-gray-600 truncate">${esc(tag(p))}</span></span>${p.me ? '' : readTxt(p)}</li>`).join('')}</ul>
+            <h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1 px-1">Files</h4>
+            <div id="inboxFiles" class="mb-4"><p class="text-sm text-gray-500 px-1 py-2">Loading...</p></div>
+            <button type="button" id="inboxReport" class="w-full min-h-[44px] rounded-lg border border-red-300 text-red-700 font-bold text-sm mb-4"><i class="fa-regular fa-flag mr-2" aria-hidden="true"></i>Report this chat</button>
+        </div>`;
+    try {
+        const f = await apiFetch(`/api/conversation-files?convId=${encodeURIComponent(state.convId)}`);
+        const box = q('#inboxFiles');
+        if (!box) return;
+        box.innerHTML = f.files.length ? f.files.map(x => `<button type="button" data-file="${esc(x.fileId)}" data-name="${esc(x.name)}" class="w-full flex items-center gap-3 px-2 min-h-[56px] rounded-lg hover:bg-gray-50 text-left"><i class="fa-solid fa-file text-gray-500 shrink-0" aria-hidden="true"></i><span class="min-w-0"><span class="block text-sm font-semibold text-gray-800 truncate">${esc(x.name)}</span><span class="block text-[11px] text-gray-600 truncate">${kb(x.size || 0)} - ${esc(shortName(x.from))} - ${esc(when(x.at))}</span></span></button>`).join('')
+            : '<p class="text-sm text-gray-500 px-1 py-2">No files shared yet.</p>';
+    } catch (e) { const box = q('#inboxFiles'); if (box) box.innerHTML = `<p class="text-sm text-red-700 px-1 py-2">${esc(e.message)}</p>`; }
+};
+
+const showReport = () => {
+    state.view = 'report';
+    state.o.panel.innerHTML = `${header('Report this chat', null, 'info')}
+        <form id="inboxReportForm" class="flex-1 overflow-y-auto space-y-3" novalidate>
+            <p class="text-sm text-gray-700">An Admin will review your report and the messages around it. The other people are not told who reported.</p>
+            <fieldset><legend class="text-sm font-semibold text-gray-700 mb-1">Reason</legend>${REASONS.map((r, i) => `<label class="flex items-center gap-3 min-h-[44px] text-sm text-gray-800"><input type="radio" name="repReason" value="${esc(r)}" class="w-5 h-5" ${i === 0 ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</fieldset>
+            <div><label for="repNote" class="block text-sm font-semibold text-gray-700 mb-1">Details (optional)</label><textarea id="repNote" rows="4" maxlength="500" class="w-full border border-gray-300 rounded-lg px-3 py-2" style="font-size:16px"></textarea></div>
+            <button type="submit" id="repSend" class="w-full min-h-[44px] rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50">Send report</button>
+        </form>`;
+};
+
 const send = async () => {
     if (state.sending) return;
     const ta = q('#inboxText'), btn = q('#inboxSend');
@@ -205,7 +313,7 @@ const send = async () => {
         await apiPost('/api/message-send', { convId: state.convId, body: text, files });
         ta.value = ''; ta.style.height = ''; state.pending = []; renderPending();
         await fetchThread(false);
-        const box = q('#inboxThread'); if (box) box.scrollTop = box.scrollHeight;
+        stickToEnd();
     } catch (e) { UI.error(e.message || 'The message was not sent. Your text is still here, try again.'); }   // the text and files stay in the box for a retry
     finally { state.sending = false; const b = q('#inboxSend'); if (b) b.disabled = false; }
 };
@@ -234,22 +342,30 @@ const fitToKeyboard = (el) => {
     apply();
 };
 
-const close = () => { stopTimer(); if (vvOff) { vvOff(); vvOff = null; } state.o = null; pollBadge(); };
+const close = () => { stopTimer(); stopList(); clearTimeout(searchT); if (vvOff) { vvOff(); vvOff = null; } state.o = null; state.query = ''; state.people = undefined; pollBadge(); };
 
 export const Inbox = {
     open: async (convId) => {
         if (state.o && state.o.el.isConnected) return;
-        state.o = UI.overlay({ id: 'inboxPage', label: 'Messages', z: 90, padClass: 'p-0 sm:p-4', panelClass: 'bg-white rounded-none sm:rounded-lg shadow-xl w-full sm:max-w-lg h-full sm:h-[85vh] p-4 sm:p-5 sheet-panel app-page flex flex-col', html: '', onClose: close });
-        state.o.panel.addEventListener('click', async (e) => {
+        state.o = UI.overlay({ id: 'inboxPage', label: 'Messages', z: 90, padClass: 'p-0 sm:p-4', panelClass: 'relative bg-white rounded-none sm:rounded-lg shadow-xl w-full sm:max-w-lg h-full sm:h-[85vh] p-4 sm:p-5 sheet-panel app-page flex flex-col overflow-hidden', html: '', onClose: close });
+        const panel = state.o.panel;
+        panel.addEventListener('click', async (e) => {
             const t = e.target;
+            if (t.closest('#inboxSheetClose') || t.closest('#inboxSheetBg')) return closeSheet();
             const back = t.closest('#inboxBack');
-            if (back) { if (back.dataset.back === 'close') state.o.close(); else showList(); return; }
-            const tab = t.closest('[data-tab]');
-            if (tab) return showList(tab.dataset.tab);
-            if (t.closest('#inboxNew')) return showPicker();
+            if (back) {
+                const to = back.dataset.back;
+                if (to === 'close') state.o.close(); else if (to === 'list') showList(); else if (to === 'thread') openThread(state.convId); else if (to === 'info') showInfo();
+                return;
+            }
+            if (t.closest('#inboxInfoBtn')) return showInfo();
+            if (t.closest('#inboxReport')) return showReport();
+            if (t.closest('#annCompose')) return showCompose();
             const join = t.closest('#inboxJoin');
             if (join) { join.disabled = true; try { await apiPost('/api/group-chat-join', { convId: state.convId }); await openThread(state.convId); } catch (err) { join.disabled = false; UI.error(err.message); } return; }
             if (t.closest('#inboxRetry')) return showList();
+            const ch = t.closest('[data-channel]');
+            if (ch) return showChannel(ch.dataset.channel, ch.dataset.code);
             const conv = t.closest('[data-conv]');
             if (conv) return openThread(conv.dataset.conv);
             const contact = t.closest('[data-contact]');
@@ -259,17 +375,23 @@ export const Inbox = {
                 catch (err) { contact.disabled = false; UI.error(err.message); }
                 return;
             }
+            const seen = t.closest('[data-seenby]');
+            if (seen && state.conv) {
+                const id = Number(seen.dataset.seenby);
+                const who = (state.conv.people || []).filter(p => !p.me && p.read >= id);
+                return openSheet('Seen by', `<ul class="divide-y divide-gray-100">${who.map(p => `<li class="flex items-center gap-3 py-2 min-h-[56px]">${avatar(p, 'w-10 h-10')}<span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(p.name))}</span><span class="block text-xs text-gray-600">${p.role === 'lecturer' ? 'Lecturer' : 'Student'}</span></span></li>`).join('')}</ul>`);
+            }
             if (t.closest('#inboxAttach')) return q('#inboxFile').click();
             const un = t.closest('[data-unattach]');
             if (un) { state.pending.splice(Number(un.dataset.unattach), 1); return renderPending(); }
             const file = t.closest('[data-file]');
             if (file) return download(file.dataset.file, file.dataset.name, file);
             const del = t.closest('[data-del]');
-            if (del && await UI.confirm({ title: 'Delete message', message: 'Delete this message for both of you?', confirmText: 'Delete', danger: true })) {
+            if (del && await UI.confirm({ title: 'Delete message', message: 'Delete this message for everyone in the chat?', confirmText: 'Delete', danger: true })) {
                 try { await apiPost('/api/message-delete', { msgId: Number(del.dataset.del) }); await fetchThread(true); } catch (err) { UI.error(err.message); }
             }
         });
-        state.o.panel.addEventListener('change', (e) => {
+        panel.addEventListener('change', (e) => {
             if (e.target.id !== 'inboxFile') return;
             for (const f of e.target.files) {
                 if (state.pending.length >= MAX_FILES) { UI.error(`Attach up to ${MAX_FILES} files per message.`); break; }
@@ -279,7 +401,7 @@ export const Inbox = {
             e.target.value = ''; renderPending();
         });
         // a photo that fails to load falls back to the initials
-        state.o.panel.addEventListener('error', (e) => {
+        panel.addEventListener('error', (e) => {
             const img = e.target;
             if (!img || img.tagName !== 'IMG' || !img.dataset.avatarInitials) return;
             const span = document.createElement('span');
@@ -290,10 +412,24 @@ export const Inbox = {
         }, true);
         // Like Messenger: when the keyboard opens the page shrinks to the visible area, so the header stays and the latest messages stay above the composer.
         fitToKeyboard(state.o.el);
-        state.o.panel.addEventListener('focusin', (e) => { if (e.target.id === 'inboxText') setTimeout(stickToEnd, 350); });
-        state.o.panel.addEventListener('submit', (e) => { e.preventDefault(); send(); });
-        state.o.panel.addEventListener('input', (e) => { if (e.target.id === 'inboxText') { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 128) + 'px'; } });
-        state.o.panel.addEventListener('keydown', (e) => { if (e.target.id === 'inboxText' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(hover: hover)').matches) { e.preventDefault(); send(); } });
+        panel.addEventListener('focusin', (e) => { if (e.target.id === 'inboxText') setTimeout(stickToEnd, 350); });
+        panel.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (e.target.id === 'inboxReportForm') {
+                const btn = q('#repSend'); btn.disabled = true;
+                try {
+                    await apiPost('/api/message-report', { convId: state.convId, reason: (q('input[name="repReason"]:checked') || {}).value, note: q('#repNote').value });
+                    UI.success('Report sent. Thank you.'); showInfo();
+                } catch (err) { UI.error(err.message); btn.disabled = false; }
+                return;
+            }
+            send();
+        });
+        panel.addEventListener('input', (e) => {
+            if (e.target.id === 'inboxText') { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 128) + 'px'; }
+            if (e.target.id === 'inboxSearch') onSearch(e.target.value);
+        });
+        panel.addEventListener('keydown', (e) => { if (e.target.id === 'inboxText' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(hover: hover)').matches) { e.preventDefault(); send(); } });
         if (convId) openThread(convId); else showList();
     },
     init: () => {

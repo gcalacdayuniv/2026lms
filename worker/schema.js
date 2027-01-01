@@ -299,6 +299,7 @@ export const ensureMessaging = once(async (env) => {
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Files (File_ID TEXT PRIMARY KEY, Msg_ID INTEGER NOT NULL, Drive_File_ID TEXT NOT NULL, Name TEXT, Mime TEXT, Size INTEGER)"),
         env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msgf_msg ON Message_Files (Msg_ID)"),
         // Group chats (phase 3): switched on per group set; Course_ID here is swept when the class is deleted.
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Reports (Report_ID TEXT PRIMARY KEY, Conv_ID TEXT NOT NULL, Msg_ID INTEGER, Reporter_ID TEXT NOT NULL, Reason TEXT, Note TEXT, Created_At TEXT, Handled_At TEXT, Handled_By TEXT)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Group_Chats_On (Course_ID TEXT NOT NULL, Set_ID TEXT NOT NULL, Enabled_At TEXT, PRIMARY KEY (Course_ID, Set_ID))")
     ]);
     for (const sqlText of [

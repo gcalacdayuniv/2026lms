@@ -1,6 +1,7 @@
 // js/bulletin.js
-// The Bulletin tab of the Inbox: announcements from a lecturer to one class or all classes (worker/announcements.js).
-// Student: read-only list, pinned first, "New" chips, marked read when shown. Lecturer: own posts with "Seen by N of M", pin, delete, and a
+// Announcements inside the Inbox: each class has an "Announcements" row in the one Inbox list; opening it shows that class's posts
+// (worker/announcements.js). A post for "all my classes" shows under every class of its lecturer.
+// Student: read-only, pinned first, "New" chips, marked read when shown. Lecturer: own posts with "Seen by N of M", pin, delete, and the
 // New announcement form (class, title, text, pin, hide after, files). All text is escaped.
 import { escapeHtml as esc } from './html-utils.js';
 import { UI } from './ui-feedback.js';
@@ -18,48 +19,80 @@ const fileButtons = (p) => (p.files || []).map(f => `<button type="button" data-
 
 const card = (p, lecturer, fresh) => `<article class="rounded-xl border ${p.pinned ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'} p-3 mb-3" data-ann="${esc(p.id)}">
     <div class="flex items-start gap-2"><h4 class="flex-1 font-bold text-gray-900 break-words">${p.pinned ? '<i class="fa-solid fa-thumbtack text-amber-700 mr-1" aria-label="Pinned"></i>' : ''}${esc(p.title)}</h4>${fresh ? chip('bg-red-600 text-white', 'New') : ''}</div>
-    <p class="text-xs text-gray-600 mt-0.5">${lecturer ? (p.allClasses ? 'All my classes' : esc(p.classTag)) : esc(p.author || '') + (p.classTag ? ' - ' + esc(p.classTag) : '')} - ${esc(when(p.createdAt))}${p.expiresAt && !p.expired ? ` - hides after ${esc(when(p.expiresAt))}` : ''}</p>
+    <p class="text-xs text-gray-600 mt-0.5">${lecturer ? (p.allClasses ? 'For all my classes' : '') : esc(p.author || '')}${lecturer && p.allClasses || !lecturer ? ' - ' : ''}${esc(when(p.createdAt))}${p.expiresAt && !p.expired ? ` - hides after ${esc(when(p.expiresAt))}` : ''}</p>
     ${p.expired ? `<p class="mt-1">${chip('bg-gray-200 text-gray-800', 'Hidden from students (expired)')}</p>` : ''}
     ${p.body ? `<p class="text-sm text-gray-800 mt-2 whitespace-pre-wrap break-words">${esc(p.body)}</p>` : ''}
     ${fileButtons(p)}
     ${lecturer ? `<div class="flex items-center gap-2 mt-3 pt-2 border-t border-gray-100"><span class="text-xs font-semibold text-gray-700 flex-1">Seen by ${p.seen} of ${p.total}</span>
         <button type="button" data-ann-pin="${esc(p.id)}" data-pinned="${p.pinned ? 1 : 0}" class="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100">${p.pinned ? 'Unpin' : 'Pin'}</button>
-        <button type="button" data-ann-del="${esc(p.id)}" class="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50">Delete</button></div>` : ''}
+        <button type="button" data-ann-del="${esc(p.id)}" data-all="${p.allClasses ? 1 : 0}" class="min-h-[44px] px-3 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50">Delete</button></div>` : ''}
 </article>`;
 
+// posts of one class, from the /api/bulletin payload
+const postsOf = (d, classId) => d.role === 'lecturer'
+    ? d.posts.filter(p => p.courseId === classId || p.allClasses)
+    : d.posts.filter(p => (p.appliesTo || []).some(c => c.id === classId));
+
 export const Bulletin = {
-    // Draw the tab into `body`; `refreshBadge()` is called after posts are marked read.
-    render: async (body, refreshBadge) => {
+    // One row per class that has posts, for the Inbox list: { id, code, unread, lastAt, lastTitle }
+    channels: (d) => {
+        if (!d || !d.posts) return [];
+        const out = new Map();
+        const add = (cls, p) => {
+            const c = out.get(cls.id) || { id: cls.id, code: cls.code, unread: 0, lastAt: '', lastTitle: '' };
+            if (!p.read && d.role !== 'lecturer') c.unread++;
+            if (String(p.createdAt) > c.lastAt) { c.lastAt = p.createdAt; c.lastTitle = p.title; }
+            out.set(cls.id, c);
+        };
+        for (const p of d.posts) {
+            const targets = d.role === 'lecturer' ? (p.allClasses ? d.classes : d.classes.filter(c => c.id === p.courseId)) : (p.appliesTo || []);
+            targets.forEach(c => add(c, p));
+        }
+        return [...out.values()];
+    },
+
+    // Draw one class's announcements into `body`; `refreshBadge()` runs after posts are marked read.
+    renderClass: async (body, classId, code, refreshBadge) => {
         body.innerHTML = '<p class="text-sm text-gray-500 p-4 text-center">Loading...</p>';
         let d;
         try { d = await apiFetch('/api/bulletin'); }
         catch (e) { body.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; return; }
         if (!body.isConnected) return;
         const lecturer = d.role === 'lecturer';
-        const fresh = new Set(lecturer ? [] : d.posts.filter(p => !p.read).map(p => p.id));
+        const posts = postsOf(d, classId);
+        const fresh = new Set(lecturer ? [] : posts.filter(p => !p.read).map(p => p.id));
         body.innerHTML = `${lecturer ? '<button type="button" id="annNew" class="w-full min-h-[44px] mb-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shrink-0"><i class="fa-solid fa-bullhorn mr-2" aria-hidden="true"></i>New announcement</button>' : ''}
-            <div class="flex-1 overflow-y-auto" id="annList">${d.posts.length ? d.posts.map(p => card(p, lecturer, fresh.has(p.id))).join('') : emptyState({ icon: 'fa-solid fa-bullhorn', title: 'No announcements', hint: lecturer ? 'Tap New announcement to post to a class.' : 'Announcements from your lecturers show here.' })}</div>`;
+            <div class="flex-1 overflow-y-auto" id="annList">${posts.length ? posts.map(p => card(p, lecturer, fresh.has(p.id))).join('') : emptyState({ icon: 'fa-solid fa-bullhorn', title: 'No announcements', hint: lecturer ? 'Tap New announcement to post to this class.' : 'Announcements from your lecturer show here.' })}</div>`;
         if (fresh.size) apiPost('/api/announcement-read', { annIds: [...fresh] }).then(() => refreshBadge && refreshBadge()).catch(() => {});
+        const again = () => Bulletin.renderClass(body, classId, code, refreshBadge);
 
         body.onclick = async (e) => {
             const t = e.target;
             const file = t.closest('[data-ann-file]');
             if (file) { file.disabled = true; try { await saveFromApi(`/api/announcement-file?fileId=${encodeURIComponent(file.dataset.annFile)}`, file.dataset.name); } catch (err) { UI.error(err.message); } file.disabled = false; return; }
-            if (t.closest('#annNew')) return Bulletin.form(body, d.classes, refreshBadge);
+            if (t.closest('#annNew')) return Bulletin.form(body, d.classes, refreshBadge, { classId, onDone: again });
             const pin = t.closest('[data-ann-pin]');
-            if (pin) { try { await apiPost('/api/announcement-pin', { annId: pin.dataset.annPin, pinned: pin.dataset.pinned !== '1' }); Bulletin.render(body, refreshBadge); } catch (err) { UI.error(err.message); } return; }
+            if (pin) { try { await apiPost('/api/announcement-pin', { annId: pin.dataset.annPin, pinned: pin.dataset.pinned !== '1' }); again(); } catch (err) { UI.error(err.message); } return; }
             const del = t.closest('[data-ann-del]');
-            if (del && await UI.confirm({ title: 'Delete announcement', message: 'Students will no longer see it.', confirmText: 'Delete', danger: true })) {
-                try { await apiPost('/api/announcement-delete', { annId: del.dataset.annDel }); Bulletin.render(body, refreshBadge); } catch (err) { UI.error(err.message); }
+            if (del && await UI.confirm({ title: 'Delete announcement', message: del.dataset.all === '1' ? 'This post is for all your classes. It will be removed from every class.' : 'Students will no longer see it.', confirmText: 'Delete', danger: true })) {
+                try { await apiPost('/api/announcement-delete', { annId: del.dataset.annDel }); again(); } catch (err) { UI.error(err.message); }
             }
         };
     },
 
-    form: (body, classes, refreshBadge) => {
+    // The compose icon in the Inbox list: fetch my classes, then show the form.
+    compose: async (body, refreshBadge, opts) => {
+        body.innerHTML = '<p class="text-sm text-gray-500 p-4 text-center">Loading...</p>';
+        try { const d = await apiFetch('/api/bulletin'); Bulletin.form(body, d.classes, refreshBadge, opts); }
+        catch (e) { body.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; }
+    },
+
+    form: (body, classes, refreshBadge, opts = {}) => {
         const pending = [];
+        body.onclick = null;
         body.innerHTML = `<form id="annForm" class="flex-1 overflow-y-auto space-y-3" novalidate>
             <div><label for="annClass" class="block text-sm font-semibold text-gray-700 mb-1">Send to</label>
-                <select id="annClass" class="w-full border border-gray-300 rounded-lg px-3 min-h-[44px] bg-white" style="font-size:16px"><option value="">All my classes</option>${classes.map(c => `<option value="${esc(c.id)}">${esc(c.code)}</option>`).join('')}</select></div>
+                <select id="annClass" class="w-full border border-gray-300 rounded-lg px-3 min-h-[44px] bg-white" style="font-size:16px"><option value="">All my classes</option>${classes.map(c => `<option value="${esc(c.id)}" ${c.id === opts.classId ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select></div>
             <div><label for="annTitle" class="block text-sm font-semibold text-gray-700 mb-1">Title</label><input id="annTitle" maxlength="120" class="w-full border border-gray-300 rounded-lg px-3 min-h-[44px]" style="font-size:16px"><p id="annTitleErr" class="text-sm text-red-700 mt-1 hidden" role="alert"></p></div>
             <div><label for="annText" class="block text-sm font-semibold text-gray-700 mb-1">Message (optional)</label><textarea id="annText" rows="5" maxlength="4000" class="w-full border border-gray-300 rounded-lg px-3 py-2" style="font-size:16px"></textarea></div>
             <div><label for="annExpires" class="block text-sm font-semibold text-gray-700 mb-1">Hide after (optional)</label><input id="annExpires" type="date" class="w-full border border-gray-300 rounded-lg px-3 min-h-[44px]" style="font-size:16px"></div>
@@ -68,9 +101,10 @@ export const Bulletin = {
             <div class="flex gap-2 pt-2"><button type="button" id="annCancel" class="flex-1 min-h-[44px] rounded-lg border border-gray-300 font-semibold text-gray-700">Cancel</button><button type="submit" id="annPost" class="flex-1 min-h-[44px] rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold disabled:opacity-50">Post</button></div>
         </form>`;
         const $ = (s) => body.querySelector(s);
+        const done = () => (opts.onDone ? opts.onDone() : null);
         const paint = () => { $('#annPending').innerHTML = pending.map((f, i) => `<span class="inline-flex items-center gap-1 pl-2 pr-1 min-h-[36px] rounded-full bg-gray-100 text-sm"><span class="max-w-[160px] truncate">${esc(f.name)}</span><button type="button" data-ann-unattach="${i}" aria-label="Remove ${esc(f.name)}" class="min-w-[32px] min-h-[32px] text-gray-600"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`).join(''); };
         $('#annAttach').onclick = () => $('#annFile').click();
-        $('#annCancel').onclick = () => Bulletin.render(body, refreshBadge);
+        $('#annCancel').onclick = done;
         $('#annFile').onchange = (e) => {
             for (const f of e.target.files) {
                 if (pending.length >= MAX_FILES) { UI.error(`Attach up to ${MAX_FILES} files.`); break; }
@@ -90,7 +124,7 @@ export const Bulletin = {
                 const files = await Promise.all(pending.map(async f => ({ name: f.name, mimeType: f.type || 'application/octet-stream', base64: await fileToBase64(f) })));
                 await apiPost('/api/announcement-post', { courseId: $('#annClass').value || null, title, body: $('#annText').value, pinned: $('#annPin').checked, expiresOn: $('#annExpires').value || null, files });
                 UI.success('Announcement posted.');
-                Bulletin.render(body, refreshBadge);
+                done();
             } catch (er) { UI.error(er.message); btn.disabled = false; }
         };
         $('#annTitle').focus();

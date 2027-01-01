@@ -166,6 +166,10 @@ const DashboardUI = {
                             <span class="menu-tile-icon bg-purple-100 text-purple-700"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span>
                             <span class="menu-tile-label">Registration List</span>
                         </button>
+                        <button type="button" id="openMsgReportsBtn" class="menu-tile">
+                            <span class="menu-tile-icon bg-red-100 text-red-700"><i class="fa-regular fa-flag" aria-hidden="true"></i></span>
+                            <span class="menu-tile-label">Message reports</span>
+                        </button>
                     </div>
                 </section>
                 <section aria-label="On this device" class="mt-4">

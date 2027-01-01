@@ -53,7 +53,7 @@ export async function handleAnnouncements(request, env, path, url, corsHeaders, 
                 const arg = p.Course_ID || me;
                 const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM (${aud})`).bind(arg).first()).n;
                 const seen = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM Ann_Reads r WHERE r.Ann_ID = ? AND r.User_ID IN (${aud})`).bind(p.Ann_ID, arg).first()).n;
-                out.push({ id: p.Ann_ID, title: p.Title, body: p.Body || '', classTag: p.CourseCode || '', allClasses: !p.Course_ID, pinned: !!p.Pinned, createdAt: p.Created_At, expiresAt: p.Expires_At || '', expired: !!p.Expires_At && p.Expires_At <= now, seen, total, files: files.filter(f => f.Ann_ID === p.Ann_ID).map(fileShape) });
+                out.push({ id: p.Ann_ID, courseId: p.Course_ID || '', title: p.Title, body: p.Body || '', classTag: p.CourseCode || '', allClasses: !p.Course_ID, pinned: !!p.Pinned, createdAt: p.Created_At, expiresAt: p.Expires_At || '', expired: !!p.Expires_At && p.Expires_At <= now, seen, total, files: files.filter(f => f.Ann_ID === p.Ann_ID).map(fileShape) });
             }
             const classes = (await env.DB.prepare("SELECT Course_ID, CourseCode FROM Courses WHERE Lecturer_ID = ? AND COALESCE(Archived, 0) = 0 ORDER BY CourseCode").bind(me).all()).results || [];
             return json(corsHeaders, { success: true, role: 'lecturer', posts: out, classes: classes.map(c => ({ id: c.Course_ID, code: c.CourseCode })) });
@@ -66,7 +66,10 @@ export async function handleAnnouncements(request, env, path, url, corsHeaders, 
         const authors = new Map();
         for (const p of top) if (!authors.has(p.Author_ID)) authors.set(p.Author_ID, (await env.DB.prepare("SELECT Name FROM Users WHERE User_ID = ?").bind(p.Author_ID).first() || {}).Name || '');
         const codes = new Map((await env.DB.prepare("SELECT Course_ID, CourseCode FROM Courses").all()).results.map(c => [c.Course_ID, c.CourseCode]));
-        return json(corsHeaders, { success: true, role: 'student', posts: top.map(p => ({ id: p.Ann_ID, title: p.Title, body: p.Body || '', author: authors.get(p.Author_ID), classTag: p.Course_ID ? (codes.get(p.Course_ID) || '') : '', pinned: !!p.Pinned, createdAt: p.Created_At, expiresAt: p.Expires_At || '', read: read.has(p.Ann_ID), files: files.filter(f => f.Ann_ID === p.Ann_ID).map(fileShape) })) });
+        // which of MY classes each post belongs to (a post for all of a lecturer's classes belongs to each of my classes with that lecturer)
+        const mine = (await env.DB.prepare("SELECT c.Course_ID, c.CourseCode, c.Lecturer_ID FROM Enrollments e JOIN Courses c ON c.Course_ID = e.Course_ID WHERE e.Student_ID = ? AND COALESCE(c.Archived, 0) = 0").bind(me).all()).results || [];
+        const appliesTo = (p) => (p.Course_ID ? mine.filter(c => c.Course_ID === p.Course_ID) : mine.filter(c => c.Lecturer_ID === p.Author_ID)).map(c => ({ id: c.Course_ID, code: c.CourseCode }));
+        return json(corsHeaders, { success: true, role: 'student', posts: top.map(p => ({ id: p.Ann_ID, title: p.Title, body: p.Body || '', appliesTo: appliesTo(p), author: authors.get(p.Author_ID), classTag: p.Course_ID ? (codes.get(p.Course_ID) || '') : '', pinned: !!p.Pinned, createdAt: p.Created_At, expiresAt: p.Expires_At || '', read: read.has(p.Ann_ID), files: files.filter(f => f.Ann_ID === p.Ann_ID).map(fileShape) })) });
     }
 
     if (request.method === 'POST' && path === '/api/announcement-post') {

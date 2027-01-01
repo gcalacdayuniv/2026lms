@@ -100,6 +100,9 @@ export const RULES = {
     'POST /api/conversation-read': { who: 'any' },
     'POST /api/message-delete': { who: 'any' },
     'GET /api/message-file': { who: 'any' },
+    'GET /api/conversation-files': { who: 'any' },
+    'POST /api/message-report': { who: 'any' },
+    // message-reports / message-report-handle: Admin only (checked in the handler; not listed = lecturer-only at the gate)
     'GET /api/bulletin': { who: 'any' },
     'POST /api/announcement-post': { who: 'any' },
     'POST /api/announcement-read': { who: 'any' },

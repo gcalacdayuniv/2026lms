@@ -22,6 +22,8 @@ export default async function run(h) {
     ok('a stranger cannot read it', (await call('GET', `/api/conversation?convId=${cid}`, { token: L2 })).s === 404);
     const m1 = await call('POST', '/api/message-send', { token: S1, body: { convId: cid, body: 'Hi team' } });
     ok('a member writes; the other member gets an unread, the observer does not', m1.s === 201 && (await call('GET', '/api/inbox-unread', { token: S2 })).j.messages === 1 && (await call('GET', '/api/inbox-unread', { token: L1 })).j.messages === 0);
+    const first = (await call('GET', `/api/conversation?convId=${cid}`, { token: S2 })).j.messages[0];
+    ok('the chat opens with an open line that the lecturer can read it', first.system && /lecturer can read this chat/.test(first.body));
     const lt = await call('GET', `/api/conversation?convId=${cid}`, { token: L1 });
     ok('the observer reads with sender names, role and member list', lt.j.kind === 'group' && lt.j.myRole === 'observer' && lt.j.messages[0].senderName === lt.j.messages[0].senderName && !!lt.j.messages[0].senderName && lt.j.members.length === 2);
     ok('the observer cannot write', (await call('POST', '/api/message-send', { token: L1, body: { convId: cid, body: 'psst' } })).s === 403);
@@ -32,6 +34,8 @@ export default async function run(h) {
     ok('students see "joined the chat" and the lecturer message', st.j.messages.some(m => m.system && /joined the chat/.test(m.body)) && st.j.messages.some(m => m.body === 'Welcome' && !m.system));
     ok('a system line cannot be deleted', (await call('POST', '/api/message-delete', { token: L1, body: { msgId: st.j.messages.find(m => m.system).id } })).s === 403);
 
+    const gp = (await call('GET', `/api/conversation?convId=${cid}`, { token: S1 })).j.people;
+    ok('people shows students and the lecturer (joined, so not an observer now)', gp.length === 3 && gp.filter(x => x.role === 'lecturer').length === 1 && gp.every(x => !x.observer));
     // S2 moves to another group: leaves Team A, gets Team B
     await new Promise(r => setTimeout(r, 15));
     setGroup('S2', 'Team B'); resetSyncThrottle();

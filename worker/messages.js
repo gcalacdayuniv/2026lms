@@ -19,7 +19,7 @@ import { syncGroupChatsFor } from './group-chats.js';
 import { setRows } from './groups.js';
 import { ensureMessaging, ensureCourseRoom } from './schema.js';
 
-const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file']);
+const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file', '/api/conversation-files', '/api/message-report', '/api/message-reports', '/api/message-report-handle']);
 const MAX_BODY = 4000, MAX_FILES = 3, MAX_B64 = 5600000, PER_MINUTE = 30, PAGE = 60;
 const FILE_TYPES = /\.(png|jpe?g|gif|webp|heic|pdf|docx?|xlsx?|pptx?|csv|txt|zip)$/i;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
@@ -153,6 +153,8 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const isGroup = conv.Kind === 'group';
         const senders = new Map();
         if (isGroup) for (const id of new Set(rows.map(r => r.Sender_ID))) senders.set(id, (await env.DB.prepare("SELECT Name FROM Users WHERE User_ID = ?").bind(id).first() || {}).Name || '');
+        const people = ((await env.DB.prepare("SELECT m.User_ID, m.Role, m.Last_Read_Msg_ID AS Rd, u.Name, u.Avatar, u.role AS URole FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Left_At IS NULL ORDER BY u.Name").bind(conv.Conv_ID).all()).results || [])
+            .map(r => ({ id: r.User_ID, name: r.Name || '', avatar: r.Avatar || '', role: isLecturerRole(r.URole) ? 'lecturer' : 'student', observer: r.Role === 'observer', me: r.User_ID === me, read: r.Rd || 0 }));
         const members = isGroup ? ((await env.DB.prepare("SELECT u.Name FROM Conv_Members m JOIN Users u ON u.User_ID = m.User_ID WHERE m.Conv_ID = ? AND m.Role = 'member' AND m.Left_At IS NULL ORDER BY u.Name").bind(conv.Conv_ID).all()).results || []).map(r => r.Name) : [];
         const ids = rows.map(r => r.Msg_ID);
         const files = ids.length ? ((await env.DB.prepare(`SELECT File_ID, Msg_ID, Name, Mime, Size FROM Message_Files WHERE Msg_ID IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
@@ -160,7 +162,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const mine = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, me).first();
         return json(corsHeaders, {
             success: true, convId: conv.Conv_ID, classTag: conv.Class_Tag || '', other: await otherOf(conv.Conv_ID, conv), otherRead: isGroup ? 0 : (otherRead ? otherRead.r : 0), myRead: mine ? mine.r : 0,
-            kind: isGroup ? 'group' : 'direct', myRole: conv._role, left: !!conv._left, members,
+            kind: isGroup ? 'group' : 'direct', myRole: conv._role, left: !!conv._left, members, people,
             messages: rows.map(r => ({
                 system: r.Kind === 'system', senderName: isGroup ? (senders.get(r.Sender_ID) || '') : '',
                 id: r.Msg_ID, mine: r.Sender_ID === me, body: r.Deleted_At ? '' : (r.Body || ''), deleted: !!r.Deleted_At, at: r.Created_At,
@@ -227,6 +229,55 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         if (!m || m.Sender_ID !== me || !(await memberOf(m.Conv_ID))) return json(corsHeaders, { error: 'You can only delete your own messages.' }, 403);
         await env.DB.prepare("UPDATE Messages SET Deleted_At = ?, Body = NULL WHERE Msg_ID = ?").bind(now, m.Msg_ID).run();
         return json(corsHeaders, { success: true });
+    }
+
+    if (request.method === 'GET' && path === '/api/conversation-files') {
+        const conv = await memberOf(q.get('convId'));
+        if (!conv) return json(corsHeaders, { error: 'Conversation not found.' }, 404);
+        const rows = (await env.DB.prepare(
+            `SELECT f.File_ID, f.Name, f.Mime, f.Size, m.Created_At, m.Sender_ID FROM Message_Files f JOIN Messages m ON m.Msg_ID = f.Msg_ID
+             WHERE m.Conv_ID = ? AND m.Deleted_At IS NULL AND m.Created_At <= ? ORDER BY m.Msg_ID DESC LIMIT 200`).bind(conv.Conv_ID, conv._left || '9999').all()).results || [];
+        const names = new Map();
+        for (const id of new Set(rows.map(r => r.Sender_ID))) names.set(id, (await person(id) || {}).Name || '');
+        return json(corsHeaders, { success: true, files: rows.map(r => ({ fileId: r.File_ID, name: r.Name, mimeType: r.Mime, size: r.Size, at: r.Created_At, from: names.get(r.Sender_ID) || '' })) });
+    }
+
+    if (request.method === 'POST' && path === '/api/message-report') {
+        const conv = await memberOf(body.convId);
+        if (!conv) return json(corsHeaders, { error: 'Conversation not found.' }, 404);
+        const reason = clean(body.reason, 40), note = clean(body.note, 500);
+        if (!['Harassment or bullying', 'Inappropriate content', 'Spam', 'Other'].includes(reason)) return json(corsHeaders, { error: 'Choose a reason.' }, 400);
+        let msgId = null;
+        if (body.msgId) {
+            const m = await env.DB.prepare("SELECT Msg_ID FROM Messages WHERE Msg_ID = ? AND Conv_ID = ?").bind(Number(body.msgId) || 0, conv.Conv_ID).first();
+            if (!m) return json(corsHeaders, { error: 'Message not found.' }, 404);
+            msgId = m.Msg_ID;
+        }
+        const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM Message_Reports WHERE Reporter_ID = ? AND Created_At > ?").bind(me, new Date(Date.now() - 3600000).toISOString()).first();
+        if (recent.n >= 10) return json(corsHeaders, { error: 'You have sent many reports in the last hour. Please wait.' }, 429);
+        await env.DB.prepare("INSERT INTO Message_Reports (Report_ID, Conv_ID, Msg_ID, Reporter_ID, Reason, Note, Created_At) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), conv.Conv_ID, msgId, me, reason, note || null, now).run();
+        return json(corsHeaders, { success: true }, 201);
+    }
+
+    // Admin only: the reports, each with the reported message and the few before it for context
+    if (path === '/api/message-reports' || path === '/api/message-report-handle') {
+        if (!user.admin) return json(corsHeaders, { error: 'Only an Admin can review message reports.' }, 403);
+        if (request.method === 'POST') {
+            await env.DB.prepare("UPDATE Message_Reports SET Handled_At = ?, Handled_By = ? WHERE Report_ID = ? AND Handled_At IS NULL").bind(now, me, String(body.reportId || '')).run();
+            return json(corsHeaders, { success: true });
+        }
+        const reps = (await env.DB.prepare("SELECT * FROM Message_Reports ORDER BY (Handled_At IS NOT NULL), Created_At DESC LIMIT 100").all()).results || [];
+        const out = [];
+        for (const r of reps) {
+            const c = await env.DB.prepare("SELECT Kind, Title, Class_Tag FROM Conversations WHERE Conv_ID = ?").bind(r.Conv_ID).first() || {};
+            const ctx = r.Msg_ID ? ((await env.DB.prepare("SELECT m.Msg_ID, m.Body, m.Deleted_At, m.Created_At, u.Name FROM Messages m JOIN Users u ON u.User_ID = m.Sender_ID WHERE m.Conv_ID = ? AND m.Msg_ID <= ? ORDER BY m.Msg_ID DESC LIMIT 4").bind(r.Conv_ID, r.Msg_ID).all()).results || []).reverse() : [];
+            out.push({
+                id: r.Report_ID, reason: r.Reason, note: r.Note || '', at: r.Created_At, handled: !!r.Handled_At, reporter: (await person(r.Reporter_ID) || {}).Name || '',
+                chat: c.Kind === 'group' ? `${c.Title} (${c.Class_Tag})` : 'Direct message', reportedMsgId: r.Msg_ID,
+                context: ctx.map(m => ({ id: m.Msg_ID, from: m.Name, body: m.Deleted_At ? '(deleted)' : (m.Body || '(file)'), at: m.Created_At }))
+            });
+        }
+        return json(corsHeaders, { success: true, reports: out });
     }
 
     if (request.method === 'GET' && path === '/api/message-file') {

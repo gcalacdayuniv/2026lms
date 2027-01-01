@@ -46,12 +46,28 @@ export default async function run(h) {
       const fid = f.j.files[0].fileId;
       ok('a member reads the file; a stranger cannot', (await call('GET', `/api/message-file?fileId=${fid}`, { token: L1 })).j.base64 === 'QUJD'
         && (await call('GET', `/api/message-file?fileId=${fid}`, { token: L2 })).s === 404);
+      const cf = await call('GET', `/api/conversation-files?convId=${cid}`, { token: S });
+      ok('the files of a conversation are listed for members only', cf.j.files.length === 1 && cf.j.files[0].name === 'work.pdf' && (await call('GET', `/api/conversation-files?convId=${cid}`, { token: L2 })).s === 404);
       const del0 = await call('POST', '/api/message-delete', { token: S, body: { msgId: f.j.id } });
       ok('deleting a message hides its text and files', del0.s === 200 && (await call('GET', `/api/message-file?fileId=${fid}`, { token: L1 })).s === 404);
     } finally { globalThis.fetch = realFetch; env.GAS_WEBHOOK_URL = oldUrl; }
     ok('only the sender can delete a message', (await call('POST', '/api/message-delete', { token: S, body: { msgId: rep.j.id } })).s === 403
       && (await call('POST', '/api/message-delete', { token: L1, body: { msgId: rep.j.id } })).s === 200
       && (await call('GET', `/api/conversation?convId=${cid}`, { token: S })).j.messages.find(m => m.id === rep.j.id).deleted === true);
+
+    // reports: members only, reason required, admin reviews
+    const AD = await signToken(env, 'AD1');
+    ok('a report needs a valid reason and a membership', (await call('POST', '/api/message-report', { token: S, body: { convId: cid, reason: 'nope' } })).s === 400
+      && (await call('POST', '/api/message-report', { token: L2, body: { convId: cid, reason: 'Spam' } })).s === 404);
+    ok('a member reports a message', (await call('POST', '/api/message-report', { token: S, body: { convId: cid, msgId: rep.j.id, reason: 'Spam', note: 'test' } })).s === 201);
+    ok('only an Admin lists reports (with context) and marks them handled', (await call('GET', '/api/message-reports', { token: L1 })).s === 403
+      && (await call('GET', '/api/message-reports', { token: S })).s === 403);
+    const lr = await call('GET', '/api/message-reports', { token: AD });
+    ok('the admin sees the report and the messages around it', lr.s === 200 && lr.j.reports.length === 1 && lr.j.reports[0].reason === 'Spam' && lr.j.reports[0].context.length >= 1, JSON.stringify(lr.j).slice(0, 200));
+    await call('POST', '/api/message-report-handle', { token: AD, body: { reportId: lr.j.reports[0].id } });
+    ok('handled reports are marked', (await call('GET', '/api/message-reports', { token: AD })).j.reports[0].handled === true);
+    const pl = (await call('GET', `/api/conversation?convId=${cid}`, { token: S })).j.people;
+    ok('the conversation lists its people with read positions', pl.length === 2 && pl.some(x => x.me) && pl.every(x => typeof x.read === 'number'));
 
     // class left: reading stays, sending stops
     const kept = sql.prepare("select Course_ID, Student_ID from Enrollments where Student_ID='S1' and Course_ID in (select Course_ID from Courses where Lecturer_ID='L1')").all();

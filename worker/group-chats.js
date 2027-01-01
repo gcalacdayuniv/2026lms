@@ -33,15 +33,19 @@ export async function syncSet(env, courseId, setId) {
             const convId = crypto.randomUUID();
             await env.DB.prepare("INSERT INTO Conversations (Conv_ID, Kind, Group_Key, Class_Tag, Title, Set_ID, Group_Name, Grp_Course, Created_By, Created_At) VALUES (?, 'group', ?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(convId, gkey, `${course.CourseCode} - ${setName}`, gname, setId, gname, courseId, course.Lecturer_ID, now).run();
-            conv = { Conv_ID: convId };
+            // the first line of every group chat says openly that the lecturer can read it (no banner in the thread; this is part of its history)
+            const start = await env.DB.prepare("INSERT INTO Messages (Conv_ID, Sender_ID, Body, Created_At, Kind) VALUES (?, ?, ?, ?, 'system') RETURNING Msg_ID")
+                .bind(convId, course.Lecturer_ID, 'Group chat started. Your lecturer can read this chat.', now).first();
+            await env.DB.prepare("UPDATE Conversations SET Last_Message_At = ? WHERE Conv_ID = ?").bind(now, convId).run();
+            conv = { Conv_ID: convId, startMsg: start.Msg_ID };
         }
         const have = new Map(((await env.DB.prepare("SELECT User_ID, Role, Left_At FROM Conv_Members WHERE Conv_ID = ?").bind(conv.Conv_ID).all()).results || []).map(m => [m.User_ID, m]));
         for (const id of ids) {
             const m = have.get(id);
-            if (!m) ops.push(env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'member', ?)").bind(conv.Conv_ID, id, now));
+            if (!m) ops.push(env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At, Last_Read_Msg_ID) VALUES (?, ?, 'member', ?, ?)").bind(conv.Conv_ID, id, now, conv.startMsg || 0));
             else if (m.Left_At) ops.push(env.DB.prepare("UPDATE Conv_Members SET Left_At = NULL WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, id));
         }
-        if (!have.has(course.Lecturer_ID)) ops.push(env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'observer', ?)").bind(conv.Conv_ID, course.Lecturer_ID, now));
+        if (!have.has(course.Lecturer_ID)) ops.push(env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At, Last_Read_Msg_ID) VALUES (?, ?, 'observer', ?, ?)").bind(conv.Conv_ID, course.Lecturer_ID, now, conv.startMsg || 0));
         for (const [uid, m] of have) if (uid !== course.Lecturer_ID && !m.Left_At && !ids.includes(uid)) ops.push(env.DB.prepare("UPDATE Conv_Members SET Left_At = ? WHERE Conv_ID = ? AND User_ID = ?").bind(now, conv.Conv_ID, uid));
     }
     // groups that no longer exist: everyone but the lecturer has left

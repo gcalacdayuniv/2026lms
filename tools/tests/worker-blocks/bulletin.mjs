@@ -20,6 +20,7 @@ export default async function run(h) {
     ok('a lecturer with no shared class sees nothing', (await call('GET', '/api/bulletin', { token: L2 })).j.posts.length === 0);
     const r = await call('POST', '/api/announcement-read', { token: S, body: { annIds: [a1.j.id, a2.j.id, 'nope'] } });
     ok('read marks only visible posts', r.j.marked === 2 && (await call('GET', '/api/inbox-unread', { token: S })).j.bulletin === 1);
+    ok('each post says which of my classes it belongs to (all-classes posts under every class of that lecturer)', sb.j.posts.find(p => p.id === a2.j.id).appliesTo.length >= 1 && sb.j.posts.find(p => p.id === a1.j.id).appliesTo[0].id === 'C1');
     const lb = await call('GET', '/api/bulletin', { token: L1 });
     const p1 = lb.j.posts.find(p => p.id === a1.j.id);
     ok('lecturer sees seen counts and own classes', lb.j.role === 'lecturer' && p1.seen === 1 && p1.total >= 2 && lb.j.classes.some(c => c.code === 'C1'), JSON.stringify(p1));

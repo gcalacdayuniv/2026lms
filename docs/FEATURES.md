@@ -1622,3 +1622,12 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **iPhone zoom:** on iOS the viewport gets `maximum-scale=1` (iOS ignores it for pinch-zoom but it stops the auto-zoom on focus); Android and desktop are unchanged. The 16px field rule and the guard stay.
 - **Avatars:** Drive `uc?id=` photo links were shown raw and did not load. They go through `getLoadableAvatarSrc` + `safeUrl` like the dashboard; a photo that fails to load falls back to the initials.
 - **Not verified on a real iPhone:** please check the keyboard fit and the zoom again.
+
+## Inbox: one list, search bar, chat details, read receipts (v294)
+- **One list:** chats and each class's announcements are rows of the same Inbox list (no tabs), newest activity first. An announcements row is "<class> announcements" with its unread count; a post "for all my classes" shows under every class of its lecturer (the Worker returns `appliesTo` per post for students, `courseId`/`allClasses` for lecturers). The "New message" button is gone: a Messenger-style search bar filters the list and, below it, finds people of your classes to start a chat. Lecturers get a megaphone button next to the search bar for a new announcement (class preselected when started from a class's announcements).
+- **Chat details:** tap the chat header (group or direct) for a full-screen page: members (with "Lecturer - can read this chat" for the observer, and Read / Not yet for the latest message), all files of the chat (tap to download), and Report this chat (reason + details).
+- **Read receipts:** under the newest message each other person has read, their small photo shows; tap it for the list "Seen by". Updated on every poll (`people[].read` in `/api/conversation`); observers count as readers, openly.
+- **Group chat notice:** no banner in the thread. Each group chat opens with the system line "Group chat started. Your lecturer can read this chat." (members start with it already read) and the details page labels the lecturer. Disclosure stays; the banner is gone by request.
+- **Reports:** `POST /api/message-report` (members, 10 per hour), Admin list `GET /api/message-reports` (reported message + the 3 before it) and `POST /api/message-report-handle`, screen `js/message-reports.js` (Manage > Message reports, Admin only).
+- **Tests:** worker blocks messages / group-chats / bulletin extended; phone-check covers the list, search, announcements, thread receipts, details, report.
+- **Deploy:** Worker + site files. No secrets, no Apps Script change.

@@ -29,6 +29,7 @@ import { StudentToday } from './student-today.js';
 import { LecturerToday } from './lecturer-today.js';
 import { Inbox } from './inbox.js';
 import { IosZoomGuard } from './ios-zoom-guard.js';
+import { MessageReports } from './message-reports.js';
 import { PracticalReview } from './practical-review.js';
 import { UploadGrading } from './upload-grading.js';
 import { Requirements } from './upload-requirements.js';
@@ -64,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
     LecturerToday.init();
     Inbox.init();
     IosZoomGuard.init();
+    MessageReports.init();
     VersionCheck.init();
     PracticalReview.init();
     UploadGrading.init();
