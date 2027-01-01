@@ -111,6 +111,23 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         // iPhone zooms the page into any text field under 16px: no visible field may be smaller
         const tiny = await page.evaluate(() => [...document.querySelectorAll('input, select, textarea')].filter(e => !/^(checkbox|radio|file|range|color|hidden|button|submit|reset|image)$/.test(e.type) && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => (e.id || e.name || e.className || e.tagName).toString().slice(0, 40) + ' ' + getComputedStyle(e).fontSize));
         tiny.forEach(t => { const m = name + ': field under 16px (iPhone zoom) ' + t; if (!zoomFound.includes(m)) zoomFound.push(m); });
+        // floating labels must stay inside their field box; a leading icon must not sit on the text or placeholder
+        const lab = await page.evaluate(() => {
+            const bad = [];
+            document.querySelectorAll('label[data-fl]').forEach(l => {
+                const c = document.getElementById(l.htmlFor); if (!c || !c.getClientRects().length) return;
+                const rg = document.createRange(); rg.selectNodeContents(l); const a = rg.getBoundingClientRect(), f = c.getBoundingClientRect();
+                if (a.width && (a.left < f.left - 0.5 || a.right > f.right + 0.5 || a.top < f.top - 0.5 || a.bottom > f.bottom + 0.5)) bad.push((l.textContent.trim().slice(0, 30)) + ' [' + Math.round(a.top - f.top) + ',' + Math.round(f.bottom - a.bottom) + ',' + Math.round(a.left - f.left) + ',' + Math.round(f.right - a.right) + ']');
+            });
+            document.querySelectorAll('input').forEach(i => {
+                if (!i.getClientRects().length) return;
+                const ic = i.parentElement && i.parentElement.querySelector(':scope > i.absolute, :scope > svg.absolute'); if (!ic) return;
+                const r = ic.getBoundingClientRect(), f = i.getBoundingClientRect();
+                if (r.left < f.left + f.width / 2 && r.right + 4 > f.left + parseFloat(getComputedStyle(i).paddingLeft)) bad.push('icon over text: ' + (i.id || i.name || i.placeholder));
+            });
+            return bad;
+        });
+        lab.forEach(t => { const m = name + ': label/icon outside field ' + t; if (!zoomFound.includes(m)) zoomFound.push(m); });
         const ox = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (ox > 1) overflow.push(name + ' (' + ox + ' px)');
         if (process.env.AXE_PATH) {   // optional accessibility scan: AXE_PATH=/path/to/axe.min.js node tools/tests/phone-check.cjs

@@ -201,7 +201,11 @@ const unfloat = (label, ctl) => {
 };
 
 const measure = (label, ctl) => {
+    // read the label's real layout position: its own translate/scale (rest or floated) must not count
+    const prevT = label.style.transform, prevTr = label.style.transition;
+    label.style.transition = 'none'; label.style.transform = 'none';
     const lr = label.getBoundingClientRect(), cr = ctl.getBoundingClientRect();
+    label.style.transform = prevT; label.style.transition = prevTr;
     if (!cr.height) return;
     const range = document.createRange(); range.selectNodeContents(label);
     if (range.getBoundingClientRect().width > (cr.width - 28)) { unfloat(label, ctl); return; }   // a long label would run past the field: keep it above

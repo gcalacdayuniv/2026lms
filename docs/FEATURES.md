@@ -1638,3 +1638,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - **Classmate chats:** a student can search a classmate by name (2+ letters; the class roster is not listed) and start a chat (`Conversations.Kind='peer'`). The lecturers of all classes the two share are added as silent observers (read-only; they see both names, e.g. "Ana Cruz & Ben Reyes", and a "Reading this conversation" footer). Sending needs a shared class; after that the thread stays readable. Lecturer to lecturer chat is still not available.
 - **Tests:** group-chats block extended (no trace for students, observer not a reader, peer chat, observer read-only, stranger lecturer refused); the old "student to student is refused" check removed.
 - **Deploy:** Worker + site files (including terms.html). No secrets, no Apps Script change.
+
+## Floating label and search bar fit (v296)
+- What: floating labels no longer rise above the field border (the label position was measured while its own translate was applied, so re-measures on focus/resize drifted by up to 10px). `measure()` in `js/form-ux.js` now reads the layout position with the transform off. The Inbox search field keeps its left padding on iOS (`type=search` appearance reset, inline `padding-left`), so the placeholder no longer sits on the magnifier icon.
+- Tests: phone-check now fails when a floating label leaves its field box or a leading icon overlaps the text (reported with "Fields under 16px").
+- Deploy: site files only.

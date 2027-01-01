@@ -490,3 +490,7 @@ input.ux-flc { min-height: 3.4rem; }
 #updateDetailsForm .ud-card .ud-field { border: 0; background: transparent; box-shadow: none; height: 2.25rem; min-height: 2.25rem; padding: 0; font-size: 1.05rem; color: #111827; outline: none; }
 #updateDetailsForm.is-editing .ud-card { background: #fff; border-color: #93c5fd; }
 #updateDetailsForm .ud-card:focus-within { border-color: #2563eb; box-shadow: 0 0 0 2px #bfdbfe; }
+
+/* Search fields: iOS draws its own inner padding and a centred placeholder on type=search; keep our padding so a leading icon never sits on the text. */
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+input[type="search"]::-webkit-search-decoration, input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }

@@ -130,7 +130,7 @@ const showList = async () => {
         <div class="flex items-center gap-2 mb-3 shrink-0">
             <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"></i>
                 <label for="inboxSearch" class="sr-only">Search chats and people</label>
-                <input id="inboxSearch" type="search" autocomplete="off" placeholder="Search" value="${esc(state.query)}" class="w-full min-h-[44px] rounded-full bg-gray-100 border border-transparent focus:border-blue-400 focus:bg-white pl-10 pr-4" style="font-size:16px"></div>
+                <input id="inboxSearch" type="search" autocomplete="off" placeholder="Search" value="${esc(state.query)}" class="w-full min-h-[44px] rounded-full bg-gray-100 border border-transparent focus:border-blue-400 focus:bg-white pl-10 pr-4" style="font-size:16px;padding-left:2.5rem;-webkit-appearance:none;appearance:none"></div>
             ${isLecturer() ? '<button type="button" id="annCompose" aria-label="New announcement" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shrink-0"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></button>' : ''}
         </div>
         <div id="inboxBody" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
