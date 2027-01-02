@@ -12,6 +12,8 @@ import { handlePrograms } from './programs.js';
 import { handleMessages } from './messages.js';
 import { handleConnections } from './connections.js';
 import { handlePush } from './push.js';
+import { handleLive } from './live.js';
+export { LiveHub } from './live-hub.js';
 import { handleAnnouncements } from './announcements.js';
 import { handleGroupChats } from './group-chats.js';
 import { handleCourseDelete } from './course-delete.js';
@@ -139,6 +141,9 @@ export default {
 
             const messagesResponse = await handleMessages(request, env, path, url, corsHeaders, gate.user);
             if (messagesResponse) return messagesResponse;
+
+            const liveResponse = await handleLive(request, env, path, url, corsHeaders, gate.user);
+            if (liveResponse) return liveResponse;
 
             const pushResponse = await handlePush(request, env, path, url, corsHeaders, gate.user);
             if (pushResponse) return pushResponse;

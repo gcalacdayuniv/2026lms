@@ -110,6 +110,7 @@ New templates must pass every user-supplied value through `escapeHtml()` (`js/ht
 1. Upload the whole zip with the folder layout kept (`worker/` files all go together; the Worker will not start with some of them missing).
 2. If `tailwind.css` is in the zip, upload it too. After any change to a Tailwind class run `sh tools/build-css.sh` first.
 3. Worker: deploy `worker/` (`wrangler deploy`, or the Git integration). `keep_vars = true` keeps the dashboard secrets.
+   Live updates (WebSocket) use a Durable Object declared in `worker/wrangler.toml` (`LIVE` binding + `[[migrations]]`, SQLite-backed: free plan). The deploy must read that file; deploying by pasting code in the dashboard skips it, and then live updates stay off and the app checks every few seconds as before. Details: `docs/FEATURES.md`, "Live updates (v300)".
 4. Pages deploys the site files (`index.html`, `js/`, `*.css`, `_headers`, `sw.js`). Open the site once and reload so the service worker picks up the new version (cache name in `sw.js`).
 5. If `gas/Code.gs` changed, paste it into the Apps Script project and deploy a **new version** of the web app.
 

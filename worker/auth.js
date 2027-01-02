@@ -97,6 +97,8 @@ export const RULES = {
     'GET /api/message-search': { who: 'any' },
     'POST /api/message-react': { who: 'any' },
     'GET /api/push-key': { who: 'any' },
+    'POST /api/live-ticket': { who: 'any' },
+    'GET /api/live': PUBLIC,                       // a WebSocket cannot send headers: it carries a 60-second signed ticket from /api/live-ticket
     'POST /api/push-subscribe': { who: 'any' },
     'POST /api/push-unsubscribe': { who: 'any' },
     'POST /api/conversation-start': { who: 'any' },

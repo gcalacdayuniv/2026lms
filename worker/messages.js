@@ -20,6 +20,7 @@ import { bulletinUnread } from './announcements.js';
 import { syncGroupChatsFor } from './group-chats.js';
 import { canChat } from './connections.js';
 import { sendPush } from './push.js';
+import { notifyLive } from './live.js';
 import { setRows } from './groups.js';
 import { ensureMessaging, ensureCourseRoom, ensureConnections } from './schema.js';
 
@@ -28,6 +29,11 @@ const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contact
 const MAX_BODY = 4000, MAX_FILES = 3, MAX_B64 = 5600000, PER_MINUTE = 30, PAGE = 60;
 const FILE_TYPES = /\.(png|jpe?g|gif|webp|heic|pdf|docx?|xlsx?|pptx?|csv|txt|zip)$/i;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+// tell everyone in a conversation (phones open on it refresh); the text is never sent, only which conversation changed
+const liveConv = async (env, convId) => {
+    const ids = ((await env.DB.prepare("SELECT User_ID FROM Conv_Members WHERE Conv_ID = ? AND Left_At IS NULL").bind(convId).all()).results || []).map(r => r.User_ID);
+    await notifyLive(env, ids, { t: 'conv', convId });
+};
 
 // Shared with announcements.js: check and store attached files (Drive, folder per conversation / bulletin).
 export const checkFiles = (files) => {
@@ -331,6 +337,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         // notify the other members (not me, not the silent observer, not someone who left or muted); the text is never sent
         const others = ((await env.DB.prepare("SELECT User_ID FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ? AND Role = 'member' AND Left_At IS NULL AND COALESCE(Muted, 0) = 0").bind(conv.Conv_ID, me).all()).results || []).map(r => r.User_ID);
         const given = String(meRow && meRow.Name || '').split(',').reverse().map(x => x.trim()).filter(Boolean).join(' ') || 'Someone';
+        await liveConv(env, conv.Conv_ID);
         await sendPush(env, others, { title: conv.Kind === 'group' ? `${given} in ${conv.Group_Name || 'your group'}` : given, body: planId ? 'Shared a Course Plan' : 'Sent you a message', url: './', tag: 'conv-' + conv.Conv_ID });
         return json(corsHeaders, { success: true, id: msgId, at: now, files: stored.map(f => ({ fileId: f.fileId, name: f.name, mimeType: f.mime, size: f.size })) }, 201);
     }
@@ -347,6 +354,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const cur = await env.DB.prepare("SELECT Emoji FROM Message_Reactions WHERE Msg_ID = ? AND User_ID = ?").bind(m.Msg_ID, me).first();
         if (cur && cur.Emoji === emoji) await env.DB.prepare("DELETE FROM Message_Reactions WHERE Msg_ID = ? AND User_ID = ?").bind(m.Msg_ID, me).run();
         else await env.DB.prepare("INSERT OR REPLACE INTO Message_Reactions (Msg_ID, User_ID, Emoji, Created_At) VALUES (?, ?, ?, ?)").bind(m.Msg_ID, me, emoji, now).run();
+        await liveConv(env, m.Conv_ID);
         return json(corsHeaders, { success: true });
     }
 
@@ -354,6 +362,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const conv = await memberOf(body.convId);
         if (!conv) return json(corsHeaders, { error: 'Conversation not found.' }, 404);
         await env.DB.prepare("UPDATE Conv_Members SET Last_Read_Msg_ID = COALESCE((SELECT MAX(Msg_ID) FROM Messages WHERE Conv_ID = ?), 0) WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, conv.Conv_ID, me).run();
+        await liveConv(env, conv.Conv_ID);   // the others see "seen" at once
         return json(corsHeaders, { success: true });
     }
 
@@ -361,6 +370,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const m = await env.DB.prepare("SELECT Msg_ID, Conv_ID, Sender_ID FROM Messages WHERE Msg_ID = ? AND Kind IS NULL").bind(Number(body.msgId) || 0).first();
         if (!m || m.Sender_ID !== me || !(await memberOf(m.Conv_ID))) return json(corsHeaders, { error: 'You can only delete your own messages.' }, 403);
         await env.DB.prepare("UPDATE Messages SET Deleted_At = ?, Body = NULL WHERE Msg_ID = ?").bind(now, m.Msg_ID).run();
+        await liveConv(env, m.Conv_ID);
         return json(corsHeaders, { success: true });
     }
 

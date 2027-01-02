@@ -13,11 +13,12 @@ import { saveFromApi } from './file-save.js';
 import { Bulletin } from './bulletin.js';
 import { Colleagues } from './colleagues.js';
 import { Push } from './push.js';
+import { Live } from './live.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
 const REASONS = ['Harassment or bullying', 'Inappropriate content', 'Spam', 'Other'];
-const state = { kind: 'direct', o: null, view: 'list', convId: null, channel: null, conv: null, timer: null, listTimer: null, badgeTimer: null, lastId: 0, lastDay: '', pending: [], sending: false, items: { convs: [], channels: [] }, query: '' };
+const state = { kind: 'direct', listTick: 0, thTick: 0, badgeTick: 0, o: null, view: 'list', convId: null, channel: null, conv: null, timer: null, listTimer: null, badgeTimer: null, lastId: 0, lastDay: '', pending: [], sending: false, items: { convs: [], channels: [] }, query: '' };
 
 const when = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : ''; };
 const day = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }) : ''; };
@@ -150,7 +151,7 @@ const showList = async () => {
     if (isLecturer()) apiFetch('/api/inbox-unread').then(d => { const b = q('#colBadge'); if (b && d.requests) { b.textContent = String(d.requests); b.classList.remove('hidden'); b.parentElement.setAttribute('aria-label', `Colleagues, ${d.requests} request${d.requests === 1 ? '' : 's'}`); } }).catch(() => {});
     await loadList(false);
     stopList();
-    state.listTimer = setInterval(() => { if (!document.hidden && state.view === 'list') loadList(true); }, 20000);
+    state.listTimer = setInterval(() => { if (!document.hidden && state.view === 'list' && (!Live.connected || ++state.listTick % 3 === 0)) loadList(true); }, 20000);   // live: only a safety check every minute
 };
 
 const showChannel = (classId, code) => {
@@ -304,7 +305,7 @@ const openThread = async (convId) => {
         </form>`;
     try { await fetchThread(true); }
     catch (e) { const b = q('#inboxThread'); if (b) b.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; return; }
-    state.timer = setInterval(() => { if (!document.hidden) fetchThread(false).catch(() => {}); }, 5000);
+    state.timer = setInterval(() => { if (!document.hidden && (!Live.connected || ++state.thTick % 12 === 0)) fetchThread(false).catch(() => {}); }, 5000);   // live: only a safety check every minute
 };
 
 // ---- chat details: who is in it, files, report
@@ -496,7 +497,16 @@ export const Inbox = {
     init: () => {
         document.addEventListener('click', (e) => { if (e.target.closest('#inboxBtn')) Inbox.open(); });
         document.addEventListener('inbox-badge-refresh', pollBadge);
-        state.badgeTimer = setInterval(pollBadge, 30000);
+        state.badgeTimer = setInterval(() => { Live.ensure(); if (!Live.connected || ++state.badgeTick % 4 === 0) pollBadge(); }, 30000);   // live: only a safety check every 2 minutes
+        setInterval(Live.ensure, 10000);
+        Live.on((ev) => {
+            if (ev.t === 'down') return;
+            pollBadge();
+            if (!state.o) return;
+            if (state.view === 'thread' && (ev.t === 'hello' || ev.convId === state.convId)) fetchThread(false).catch(() => {});
+            else if (state.view === 'list') loadList(true);
+        });
+        Live.ensure();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) pollBadge(); });
         window.addEventListener('focus', pollBadge);
         setTimeout(pollBadge, 1500);

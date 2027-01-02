@@ -15,6 +15,16 @@ GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbz7C9UV2sv_sA0gwit-AY
 #   GAS_SECRET      the same value as the SECRET script property in the Apps Script project; without it the
 #                   Apps Script web address above works for anyone who knows it
 
+# Live updates (WebSocket): one Durable Object holds the open connections. SQLite-backed, as the free plan requires.
+# Remove these two blocks to switch live updates off; the app then keeps checking for new messages every few seconds.
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "LiveHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveHub"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "online-portal-db"

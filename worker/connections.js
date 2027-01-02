@@ -11,6 +11,7 @@ import { json } from './http.js';
 import { ensureConnections } from './schema.js';
 import { isLecturerRole } from './roles.js';
 import { sendPush } from './push.js';
+import { notifyLive } from './live.js';
 
 const ROUTES = new Set(['/api/colleagues', '/api/colleague-search', '/api/colleague-request', '/api/colleague-respond', '/api/colleague-remove', '/api/colleague-block']);
 const MAX_PENDING = 20;
@@ -92,6 +93,7 @@ export async function handleConnections(request, env, path, url, corsHeaders, us
         if (n.n >= MAX_PENDING) return json(corsHeaders, { error: `You can have up to ${MAX_PENDING} requests waiting. Wait for answers or cancel some.` }, 429);
         await env.DB.prepare("INSERT INTO Connections (Pair_Key, Requester_ID, Addressee_ID, Status, Created_At) VALUES (?, ?, ?, 'pending', ?)").bind(key, me, other.User_ID, now).run();
         const me2 = await env.DB.prepare("SELECT Name FROM Users WHERE User_ID = ?").bind(me).first();
+        await notifyLive(env, [other.User_ID], { t: 'inbox' });
         await sendPush(env, [other.User_ID], { title: String(me2 && me2.Name || 'A lecturer').split(',').reverse().map(x => x.trim()).filter(Boolean).join(' '), body: 'Wants to be your colleague', url: './', tag: 'colleague-' + me });
         return json(corsHeaders, { success: true, status: 'pending' }, 201);
     }
@@ -99,6 +101,7 @@ export async function handleConnections(request, env, path, url, corsHeaders, us
         if (!c || c.Status !== 'pending' || c.Addressee_ID !== me) return json(corsHeaders, { error: 'There is no request from this lecturer.' }, 404);
         if (body.accept) await env.DB.prepare("UPDATE Connections SET Status = 'accepted', Responded_At = ? WHERE Pair_Key = ?").bind(now, key).run();
         else await env.DB.prepare("DELETE FROM Connections WHERE Pair_Key = ?").bind(key).run();   // declined: gone, the sender is not told
+        if (body.accept) await notifyLive(env, [other.User_ID], { t: 'inbox' });
         return json(corsHeaders, { success: true, status: body.accept ? 'accepted' : 'none' });
     }
     if (path === '/api/colleague-remove') {
