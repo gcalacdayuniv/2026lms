@@ -7,6 +7,7 @@ import { UI } from './ui-feedback.js';
 import { escapeHtml as esc } from './html-utils.js';
 import { emptyState } from './empty-state.js';
 import { CoursePlan } from './course-plan.js';
+import { Colleagues } from './colleagues.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,12 +87,18 @@ export const PlanTemplates = {
         let lecturers = [];
         try { lecturers = (await apiFetch('/api/plan-lecturers')).lecturers || []; } catch (err) { UI.error(err.message || 'Could not load the lecturers.'); return; }
         const picked = new Set(x.sharedWith || []);
-        const rows = lecturers.map(l => `<label class="shr-row flex items-center gap-3 min-h-[44px] px-2 rounded-lg border border-gray-200 mb-2 text-sm text-gray-800" data-name="${esc(l.name.toLowerCase())}"><input type="checkbox" class="shr-one w-5 h-5" value="${esc(l.id)}" ${picked.has(l.id) ? 'checked' : ''}><span class="break-words">${esc(l.name)}</span></label>`).join('');
+        let mates = [];
+        try { mates = await Colleagues.list(); } catch (err) { /* the plain list still works */ }
+        const mateIds = new Set(mates.map(m => m.id));
+        const rowOf = (l) => `<label class="shr-row flex items-center gap-3 min-h-[44px] px-2 rounded-lg border border-gray-200 mb-2 text-sm text-gray-800" data-name="${esc(l.name.toLowerCase())}"><input type="checkbox" class="shr-one w-5 h-5" value="${esc(l.id)}" ${picked.has(l.id) ? 'checked' : ''}><span class="break-words">${esc(l.name)}</span></label>`;
+        const mateRows = lecturers.filter(l => mateIds.has(l.id)).map(rowOf).join('');
+        const otherRows = lecturers.filter(l => !mateIds.has(l.id)).map(rowOf).join('');
+        const rows = (mateRows ? `<h4 class="text-xs font-bold uppercase tracking-wide text-gray-600 mb-1">My colleagues</h4>${mateRows}` : '') + (otherRows ? `${mateRows ? '<h4 class="text-xs font-bold uppercase tracking-wide text-gray-600 mt-3 mb-1">Other lecturers</h4>' : ''}${otherRows}` : '');
         const f = UI.overlay({
             id: 'ptShare', label: 'Share plan', z: 150, padClass: 'p-0 sm:p-4',
             panelClass: 'bg-white sm:max-w-md h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-lg shadow-xl p-4 flex flex-col',
             html: `<div class="shrink-0 flex items-center gap-3 mb-3 border-b pb-3"><h3 class="flex-1 text-lg font-bold text-gray-800">Share "${esc(x.name)}"</h3><button type="button" data-overlay-close class="w-11 h-11 text-gray-500" aria-label="Close"><i class="fa-solid fa-xmark text-xl" aria-hidden="true"></i></button></div>
-                <div class="flex-1 overflow-y-auto min-h-0"><p class="text-xs text-gray-600 mb-3">Chosen lecturers can see the plan's name, code and owner, choose it for their classes (read-only) or copy it. Their students see its topics and syllabus. Nothing ticked = private.</p>
+                <div class="flex-1 overflow-y-auto min-h-0"><p class="text-xs text-gray-600 mb-3">Chosen lecturers can see the plan's name, code and owner, choose it for their classes (read-only) or copy it. Their students see its topics and syllabus. Nothing ticked = private. Your colleagues are listed first (add them in the Inbox under Colleagues).</p>
                 <label class="flex items-center gap-3 min-h-[44px] px-2 rounded-lg border border-emerald-200 bg-emerald-50 mb-3 text-sm font-bold text-emerald-900"><input type="checkbox" id="shrAll" class="w-5 h-5" ${x.shared ? 'checked' : ''}>All lecturers</label>
                 ${lecturers.length ? `<input id="shrSearch" type="search" placeholder="Find a lecturer" style="font-size:16px" class="min-h-[44px] w-full px-3 mb-2 border border-gray-300 rounded-lg" aria-label="Find a lecturer"><div id="shrList">${rows}</div>` : '<p class="text-sm text-gray-500">No other lecturers yet.</p>'}</div>
                 <button type="button" id="shrSave" class="shrink-0 mt-3 w-full min-h-[48px] rounded-md bg-emerald-600 text-white font-bold">Save sharing</button>`

@@ -325,6 +325,15 @@ export const ensureBulletin = once(async (env) => {
     ]);
 });
 
+// Colleagues (lecturer to lecturer): one row per pair. Status pending (Requester_ID asked Addressee_ID), accepted, or blocked (Blocked_By).
+export const ensureConnections = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Connections (Pair_Key TEXT PRIMARY KEY, Requester_ID TEXT NOT NULL, Addressee_ID TEXT NOT NULL, Status TEXT NOT NULL, Blocked_By TEXT, Created_At TEXT, Responded_At TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_conn_req ON Connections (Requester_ID)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_conn_add ON Connections (Addressee_ID)")
+    ]);
+});
+
 // Registration list (programs): Hidden = 1 keeps a code out of the registration and class drop-downs without deleting it.
 export const ensurePrograms = once(async (env) => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS Programs (Program_ID TEXT PRIMARY KEY, ProgramCode TEXT NOT NULL)").run();

@@ -11,6 +11,7 @@ import { emptyState } from './empty-state.js';
 import { AppState, apiFetch, apiPost, fileToBase64 } from './globals.js';
 import { saveFromApi } from './file-save.js';
 import { Bulletin } from './bulletin.js';
+import { Colleagues } from './colleagues.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
@@ -131,9 +132,11 @@ const showList = async () => {
             <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"></i>
                 <label for="inboxSearch" class="sr-only">Search chats and people</label>
                 <input id="inboxSearch" type="search" autocomplete="off" placeholder="Search" value="${esc(state.query)}" class="w-full min-h-[44px] rounded-full bg-gray-100 border border-transparent focus:border-blue-400 focus:bg-white pl-10 pr-4" style="font-size:16px;padding-left:2.5rem;-webkit-appearance:none;appearance:none"></div>
+            ${isLecturer() ? '<button type="button" id="colBtn" aria-label="Colleagues" class="relative min-w-[44px] min-h-[44px] rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 shrink-0"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span id="colBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-[18px] text-center"></span></button>' : ''}
             ${isLecturer() ? '<button type="button" id="annCompose" aria-label="New announcement" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shrink-0"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></button>' : ''}
         </div>
         <div id="inboxBody" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
+    if (isLecturer()) apiFetch('/api/inbox-unread').then(d => { const b = q('#colBadge'); if (b && d.requests) { b.textContent = String(d.requests); b.classList.remove('hidden'); b.parentElement.setAttribute('aria-label', `Colleagues, ${d.requests} request${d.requests === 1 ? '' : 's'}`); } }).catch(() => {});
     await loadList(false);
     stopList();
     state.listTimer = setInterval(() => { if (!document.hidden && state.view === 'list') loadList(true); }, 20000);
@@ -143,6 +146,15 @@ const showChannel = (classId, code) => {
     state.view = 'channel'; state.channel = { id: classId, code }; stopList();
     state.o.panel.innerHTML = `${header(`${esc(code)} announcements`, null, 'list')}<div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
     Bulletin.renderClass(q('#inboxBody'), classId, code, pollBadge);
+};
+
+const showColleagues = () => {
+    state.view = 'colleagues'; stopList();
+    state.o.panel.innerHTML = `${header('<i class="fa-solid fa-user-group text-blue-600 mr-2" aria-hidden="true"></i>Colleagues', null, 'list')}<div id="inboxBody" class="flex-1 min-h-0 flex flex-col"></div>`;
+    Colleagues.render(q('#inboxBody'), {
+        avatar, onChange: pollBadge,
+        onMessage: async (id) => { try { openThread((await apiPost('/api/conversation-start', { userId: id })).convId); } catch (err) { UI.error(err.message); } }
+    });
 };
 
 const showCompose = () => {
@@ -362,6 +374,7 @@ export const Inbox = {
             if (t.closest('#inboxInfoBtn')) return showInfo();
             if (t.closest('#inboxReport')) return showReport();
             if (t.closest('#annCompose')) return showCompose();
+            if (t.closest('#colBtn')) return showColleagues();
             const join = t.closest('#inboxJoin');
             if (join) { join.disabled = true; try { await apiPost('/api/group-chat-join', { convId: state.convId }); await openThread(state.convId); } catch (err) { join.disabled = false; UI.error(err.message); } return; }
             if (t.closest('#inboxRetry')) return showList();

@@ -18,8 +18,9 @@ import { callGas } from './gas.js';
 import { isLecturerRole } from './roles.js';
 import { bulletinUnread } from './announcements.js';
 import { syncGroupChatsFor } from './group-chats.js';
+import { canChat } from './connections.js';
 import { setRows } from './groups.js';
-import { ensureMessaging, ensureCourseRoom } from './schema.js';
+import { ensureMessaging, ensureCourseRoom, ensureConnections } from './schema.js';
 
 const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file', '/api/conversation-files', '/api/message-report', '/api/message-reports', '/api/message-report-handle']);
 const MAX_BODY = 4000, MAX_FILES = 3, MAX_B64 = 5600000, PER_MINUTE = 30, PAGE = 60;
@@ -51,6 +52,7 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
     if (!ROUTES.has(path) || !user) return null;
     await ensureMessaging(env);
     await ensureCourseRoom(env);
+    await ensureConnections(env);
     const me = user.id;
     const q = url.searchParams;
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
@@ -98,7 +100,9 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const rows = await unreadCounts();
         const messages = rows.reduce((a, r) => a + r.N, 0);
         const bulletin = await bulletinUnread(env, user);
-        return json(corsHeaders, { success: true, unread: messages + bulletin, messages, bulletin, conversations: rows.length });
+        let requests = 0;   // colleague requests waiting for an answer (lecturers)
+        if (user.role === 'lecturer') { await ensureConnections(env); requests = (await env.DB.prepare("SELECT COUNT(*) AS n FROM Connections WHERE Addressee_ID = ? AND Status = 'pending'").bind(me).first()).n || 0; }
+        return json(corsHeaders, { success: true, unread: messages + bulletin + requests, messages, bulletin, requests, conversations: rows.length });
     }
 
     if (request.method === 'GET' && path === '/api/inbox') {
@@ -129,6 +133,17 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
                  WHERE c.Lecturer_ID = ? AND COALESCE(c.Archived, 0) = 0 AND (LOWER(u.Name) LIKE ? OR LOWER(COALESCE(u.Student_Number, '')) LIKE ?) GROUP BY u.User_ID ORDER BY u.Name LIMIT 50`).bind(me, term, term).all()).results || [];
         }
         let mates = [];
+        if (user.role === 'lecturer') {   // colleagues (and, for an Admin, any lecturer when searching by name)
+            const tq = clean(q.get('q'), 60);
+            const colleagues = (await env.DB.prepare(
+                `SELECT u.User_ID, u.Name, u.Avatar, u.role FROM Connections cn JOIN Users u ON u.User_ID = CASE WHEN cn.Requester_ID = ? THEN cn.Addressee_ID ELSE cn.Requester_ID END
+                 WHERE cn.Status = 'accepted' AND (cn.Requester_ID = ? OR cn.Addressee_ID = ?) AND LOWER(u.Name) LIKE ? ORDER BY u.Name LIMIT 30`).bind(me, me, me, term).all()).results || [];
+            mates = colleagues.map(r => ({ ...r, Classes: 'Colleague' }));
+            if (user.admin && tq.length >= 2) {
+                const all = (await env.DB.prepare("SELECT User_ID, Name, Avatar, role FROM Users WHERE LOWER(role) = 'lecturer' AND User_ID <> ? AND COALESCE(account_status, 'Active') = 'Active' AND LOWER(Name) LIKE ? ORDER BY Name LIMIT 30").bind(me, term).all()).results || [];
+                for (const r of all) if (!mates.some(m => m.User_ID === r.User_ID) && await canChat(env, me, r.User_ID, true)) mates.push({ ...r, Classes: 'Lecturer' });
+            }
+        }
         if (user.role === 'student' && clean(q.get('q'), 60).length >= 2) {   // classmates only when searching by name (the roster is not listed)
             mates = (await env.DB.prepare(
                 `SELECT u.User_ID, u.Name, u.Avatar, u.role, GROUP_CONCAT(DISTINCT c.CourseCode) AS Classes FROM Enrollments e1 JOIN Enrollments e2 ON e2.Course_ID = e1.Course_ID AND e2.Student_ID <> e1.Student_ID
@@ -162,7 +177,21 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const other = await person(String(body.userId || ''));
         if (!other || other.User_ID === me) return json(corsHeaders, { error: 'Choose the person to message.' }, 400);
         const meRow = await person(me);
-        if (isLecturerRow(meRow) && isLecturerRow(other)) return json(corsHeaders, { error: 'Messages between lecturers are not available yet.' }, 403);
+        if (isLecturerRow(meRow) && isLecturerRow(other)) {   // lecturer <-> lecturer: colleagues only (an Admin may write to any lecturer)
+            if (!(await canChat(env, me, other.User_ID, !!user.admin))) return json(corsHeaders, { error: 'You can message a lecturer after they accept you as a colleague.' }, 403);
+            const lkey = [me, other.User_ID].sort().join('|');
+            let lc = await env.DB.prepare("SELECT Conv_ID FROM Conversations WHERE Pair_Key = ?").bind(lkey).first();
+            if (!lc) {
+                const convId = crypto.randomUUID();
+                await env.DB.batch([
+                    env.DB.prepare("INSERT INTO Conversations (Conv_ID, Kind, Pair_Key, Class_Tag, Created_By, Created_At) VALUES (?, 'direct', ?, ?, ?, ?)").bind(convId, lkey, '', me, now),
+                    env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'member', ?)").bind(convId, me, now),
+                    env.DB.prepare("INSERT INTO Conv_Members (Conv_ID, User_ID, Role, Joined_At) VALUES (?, ?, 'member', ?)").bind(convId, other.User_ID, now)
+                ]);
+                lc = { Conv_ID: convId };
+            }
+            return json(corsHeaders, { success: true, convId: lc.Conv_ID, other: shape(other) });
+        }
         if (!isLecturerRow(meRow) && !isLecturerRow(other)) return startPeer(other);
         const studentId = isLecturerRow(meRow) ? other.User_ID : me, lecturerId = isLecturerRow(meRow) ? me : other.User_ID;
         const shared = await sharedClasses(studentId, lecturerId);
@@ -239,6 +268,9 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
             if (!on || !course || !inGroup) return json(corsHeaders, { error: 'This group chat is closed, so you cannot send a message. You can still read it.' }, 403);
         } else {
         const other = await otherOf(conv.Conv_ID, conv);
+        if (lecturerSide && other.role === 'lecturer') {
+            if (!(await canChat(env, me, other.id, !!user.admin))) return json(corsHeaders, { error: 'You are no longer colleagues, so you cannot send a message. You can still read the thread.' }, 403);
+        } else
         if (!(await sharedClasses(lecturerSide ? other.id : me, lecturerSide ? me : other.id)).length) return json(corsHeaders, { error: 'You no longer share a class with this person, so you cannot send a message. You can still read the thread.' }, 403);
         }
         const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM Messages WHERE Sender_ID = ? AND Created_At > ?").bind(me, new Date(Date.now() - 60000).toISOString()).first();

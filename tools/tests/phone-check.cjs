@@ -61,7 +61,10 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { courseId: 'C1', unitId: 'U1', date: '2026-11-02', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetId: 'abc-defg-hij', hasProof: true, topics: [{ contents: 'Networks <b>basics</b>', task: '', output: '' }], attendanceTaken: true },
         { courseId: 'C1', unitId: 'U1', date: '2026-11-09', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetId: '', hasProof: false, topics: [], attendanceTaken: false }] };
     if (p === '/api/class-mode-link') return req.method() === 'POST' ? { success: true, meetId: 'abc-defg-hij' } : { success: true, link: 'https://meet.google.com/abc-defg-hij', meetId: 'abc-defg-hij' };
-    if (p === '/api/inbox-unread') return { success: true, unread: 3, messages: 2, bulletin: 1, conversations: 1 };
+    if (p === '/api/inbox-unread') return { success: true, unread: 4, messages: 2, bulletin: 1, requests: 1, conversations: 1 };
+    if (p === '/api/colleagues') return { success: true, colleagues: [{ id: 'L2', name: 'Santos, Maria', avatar: '' }], incoming: [{ id: 'L3', name: 'Dela Cruz, Juan', avatar: '' }], outgoing: [], blocked: [] };
+    if (p === '/api/colleague-search') return { success: true, people: [{ id: 'L4', name: 'Lim, Rosa', avatar: '', relation: 'none' }] };
+    if (p === '/api/plan-lecturers') return { success: true, lecturers: [{ id: 'L2', name: 'Santos, Maria' }, { id: 'L4', name: 'Lim, Rosa' }] };
     if (p === '/api/bulletin') return { success: true, role: 'lecturer', classes: [{ id: 'C1', code: 'IT101' }], posts: [{ id: 'N1', courseId: 'C1', title: 'Quiz <b>Friday</b>', body: 'Bring a <i>pen</i>', classTag: 'IT101', allClasses: false, pinned: true, createdAt: '2026-11-30T01:00:00.000Z', expiresAt: '', expired: false, seen: 3, total: 30, files: [{ fileId: 'AF1', name: 'sheet.pdf', mimeType: 'application/pdf', size: 20480 }] }] };
     if (p === '/api/group-chat-status') return { success: true, sets: [{ setId: 'reporting', name: 'Reporting', enabled: true }] };
     if (p === '/api/inbox') return { success: true, unread: 2, conversations: [{ convId: 'G1', kind: 'group', observer: true, left: false, classTag: 'IT101 - Reporting', other: { id: '', name: 'Team <b>A</b>', avatar: '', role: 'group' }, unread: 0, last: { mine: false, body: 'Hi team', deleted: false, files: 0, at: '2026-11-30T02:00:00.000Z' } }, { convId: 'V1', classTag: 'IT101', other: { id: 'S1', name: 'Reyes, <b>Ben</b>', avatar: 'https://drive.google.com/uc?id=ABC123', role: 'student' }, unread: 2, last: { mine: false, body: 'Good day <i>sir</i>', deleted: false, files: 0, at: '2026-11-30T01:00:00.000Z' } }] };
@@ -142,7 +145,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
     // Messages: one Inbox list (chats + class announcements) with a search bar; thread with read receipts; chat details page; report; announcements
     {
         const bd = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 1800)); const b = document.getElementById('inboxBadge'); return b && !b.classList.contains('hidden') && b.textContent; });
-        if (bd !== '3') errors.push('messages: envelope badge not shown (' + bd + ')');
+        if (bd !== '4') errors.push('messages: envelope badge not shown (' + bd + ')');
         const click = async (sel, wait = 500) => { await page.evaluate((s) => document.querySelector(s).click(), sel); await page.waitForTimeout(wait); };
         await click('#inboxBtn', 700); await look('inbox');
         const fit = await page.evaluate(() => { const e = document.getElementById('inboxPage'); return { h: e.style.height, vv: Math.round(window.visualViewport.height) }; });
@@ -171,6 +174,11 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         await click('#annCompose', 500);
         if (!(await page.evaluate(() => !!document.getElementById('annForm')))) errors.push('messages: compose icon does not open the announcement form');
         await click('#annCancel', 500);
+        // colleagues screen (lecturer)
+        await click('#colBtn', 600); await look('colleagues');
+        const co = await page.evaluate(() => { const m = document.getElementById('inboxPage'); const s = m.querySelector('#colSearch'); return { search: !!s, size: s && parseFloat(getComputedStyle(s).fontSize), pad: s && parseFloat(getComputedStyle(s).paddingLeft), rows: m.querySelectorAll('[data-person]').length, accept: !!m.querySelector('[data-act="accept"]'), msg: !!m.querySelector('[data-act="message"]'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).length }; });
+        if (!co.search || co.size < 16 || co.pad < 36 || co.rows !== 2 || !co.accept || !co.msg || co.small) errors.push('messages: colleagues screen wrong ' + JSON.stringify(co));
+        await click('#inboxBack', 500);
         // direct thread with read receipts
         await click('[data-conv="V1"]', 800); await look('thread');
         const th = await page.evaluate(() => { const m = document.getElementById('inboxPage'); const r = m.querySelector('[data-rcpt]'); return { bubbles: m.querySelectorAll('[data-msg]').length, file: !!m.querySelector('[data-file]'), rcpt: !!r, rcptAfter: r ? r.previousElementSibling.dataset.msg : null, raw: m.innerHTML.includes('<i>sir'), input16: parseFloat(getComputedStyle(m.querySelector('#inboxText')).fontSize) >= 16, banner: !!m.querySelector('#inboxBanner'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 31).map(e => e.id || e.textContent.trim().slice(0, 20)), side: m.scrollWidth > m.clientWidth + 1 }; });

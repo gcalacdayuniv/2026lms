@@ -1643,3 +1643,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - What: floating labels no longer rise above the field border (the label position was measured while its own translate was applied, so re-measures on focus/resize drifted by up to 10px). `measure()` in `js/form-ux.js` now reads the layout position with the transform off. The Inbox search field keeps its left padding on iOS (`type=search` appearance reset, inline `padding-left`), so the placeholder no longer sits on the magnifier icon.
 - Tests: phone-check now fails when a floating label leaves its field box or a leading icon overlaps the text (reported with "Fields under 16px").
 - Deploy: site files only.
+
+## Colleagues and lecturer-to-lecturer chat (v297)
+- What: a lecturer finds another lecturer (name, 2+ letters, or exact Gmail), sends a request; the other accepts or declines (a decline leaves no trace). Colleagues can message each other (same direct-thread screen, no class tag), and the Course Plan Share screen lists "My colleagues" first. Remove ends sending (old messages stay readable); Block hides both ways, stops requests and messages, and the blocked person is not told. An Admin may message any lecturer without a request unless that lecturer blocked them. Two lecturers asking each other connect at once. Max 20 waiting requests.
+- Where: Inbox > colleagues button (red badge = requests waiting; they also count in the envelope badge via `requests` in `/api/inbox-unread`). Files: `worker/connections.js`, `ensureConnections` (`Connections`), `js/colleagues.js`, changes in `worker/messages.js` (start/send/contacts/unread), `js/inbox.js`, `js/plan-templates.js`.
+- Tests: `tools/tests/worker-blocks/colleagues.mjs`; phone-check opens the Colleagues screen.
+- Deploy: Worker + site files. No secrets, no Apps Script.
