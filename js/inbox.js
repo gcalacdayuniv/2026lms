@@ -92,6 +92,13 @@ const paintList = (people) => {
         html += people === undefined ? '<p class="text-sm text-gray-500 px-1 py-2">Searching...</p>'
             : people.length ? `<ul class="divide-y divide-gray-100">${people.map(c => `<li><button type="button" data-contact="${esc(c.id)}" class="w-full text-left flex items-center gap-3 py-2 px-1 min-h-[56px] hover:bg-gray-50">${avatar(c, 'w-10 h-10')}<span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(shortName(c.name))}</span><span class="block text-xs text-gray-600 truncate">${esc(c.classes.join(', '))}</span></span></button></li>`).join('')}</ul>`
             : '<p class="text-sm text-gray-500 px-1 py-2">Nobody found in your classes.</p>';
+        if (state.hits && state.hits.length) {
+            html += `<h4 class="text-[11px] font-bold text-gray-600 uppercase tracking-wider mt-4 mb-1 px-1">Messages</h4><ul class="divide-y divide-gray-100">${state.hits.map(h => {
+                const c = state.items.convs.find(x => x.convId === h.convId);
+                if (!c) return '';
+                return `<li><button type="button" data-conv="${esc(h.convId)}" class="w-full text-left flex items-center gap-3 py-2 px-1 min-h-[56px] hover:bg-gray-50">${avatar(c.other, 'w-10 h-10')}<span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="font-semibold text-gray-800 truncate">${esc(shortName(c.other.name))}</span><span class="ml-auto text-xs text-gray-600 shrink-0">${esc(when(h.createdAt))}</span></span><span class="block text-sm text-gray-700 truncate">${h.mine ? 'You: ' : ''}${esc(h.snippet)}</span></span></button></li>`;
+            }).join('')}</ul>`;
+        }
     } else if (!shown.length) {
         html = emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: `Search for ${isLecturer() ? 'a student of your classes' : 'a lecturer or classmate'} to start a chat.` });
     }
@@ -112,7 +119,7 @@ const loadList = async (quiet) => {
 
 let searchT = null;
 const onSearch = (value) => {
-    state.query = value; state.people = undefined;
+    state.query = value; state.people = undefined; state.hits = [];
     paintList();
     clearTimeout(searchT);
     if (!value.trim()) return;
@@ -121,6 +128,7 @@ const onSearch = (value) => {
             const d = await apiFetch(`/api/message-contacts?q=${encodeURIComponent(value.trim())}`);
             if (state.query !== value) return;
             state.people = d.contacts; paintList(state.people);
+            apiFetch(`/api/message-search?q=${encodeURIComponent(value.trim())}`).then(r => { if (state.query === value) { state.hits = r.hits || []; paintList(state.people); } }).catch(() => {});
         } catch (e) { if (state.query === value) { state.people = []; paintList([]); } }
     }, 250);
 };
@@ -164,14 +172,31 @@ const showCompose = () => {
 };
 
 // ---- the thread
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const planCard = (m) => !m.plan ? '' : m.plan.gone || !m.plan.id
+    ? `<div class="mt-1 rounded-lg px-2 py-1.5 text-sm italic ${m.mine ? 'bg-blue-700' : 'bg-white border border-gray-200'}">This Course Plan is no longer available.</div>`
+    : `<div class="mt-1 rounded-lg px-2 py-2 ${m.mine ? 'bg-blue-700' : 'bg-white border border-gray-200 text-gray-900'}"><span class="flex items-center gap-2 font-bold"><i class="fa-solid fa-clipboard-list shrink-0" aria-hidden="true"></i><span class="min-w-0 break-words">${esc(m.plan.name)}</span></span>${m.plan.code ? `<span class="block text-xs mt-0.5">${esc(m.plan.code)}</span>` : ''}
+        ${m.mine ? '<span class="block text-xs mt-1">Shared with this colleague</span>' : `<button type="button" data-plancopy="${esc(m.plan.id)}" class="mt-2 min-h-[44px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">Copy to my plans</button>`}</div>`;
+// reaction chips under each of the newest messages (the server sends the last 60 messages' reactions on every poll)
+const paintReactions = (map) => {
+    const box = q('#inboxThread');
+    if (!box) return;
+    box.querySelectorAll('[data-rx]').forEach(el => {
+        const list = (map && map[el.dataset.rx]) || [];
+        el.innerHTML = list.map(r => `<button type="button" data-chip="${el.dataset.rx}" data-emoji="${r.emoji}" aria-label="${r.emoji} ${r.count}${r.mine ? ', yours. Tap to remove' : ''}" ${state.canReact ? '' : 'disabled'} class="min-h-[44px] -my-2 px-1 inline-flex items-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-white text-gray-800 border ${r.mine ? 'border-blue-500' : 'border-gray-300'}">${r.emoji} ${r.count}</span></button>`).join('');
+    });
+};
+const react = async (msgId, emoji) => { try { await apiPost('/api/message-react', { msgId: Number(msgId), emoji }); await fetchThread(false); } catch (err) { UI.error(err.message); } };
+
 const bubble = (m) => {
     if (m.system) return `<p class="text-center my-2" data-msg="${m.id}"><span class="inline-block px-3 py-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-700">${esc(m.body)}</span></p>`;
     const files = m.files.map(f => `<button type="button" data-file="${esc(f.fileId)}" data-name="${esc(f.name)}" class="flex items-center gap-2 mt-1 px-2 min-h-[44px] rounded-lg ${m.mine ? 'bg-blue-700' : 'bg-white border border-gray-200'} text-left max-w-full"><i class="fa-solid fa-file shrink-0" aria-hidden="true"></i><span class="min-w-0"><span class="block text-sm font-semibold truncate">${esc(f.name)}</span><span class="block text-[11px] opacity-80">${kb(f.size || 0)} - tap to download</span></span></button>`).join('');
     const body = m.deleted ? '<span class="italic opacity-80">Message deleted</span>' : (m.body ? `<span class="whitespace-pre-wrap break-words">${esc(m.body)}</span>` : '');
     return `<div class="flex ${m.mine ? 'justify-end' : 'justify-start'} mb-2" data-msg="${m.id}">
         <div class="max-w-[85%] rounded-2xl px-3 py-2 ${m.mine ? 'bg-blue-600 text-white rounded-br-sm' : 'bg-gray-100 text-gray-900 rounded-bl-sm'}">
-            ${state.kind === 'group' && !m.mine && m.senderName ? `<span class="block text-xs font-bold text-violet-800 mb-0.5">${esc(shortName(m.senderName))}</span>` : ''}${body}${files}
-            <div class="flex items-center gap-2 mt-1 text-[11px] ${m.mine ? 'text-white' : 'text-gray-700'}"><span>${esc(when(m.at))}</span>${m.mine && !m.deleted ? `<button type="button" data-del="${m.id}" aria-label="Delete this message" class="ml-auto min-w-[32px] min-h-[32px] -my-1.5 -mr-1 opacity-80 hover:opacity-100"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}</div>
+            ${state.kind === 'group' && !m.mine && m.senderName ? `<span class="block text-xs font-bold text-violet-800 mb-0.5">${esc(shortName(m.senderName))}</span>` : ''}${body}${planCard(m)}${files}
+            <div data-rx="${m.id}" class="flex flex-wrap gap-x-1"></div>
+            <div class="flex items-center gap-2 mt-1 text-[11px] ${m.mine ? 'text-white' : 'text-gray-700'}"><span>${esc(when(m.at))}</span>${state.canReact && !m.deleted ? `<button type="button" data-react="${m.id}" aria-label="React to this message" class="min-w-[32px] min-h-[32px] -my-1.5 opacity-80 hover:opacity-100"><i class="fa-regular fa-face-smile" aria-hidden="true"></i></button>` : ''}${m.mine && !m.deleted ? `<button type="button" data-del="${m.id}" aria-label="Delete this message" class="ml-auto min-w-[32px] min-h-[32px] -my-1.5 -mr-1 opacity-80 hover:opacity-100"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}</div>
         </div></div>`;
 };
 
@@ -236,6 +261,7 @@ const fetchThread = async (initial) => {
     const d = await apiFetch(`/api/conversation?convId=${encodeURIComponent(id)}${initial ? '' : `&after=${state.lastId}`}`);
     if (id !== state.convId || state.view !== 'thread') return;
     state.conv = d;
+    state.canReact = d.myRole === 'member' && !d.left;
     if (initial) {
         state.lastId = 0;
         state.kind = d.kind === 'group' ? 'group' : 'direct';
@@ -253,7 +279,9 @@ const fetchThread = async (initial) => {
         }
     }
     appendMessages(d.messages, initial);
+    paintReactions(d.reactions);
     paintReceipts(d.people);
+    const pb = q('#inboxPlan'); if (pb) pb.classList.toggle('hidden', !(isLecturer() && d.kind === 'direct' && d.other && d.other.role === 'lecturer' && state.canReact));
     if (d.messages.some(m => !m.mine && m.id > d.myRead)) { apiPost('/api/conversation-read', { convId: id }).then(pollBadge).catch(() => {}); }
 };
 
@@ -266,6 +294,7 @@ const openThread = async (convId) => {
         <form id="inboxForm" class="flex items-end gap-2 pt-2 shrink-0 border-t mt-2">
             <input id="inboxFile" type="file" multiple accept="${ACCEPT}" class="hidden">
             <button type="button" id="inboxAttach" aria-label="Attach a file" class="min-w-[44px] min-h-[44px] rounded-full text-gray-600 hover:bg-gray-100"><i class="fa-solid fa-paperclip text-lg" aria-hidden="true"></i></button>
+            <button type="button" id="inboxPlan" aria-label="Send a Course Plan" class="hidden min-w-[44px] min-h-[44px] rounded-full text-gray-600 hover:bg-gray-100"><i class="fa-solid fa-clipboard-list text-lg" aria-hidden="true"></i></button>
             <label for="inboxText" class="sr-only">Message</label>
             <textarea id="inboxText" rows="1" maxlength="4000" placeholder="Type a message" class="flex-1 border border-gray-300 rounded-2xl px-3 py-2 min-h-[44px] max-h-32 resize-none" style="font-size:16px"></textarea>
             <button type="submit" id="inboxSend" aria-label="Send" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
@@ -389,6 +418,21 @@ export const Inbox = {
                 catch (err) { contact.disabled = false; UI.error(err.message); }
                 return;
             }
+            const rb = t.closest('[data-react]');
+            if (rb) return openSheet('React', `<div class="flex flex-wrap gap-2">${REACTIONS.map(e => `<button type="button" data-pick="${e}" data-msg="${esc(rb.dataset.react)}" aria-label="React ${e}" class="min-w-[48px] min-h-[48px] rounded-full bg-gray-100 hover:bg-gray-200 text-2xl">${e}</button>`).join('')}</div>`);
+            const pk = t.closest('[data-pick]');
+            if (pk) { closeSheet(); return react(pk.dataset.msg, pk.dataset.pick); }
+            const chip = t.closest('[data-chip]');
+            if (chip) return react(chip.dataset.chip, chip.dataset.emoji);
+            const pc = t.closest('[data-plancopy]');
+            if (pc) { pc.disabled = true; try { await apiPost('/api/plan-copy', { templateId: pc.dataset.plancopy }); UI.success('Copied to your plans (Manage > Course Plans).'); } catch (err) { UI.error(err.message); } pc.disabled = false; return; }
+            if (t.closest('#inboxPlan')) {
+                let plans = [];
+                try { plans = (await apiFetch('/api/plan-templates')).templates || []; } catch (err) { return UI.error(err.message); }
+                return openSheet('Send a Course Plan', plans.length ? `<p class="text-xs text-gray-600 mb-2">Sending a plan also shares it with this colleague (they can choose it for a class or copy it).</p>${plans.map(pl => `<button type="button" data-sendplan="${esc(pl.templateId)}" class="w-full text-left flex items-center gap-3 min-h-[48px] px-2 border-b border-gray-100 hover:bg-gray-50"><i class="fa-solid fa-clipboard-list text-emerald-700" aria-hidden="true"></i><span class="min-w-0"><span class="block font-semibold text-gray-800 truncate">${esc(pl.name)}</span><span class="block text-xs text-gray-600">${pl.courseCode ? esc(pl.courseCode) + ' - ' : ''}${pl.topics} topic${pl.topics === 1 ? '' : 's'}</span></span></button>`).join('')}` : '<p class="text-sm text-gray-600">You have no Course Plans yet. Write one in Manage > Course Plans.</p>');
+            }
+            const sp = t.closest('[data-sendplan]');
+            if (sp) { sp.disabled = true; try { await apiPost('/api/message-send', { convId: state.convId, planId: sp.dataset.sendplan }); closeSheet(); await fetchThread(false); stickToEnd(); } catch (err) { sp.disabled = false; UI.error(err.message); } return; }
             const seen = t.closest('[data-seenby]');
             if (seen && state.conv) {
                 const id = Number(seen.dataset.seenby);

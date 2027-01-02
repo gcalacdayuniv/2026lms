@@ -22,7 +22,8 @@ import { canChat } from './connections.js';
 import { setRows } from './groups.js';
 import { ensureMessaging, ensureCourseRoom, ensureConnections } from './schema.js';
 
-const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file', '/api/conversation-files', '/api/message-report', '/api/message-reports', '/api/message-report-handle']);
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const ROUTES = new Set(['/api/inbox', '/api/inbox-unread', '/api/message-contacts', '/api/conversation-start', '/api/conversation', '/api/message-send', '/api/conversation-read', '/api/message-delete', '/api/message-file', '/api/conversation-files', '/api/message-report', '/api/message-reports', '/api/message-report-handle', '/api/message-search', '/api/message-react']);
 const MAX_BODY = 4000, MAX_FILES = 3, MAX_B64 = 5600000, PER_MINUTE = 30, PAGE = 60;
 const FILE_TYPES = /\.(png|jpe?g|gif|webp|heic|pdf|docx?|xlsx?|pptx?|csv|txt|zip)$/i;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
@@ -111,10 +112,10 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const unread = new Map((await unreadCounts()).map(r => [r.Conv_ID, r.N]));
         const out = [];
         for (const c of convs) {
-            const last = await env.DB.prepare("SELECT Msg_ID, Sender_ID, Body, Created_At, Deleted_At, (SELECT COUNT(*) FROM Message_Files f WHERE f.Msg_ID = Messages.Msg_ID) AS Files FROM Messages WHERE Conv_ID = ? ORDER BY Msg_ID DESC LIMIT 1").bind(c.Conv_ID).first();
+            const last = await env.DB.prepare("SELECT Msg_ID, Sender_ID, Plan_ID, Body, Created_At, Deleted_At, (SELECT COUNT(*) FROM Message_Files f WHERE f.Msg_ID = Messages.Msg_ID) AS Files FROM Messages WHERE Conv_ID = ? ORDER BY Msg_ID DESC LIMIT 1").bind(c.Conv_ID).first();
             out.push({
                 convId: c.Conv_ID, classTag: c.Class_Tag || '', other: await otherOf(c.Conv_ID, c), kind: c.Kind === 'group' ? 'group' : 'direct', observer: c.MyRole === 'observer', left: !!c.Left_At, unread: unread.get(c.Conv_ID) || 0,
-                last: last ? { mine: last.Sender_ID === me, body: last.Deleted_At ? '' : clean(last.Body, 140), deleted: !!last.Deleted_At, files: last.Files || 0, at: last.Created_At } : null
+                last: last ? { mine: last.Sender_ID === me, body: last.Deleted_At ? '' : clean(last.Body, 140) || (last.Plan_ID ? 'Shared a Course Plan' : ''), deleted: !!last.Deleted_At, files: last.Files || 0, at: last.Created_At } : null
             });
         }
         return json(corsHeaders, { success: true, conversations: out, unread: [...unread.values()].reduce((a, b) => a + b, 0) });
@@ -230,15 +231,40 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const files = ids.length ? ((await env.DB.prepare(`SELECT File_ID, Msg_ID, Name, Mime, Size FROM Message_Files WHERE Msg_ID IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
         const otherRead = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ? AND Role <> 'observer'").bind(conv.Conv_ID, me).first();
         const mine = await env.DB.prepare("SELECT Last_Read_Msg_ID AS r FROM Conv_Members WHERE Conv_ID = ? AND User_ID = ?").bind(conv.Conv_ID, me).first();
+        // reactions of the newest messages (so a change on an older one shows on the next poll) and the plan cards in this page
+        const rx = ((await env.DB.prepare("SELECT r.Msg_ID, r.User_ID, r.Emoji FROM Message_Reactions r WHERE r.Msg_ID IN (SELECT Msg_ID FROM Messages WHERE Conv_ID = ? ORDER BY Msg_ID DESC LIMIT 60)").bind(conv.Conv_ID).all()).results || []);
+        const reactions = {};
+        for (const r of rx) { const a = (reactions[r.Msg_ID] = reactions[r.Msg_ID] || {}); const e = (a[r.Emoji] = a[r.Emoji] || { emoji: r.Emoji, count: 0, mine: false }); e.count++; if (r.User_ID === me) e.mine = true; }
+        const planIds = [...new Set(rows.map(r => r.Plan_ID).filter(Boolean))];
+        const plans = new Map();
+        for (const id of planIds) { const t = await env.DB.prepare("SELECT Template_ID, Name, Course_Code FROM Plan_Templates WHERE Template_ID = ?").bind(id).first(); if (t) plans.set(id, { id: t.Template_ID, name: t.Name, code: t.Course_Code || '' }); }
         return json(corsHeaders, {
             success: true, convId: conv.Conv_ID, classTag: conv.Class_Tag || '', other: await otherOf(conv.Conv_ID, conv), otherRead: isGroup ? 0 : (otherRead ? otherRead.r : 0), myRead: mine ? mine.r : 0,
             kind: isGroup ? 'group' : conv.Kind === 'peer' ? 'peer' : 'direct', myRole: conv._role, left: !!conv._left, members, people,
+            reactions: Object.fromEntries(Object.entries(reactions).map(([k, v]) => [k, Object.values(v)])),
             messages: rows.map(r => ({
+                plan: r.Plan_ID ? (plans.get(r.Plan_ID) || { id: '', name: '', gone: true }) : null,
                 system: r.Kind === 'system', senderName: isGroup ? (senders.get(r.Sender_ID) || '') : '',
                 id: r.Msg_ID, mine: r.Sender_ID === me, body: r.Deleted_At ? '' : (r.Body || ''), deleted: !!r.Deleted_At, at: r.Created_At,
                 files: r.Deleted_At ? [] : files.filter(f => f.Msg_ID === r.Msg_ID).map(f => ({ fileId: f.File_ID, name: f.Name, mimeType: f.Mime, size: f.Size }))
             }))
         });
+    }
+
+    // Search inside my chats (text only; deleted messages, system lines and chats I left are left out)
+    if (request.method === 'GET' && path === '/api/message-search') {
+        const term = clean(url.searchParams.get('q'), 60).toLowerCase();
+        if (term.length < 2) return json(corsHeaders, { success: true, hits: [] });
+        const like = '%' + term.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+        const rows = (await env.DB.prepare(
+            `SELECT m.Msg_ID, m.Conv_ID, m.Sender_ID, m.Body, m.Created_At FROM Messages m JOIN Conv_Members cm ON cm.Conv_ID = m.Conv_ID AND cm.User_ID = ?
+             WHERE cm.Left_At IS NULL AND m.Deleted_At IS NULL AND m.Kind IS NULL AND LOWER(m.Body) LIKE ? ESCAPE '\\' ORDER BY m.Msg_ID DESC LIMIT 25`).bind(me, like).all()).results || [];
+        const hits = rows.map(r => {
+            const body = String(r.Body || ''), at = Math.max(0, body.toLowerCase().indexOf(term));
+            const start = Math.max(0, at - 30);
+            return { msgId: r.Msg_ID, convId: r.Conv_ID, mine: r.Sender_ID === me, createdAt: r.Created_At, snippet: (start ? '...' : '') + body.slice(start, start + 120).replace(/\s+/g, ' ') + (start + 120 < body.length ? '...' : '') };
+        });
+        return json(corsHeaders, { success: true, hits });
     }
 
     if (request.method === 'POST' && path === '/api/message-send') {
@@ -247,7 +273,8 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         const text = clean(body.body, MAX_BODY + 1);
         if (text.length > MAX_BODY) return json(corsHeaders, { error: `A message can have up to ${MAX_BODY} characters.` }, 400);
         const files = Array.isArray(body.files) ? body.files : [];
-        if (!text && !files.length) return json(corsHeaders, { error: 'Type a message or attach a file.' }, 400);
+        const planId = clean(body.planId, 80);
+        if (!text && !files.length && !planId) return json(corsHeaders, { error: 'Type a message or attach a file.' }, 400);
         if (files.length > MAX_FILES) return json(corsHeaders, { error: `Attach up to ${MAX_FILES} files per message.` }, 400);
         for (const f of files) {
             if (typeof f.base64 !== 'string' || f.base64.length < 4 || f.base64.length > MAX_B64) return json(corsHeaders, { error: 'Each file must be 4 MB or smaller.' }, 400);
@@ -273,6 +300,14 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
         } else
         if (!(await sharedClasses(lecturerSide ? other.id : me, lecturerSide ? me : other.id)).length) return json(corsHeaders, { error: 'You no longer share a class with this person, so you cannot send a message. You can still read the thread.' }, 403);
         }
+        let planShareWith = null;
+        if (planId) {   // a Course Plan card: only in a chat between two lecturers, only a plan I own; it is shared with the other lecturer
+            const other = conv.Kind === 'direct' ? await otherOf(conv.Conv_ID, conv) : null;
+            if (!lecturerSide || !other || other.role !== 'lecturer') return json(corsHeaders, { error: 'Plans can be sent in a chat with a colleague.' }, 400);
+            const t = await env.DB.prepare("SELECT Template_ID, User_ID FROM Plan_Templates WHERE Template_ID = ?").bind(planId).first();
+            if (!t || t.User_ID !== me) return json(corsHeaders, { error: 'You can send only a plan you wrote yourself.' }, 403);
+            planShareWith = other.id;
+        }
         const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM Messages WHERE Sender_ID = ? AND Created_At > ?").bind(me, new Date(Date.now() - 60000).toISOString()).first();
         if (recent.n >= PER_MINUTE) return json(corsHeaders, { error: 'You are sending too fast. Wait a moment.' }, 429);
 
@@ -285,13 +320,29 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
             if (!gas.fileId) throw new Error('Google Drive did not return a file id.');
             stored.push({ fileId: crypto.randomUUID(), drive: gas.fileId, name, mime, size: Math.floor(f.base64.length * 3 / 4) });
         }
-        const ins = await env.DB.prepare("INSERT INTO Messages (Conv_ID, Sender_ID, Body, Created_At) VALUES (?, ?, ?, ?) RETURNING Msg_ID").bind(conv.Conv_ID, me, text || null, now).first();
+        const ins = await env.DB.prepare("INSERT INTO Messages (Conv_ID, Sender_ID, Body, Created_At, Plan_ID) VALUES (?, ?, ?, ?, ?) RETURNING Msg_ID").bind(conv.Conv_ID, me, text || null, now, planId || null).first();
         const msgId = ins.Msg_ID;
         const ops = stored.map(f => env.DB.prepare("INSERT INTO Message_Files (File_ID, Msg_ID, Drive_File_ID, Name, Mime, Size) VALUES (?, ?, ?, ?, ?, ?)").bind(f.fileId, msgId, f.drive, f.name, f.mime, f.size));
         ops.push(env.DB.prepare("UPDATE Conversations SET Last_Message_At = ? WHERE Conv_ID = ?").bind(now, conv.Conv_ID),
             env.DB.prepare("UPDATE Conv_Members SET Last_Read_Msg_ID = ? WHERE Conv_ID = ? AND User_ID = ?").bind(msgId, conv.Conv_ID, me));
+        if (planShareWith) ops.push(env.DB.prepare("INSERT OR IGNORE INTO Plan_Shares (Template_ID, Lecturer_ID) VALUES (?, ?)").bind(planId, planShareWith));
         await env.DB.batch(ops);
         return json(corsHeaders, { success: true, id: msgId, at: now, files: stored.map(f => ({ fileId: f.fileId, name: f.name, mimeType: f.mime, size: f.size })) }, 201);
+    }
+
+    // React to a message: one reaction per person; the same emoji again removes it, another one replaces it. Observers only read.
+    if (request.method === 'POST' && path === '/api/message-react') {
+        const m = await env.DB.prepare("SELECT Msg_ID, Conv_ID, Deleted_At, Kind FROM Messages WHERE Msg_ID = ?").bind(Number(body.msgId) || 0).first();
+        const conv = m ? await memberOf(m.Conv_ID) : null;
+        if (!m || !conv) return json(corsHeaders, { error: 'Message not found.' }, 404);
+        if (conv._role !== 'member' || conv._left) return json(corsHeaders, { error: 'You are only reading this chat.' }, 403);
+        if (m.Deleted_At || m.Kind === 'system') return json(corsHeaders, { error: 'You cannot react to this message.' }, 400);
+        const emoji = String(body.emoji || '');
+        if (!REACTIONS.includes(emoji)) return json(corsHeaders, { error: 'Choose one of the reactions.' }, 400);
+        const cur = await env.DB.prepare("SELECT Emoji FROM Message_Reactions WHERE Msg_ID = ? AND User_ID = ?").bind(m.Msg_ID, me).first();
+        if (cur && cur.Emoji === emoji) await env.DB.prepare("DELETE FROM Message_Reactions WHERE Msg_ID = ? AND User_ID = ?").bind(m.Msg_ID, me).run();
+        else await env.DB.prepare("INSERT OR REPLACE INTO Message_Reactions (Msg_ID, User_ID, Emoji, Created_At) VALUES (?, ?, ?, ?)").bind(m.Msg_ID, me, emoji, now).run();
+        return json(corsHeaders, { success: true });
     }
 
     if (request.method === 'POST' && path === '/api/conversation-read') {

@@ -94,6 +94,8 @@ export const RULES = {
     'GET /api/inbox': { who: 'any' },
     'GET /api/inbox-unread': { who: 'any' },
     'GET /api/message-contacts': { who: 'any' },
+    'GET /api/message-search': { who: 'any' },
+    'POST /api/message-react': { who: 'any' },
     'POST /api/conversation-start': { who: 'any' },
     'GET /api/conversation': { who: 'any' },
     'POST /api/message-send': { who: 'any' },

@@ -300,11 +300,13 @@ export const ensureMessaging = once(async (env) => {
         env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_msgf_msg ON Message_Files (Msg_ID)"),
         // Group chats (phase 3): switched on per group set; Course_ID here is swept when the class is deleted.
         env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Reports (Report_ID TEXT PRIMARY KEY, Conv_ID TEXT NOT NULL, Msg_ID INTEGER, Reporter_ID TEXT NOT NULL, Reason TEXT, Note TEXT, Created_At TEXT, Handled_At TEXT, Handled_By TEXT)"),
-        env.DB.prepare("CREATE TABLE IF NOT EXISTS Group_Chats_On (Course_ID TEXT NOT NULL, Set_ID TEXT NOT NULL, Enabled_At TEXT, PRIMARY KEY (Course_ID, Set_ID))")
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Group_Chats_On (Course_ID TEXT NOT NULL, Set_ID TEXT NOT NULL, Enabled_At TEXT, PRIMARY KEY (Course_ID, Set_ID))"),
+        // Reactions: one per person per message (tap the same one again to remove it)
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Message_Reactions (Msg_ID INTEGER NOT NULL, User_ID TEXT NOT NULL, Emoji TEXT NOT NULL, Created_At TEXT, PRIMARY KEY (Msg_ID, User_ID))")
     ]);
     for (const sqlText of [
         "ALTER TABLE Conversations ADD COLUMN Group_Key TEXT", "ALTER TABLE Conversations ADD COLUMN Set_ID TEXT", "ALTER TABLE Conversations ADD COLUMN Group_Name TEXT",
-        "ALTER TABLE Conversations ADD COLUMN Grp_Course TEXT", "ALTER TABLE Conv_Members ADD COLUMN Left_At TEXT", "ALTER TABLE Messages ADD COLUMN Kind TEXT"
+        "ALTER TABLE Conversations ADD COLUMN Grp_Course TEXT", "ALTER TABLE Conv_Members ADD COLUMN Left_At TEXT", "ALTER TABLE Messages ADD COLUMN Kind TEXT", "ALTER TABLE Messages ADD COLUMN Plan_ID TEXT"
     ]) {
         try { await env.DB.prepare(sqlText).run(); } catch (err) { if (!/duplicate column/i.test(String(err && err.message))) throw err; }
     }

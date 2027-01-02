@@ -1649,3 +1649,10 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Where: Inbox > colleagues button (red badge = requests waiting; they also count in the envelope badge via `requests` in `/api/inbox-unread`). Files: `worker/connections.js`, `ensureConnections` (`Connections`), `js/colleagues.js`, changes in `worker/messages.js` (start/send/contacts/unread), `js/inbox.js`, `js/plan-templates.js`.
 - Tests: `tools/tests/worker-blocks/colleagues.mjs`; phone-check opens the Colleagues screen.
 - Deploy: Worker + site files. No secrets, no Apps Script.
+
+## Messages: search, reactions, plan cards (v298)
+- Search: the Inbox search bar also lists "Messages" (words inside my chats, 2+ letters, newest 25, snippet; tap opens the chat). `GET /api/message-search`; deleted messages, system lines and chats I left are left out; the silent observer lecturer finds messages of chats they observe.
+- Reactions: the smiley on a bubble opens six reactions (👍 ❤️ 😂 😮 😢 🙏); one per person per message, the same again removes it, another replaces it; chips under the bubble, tap to toggle. `POST /api/message-react`, table `Message_Reactions`; `/api/conversation` returns `reactions` for the newest 60 messages on every poll. Observers and people who left only read.
+- Plan cards: in a chat between colleagues a lecturer taps the clipboard button and sends one of their own Course Plans. Sending shares it with that colleague (`Plan_Shares`); the card has "Copy to my plans" (`/api/plan-copy`). Only a plan you wrote; never in a student chat. `Messages.Plan_ID`; the inbox line reads "Shared a Course Plan".
+- Tests: colleagues block (search, reactions, cards); phone-check shows chips, card and picker.
+- Deploy: Worker + site files. Not built yet: push notifications, WebSocket live updates (see docs/TODO.md).
