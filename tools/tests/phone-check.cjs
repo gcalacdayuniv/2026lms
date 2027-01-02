@@ -208,6 +208,15 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         const gt = await page.evaluate(() => { const m = document.getElementById('inboxPage'); const form = m.querySelector('#inboxForm'); return { banner: !!m.querySelector('#inboxBanner'), name: m.textContent.includes('Reyes'), raw: m.innerHTML.includes('<i>Ben') || m.innerHTML.includes('<b>A</b>'), system: m.textContent.includes('joined the chat'), join: !!m.querySelector('#inboxJoin'), formHidden: form.classList.contains('hidden'), info: !!m.querySelector('#inboxInfoBtn'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 31).map(e => e.id), side: m.scrollWidth > m.clientWidth + 1 }; });
         if (gt.banner || !gt.name || gt.raw || !gt.system || !gt.join || !gt.formHidden || !gt.info || gt.small.length || gt.side) errors.push('messages: group thread wrong ' + JSON.stringify(gt));
         await click('#inboxInfoBtn', 800); await look('chat details');
+        // the phone's Back / a swipe back goes one screen back inside the Inbox: details -> chat -> list -> closed
+        const steps = [];
+        for (let i = 0; i < 4; i++) {
+            await page.goBack().catch(() => {}); await page.waitForTimeout(600);
+            steps.push(await page.evaluate(() => { const m = document.getElementById('inboxPage'); return !m ? 'closed' : m.querySelector('#inboxForm') ? 'chat' : m.querySelector('#inboxSearch') ? 'list' : m.querySelector('#inboxReport') ? 'details' : 'other'; }));
+            if (steps[steps.length - 1] === 'closed') break;
+        }
+        if (steps.join() !== 'chat,list,closed') errors.push('messages: phone Back does not go one screen back: ' + steps.join());
+        await click('#inboxBtn', 700); await click('[data-conv="G1"]', 800); await click('#inboxInfoBtn', 800);
         const gi = await page.evaluate(() => { const m = document.getElementById('inboxPage'); return { members: m.querySelectorAll('ul li').length, observerTag: m.textContent.includes('can read this chat'), files: m.textContent.includes('notes.pdf'), report: !!m.querySelector('#inboxReport'), read: m.textContent.includes('Read'), raw: m.innerHTML.includes('<i>Ben'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).map(e => e.id || e.textContent.trim().slice(0, 20)), side: m.scrollWidth > m.clientWidth + 1 }; });
         if (gi.members < 2 || !gi.observerTag || !gi.files || !gi.report || !gi.read || gi.raw || gi.small.length || gi.side) errors.push('messages: chat details wrong ' + JSON.stringify(gi));
         await click('#inboxReport', 400); await look('report');

@@ -259,9 +259,13 @@ export const A11y = {
         }
     },
 
+    // Back in a dialog that has screens of its own (the Inbox: chat, details, colleagues...) goes one screen back: its back button carries
+    // `data-nav-back`. Returns 'back' for that, true when it closed the dialog, false when there was nothing to do.
     closeTop: () => {
         const entry = [...A11y.stack].reverse().find(e => A11y.isBackClosable(e.el));
         if (!entry) return false;
+        const nav = entry.el.querySelector('button[data-nav-back]');
+        if (nav) { nav.click(); return 'back'; }
         const closer = entry.el.querySelector('button[id^="close"], button[aria-label="Close"]');
         if (!closer) return false;
         closer.click();
@@ -272,7 +276,7 @@ export const A11y = {
         if (A11y.ignorePop) { A11y.ignorePop = false; return; }
         if (A11y.historyDepth === 0) return;
         A11y.historyDepth--;                      // the browser already popped our entry
-        if (!A11y.closeTop()) {                   // nothing closable: put the entry back
+        if (A11y.closeTop() !== true) {           // nothing closable, or only went one screen back inside the dialog: keep the entry
             history.pushState({ dialog: true }, '');
             A11y.historyDepth++;
         }

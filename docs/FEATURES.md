@@ -1674,3 +1674,9 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Files: `worker/live.js`, `worker/live-hub.js`, `worker/wrangler.toml`, `worker/worker.js` (exports `LiveHub`), calls in `worker/messages.js` + `worker/connections.js`, `js/live.js`, `js/inbox.js`, `_headers`, `worker/auth.js` (`GET /api/live` public, ticket-protected).
 - Tests: `tools/tests/worker-blocks/live.mjs` (ticket, origin, hub routing, who is notified, no text in events, off without binding); phone-check opens a fake socket, checks it connects and that an event refreshes the open chat. Not tried against the real Cloudflare hub: after deploying, open the app on two devices, send a message from one and watch the other.
 - Deploy: Worker (with the new `wrangler.toml`, creates the Durable Object class on first deploy) + site files (including `_headers`).
+
+## Messages: Back button and screen flicker (v301)
+- Back / swipe-back: in the Inbox the phone's Back used to do nothing inside a chat (the dialog code only knew "Close" buttons). Now `js/a11y.js` `closeTop` clicks a `data-nav-back` button when the dialog has one, so Back goes details -> chat -> list, and only from the list it closes the Inbox. An open bottom sheet (reactions, seen by, plans) closes first. The history entry is kept while going back inside the dialog.
+- Races fixed in `js/inbox.js`: only one chat request runs at a time (a live event, the timer and a send used to ask together; extra asks become one more run); opening a chat and pressing Back before it loaded no longer starts a timer for a chat that is not on screen; the list no longer starts its timer after you already left it. The list, reaction chips and "seen" marks are repainted only when they changed (no flash, the scroll place stays, a live event no longer blinks the screen).
+- Tests: phone-check presses the browser Back through details, chat, list and closed.
+- Deploy: site files only.

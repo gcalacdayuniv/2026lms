@@ -59,7 +59,7 @@ const header = (title, sub, back, info) => {
     return `<div class="flex items-center gap-3 mb-3 border-b pb-3 app-page-header shrink-0">
     ${info ? `<button type="button" id="inboxInfoBtn" class="min-w-0 flex-1 flex items-center gap-3 min-h-[44px] text-left">${inner}<span class="sr-only"> - chat details</span><i class="fa-solid fa-circle-info text-gray-400 ml-auto shrink-0" aria-hidden="true"></i></button>`
         : `<div class="min-w-0 flex-1 flex items-center gap-3">${inner}</div>`}
-    <button type="button" id="inboxBack" data-back="${back}" aria-label="${back === 'close' ? 'Close' : 'Back'}" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 min-w-[44px] min-h-[44px] flex items-center justify-center">
+    <button type="button" id="inboxBack" data-back="${back}" ${back === 'close' ? '' : 'data-nav-back'} aria-label="${back === 'close' ? 'Close' : 'Back'}" class="app-page-close order-first sm:order-last text-gray-500 sm:text-gray-400 hover:text-gray-800 min-w-[44px] min-h-[44px] flex items-center justify-center">
         <i class="fa-solid fa-arrow-left text-xl ${back === 'close' ? 'sm:hidden' : ''}" aria-hidden="true"></i>${back === 'close' ? '<i class="fa-solid fa-xmark text-xl hidden sm:inline" aria-hidden="true"></i>' : ''}
     </button></div>`;
 };
@@ -104,7 +104,11 @@ const paintList = (people) => {
     } else if (!shown.length) {
         html = emptyState({ icon: 'fa-regular fa-envelope-open', title: 'No messages yet', hint: `Search for ${isLecturer() ? 'a student of your classes' : 'a lecturer or classmate'} to start a chat.` });
     }
+    if (box.dataset.sig === html) return;   // nothing changed: do not repaint (no flicker, keeps the scroll place)
+    const keep = box.scrollTop;
+    box.dataset.sig = html;
     box.innerHTML = html;
+    box.scrollTop = keep;
 };
 
 const loadList = async (quiet) => {
@@ -150,6 +154,7 @@ const showList = async () => {
     Push.row(q('#pushRow'));
     if (isLecturer()) apiFetch('/api/inbox-unread').then(d => { const b = q('#colBadge'); if (b && d.requests) { b.textContent = String(d.requests); b.classList.remove('hidden'); b.parentElement.setAttribute('aria-label', `Colleagues, ${d.requests} request${d.requests === 1 ? '' : 's'}`); } }).catch(() => {});
     await loadList(false);
+    if (state.view !== 'list') return;   // the person already opened a chat while the list was loading
     stopList();
     state.listTimer = setInterval(() => { if (!document.hidden && state.view === 'list' && (!Live.connected || ++state.listTick % 3 === 0)) loadList(true); }, 20000);   // live: only a safety check every minute
 };
@@ -187,7 +192,8 @@ const paintReactions = (map) => {
     if (!box) return;
     box.querySelectorAll('[data-rx]').forEach(el => {
         const list = (map && map[el.dataset.rx]) || [];
-        el.innerHTML = list.map(r => `<button type="button" data-chip="${el.dataset.rx}" data-emoji="${r.emoji}" aria-label="${r.emoji} ${r.count}${r.mine ? ', yours. Tap to remove' : ''}" ${state.canReact ? '' : 'disabled'} class="min-h-[44px] -my-2 px-1 inline-flex items-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-white text-gray-800 border ${r.mine ? 'border-blue-500' : 'border-gray-300'}">${r.emoji} ${r.count}</span></button>`).join('');
+        const html = list.map(r => `<button type="button" data-chip="${el.dataset.rx}" data-emoji="${r.emoji}" aria-label="${r.emoji} ${r.count}${r.mine ? ', yours. Tap to remove' : ''}" ${state.canReact ? '' : 'disabled'} class="min-h-[44px] -my-2 px-1 inline-flex items-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-white text-gray-800 border ${r.mine ? 'border-blue-500' : 'border-gray-300'}">${r.emoji} ${r.count}</span></button>`).join('');
+        if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
     });
 };
 const react = async (msgId, emoji) => { try { await apiPost('/api/message-react', { msgId: Number(msgId), emoji }); await fetchThread(false); } catch (err) { UI.error(err.message); } };
@@ -209,13 +215,16 @@ const miniAvatar = (p) => avatar(p, 'w-5 h-5 ring-2 ring-white', 'text-[10px]');
 const paintReceipts = (people) => {
     const box = q('#inboxThread');
     if (!box) return;
-    box.querySelectorAll('[data-rcpt]').forEach(n => n.remove());
     const ids = [...box.querySelectorAll('[data-msg]')].map(n => Number(n.dataset.msg));
     const anchors = new Map();
     for (const p of (people || []).filter(x => !x.me)) {
         const a = ids.filter(id => id <= p.read).pop();
         if (a) anchors.set(a, [...(anchors.get(a) || []), p]);
     }
+    const sig = JSON.stringify([...anchors].map(([id, l]) => [id, l.map(p => p.id || p.name)]));
+    if (box.dataset.rsig === sig && box.querySelectorAll('[data-rcpt]').length === anchors.size) return;   // unchanged: leave the "seen" marks alone
+    box.dataset.rsig = sig;
+    box.querySelectorAll('[data-rcpt]').forEach(n => n.remove());
     for (const [id, list] of anchors) {
         const el = box.querySelector(`[data-msg="${id}"]`);
         if (!el) continue;
@@ -237,7 +246,7 @@ const appendMessages = (messages, replace) => {
     const box = q('#inboxThread');
     if (!box) return;
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-    if (replace) { box.innerHTML = ''; state.lastDay = ''; }
+    if (replace) { box.innerHTML = ''; state.lastDay = ''; delete box.dataset.rsig; }
     let html = '';
     for (const m of messages) {
         if (box.querySelector(`[data-msg="${m.id}"]`)) continue;
@@ -259,8 +268,16 @@ const renderPending = () => {
     el.classList.toggle('hidden', !state.pending.length);
 };
 
+// One request at a time: a live event, the timer and a send can all ask at once; the extra asks become ONE more run afterwards.
+let threadBusy = false, threadAgain = false;
 const fetchThread = async (initial) => {
     if (!state.convId) return;
+    if (threadBusy && !initial) { threadAgain = true; return; }
+    threadBusy = true;
+    try { await fetchThreadNow(initial); }
+    finally { threadBusy = false; if (threadAgain) { threadAgain = false; fetchThread(false).catch(() => {}); } }
+};
+const fetchThreadNow = async (initial) => {
     const id = state.convId;
     const d = await apiFetch(`/api/conversation?convId=${encodeURIComponent(id)}${initial ? '' : `&after=${state.lastId}`}`);
     if (id !== state.convId || state.view !== 'thread') return;
@@ -303,8 +320,10 @@ const openThread = async (convId) => {
             <textarea id="inboxText" rows="1" maxlength="4000" placeholder="Type a message" class="flex-1 border border-gray-300 rounded-2xl px-3 py-2 min-h-[44px] max-h-32 resize-none" style="font-size:16px"></textarea>
             <button type="submit" id="inboxSend" aria-label="Send" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
         </form>`;
+    threadBusy = false; threadAgain = false;
     try { await fetchThread(true); }
-    catch (e) { const b = q('#inboxThread'); if (b) b.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; return; }
+    catch (e) { const b = q('#inboxThread'); if (b && state.view === 'thread' && state.convId === convId) b.innerHTML = `<p class="text-sm text-red-700 p-4 text-center">${esc(e.message)}</p>`; return; }
+    if (state.view !== 'thread' || state.convId !== convId) return;   // the person already went Back or opened another chat
     state.timer = setInterval(() => { if (!document.hidden && (!Live.connected || ++state.thTick % 12 === 0)) fetchThread(false).catch(() => {}); }, 5000);   // live: only a safety check every minute
 };
 
@@ -400,6 +419,7 @@ export const Inbox = {
             if (t.closest('#inboxSheetClose') || t.closest('#inboxSheetBg')) return closeSheet();
             const back = t.closest('#inboxBack');
             if (back) {
+                if (q('#inboxSheet')) return closeSheet();   // Back first closes an open bottom sheet
                 const to = back.dataset.back;
                 if (to === 'close') state.o.close(); else if (to === 'list') showList(); else if (to === 'thread') openThread(state.convId); else if (to === 'info') showInfo();
                 return;
