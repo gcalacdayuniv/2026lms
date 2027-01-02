@@ -1680,3 +1680,8 @@ Checked, no code change: in `js/class-grade-calc.js` a blank score (the student 
 - Races fixed in `js/inbox.js`: only one chat request runs at a time (a live event, the timer and a send used to ask together; extra asks become one more run); opening a chat and pressing Back before it loaded no longer starts a timer for a chat that is not on screen; the list no longer starts its timer after you already left it. The list, reaction chips and "seen" marks are repainted only when they changed (no flash, the scroll place stays, a live event no longer blinks the screen).
 - Tests: phone-check presses the browser Back through details, chat, list and closed.
 - Deploy: site files only.
+
+## Search bar label on top of the icon (v302)
+- Cause: `js/form-ux.js` turned the hidden (`sr-only`) label of the Inbox search field ("Search chats and people") into a visible floating label, drawn over the magnifier icon. Earlier padding fixes could not help. Now labels with `sr-only` are never floated (also fixes the same on Colleagues search, the chat message box and any other field that uses a screen-reader-only label).
+- Tests: phone-check fails if a screen-reader-only label becomes a floating label.
+- Deploy: site files only.

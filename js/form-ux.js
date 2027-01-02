@@ -216,7 +216,7 @@ const measure = (label, ctl) => {
 };
 
 const floatable = (label) => {
-    if (label.dataset.fl || label.hasAttribute('data-no-float') || label.dataset.noFloat || label.closest('[data-no-float]')) return null;
+    if (label.dataset.fl || label.classList.contains('sr-only') || label.hasAttribute('data-no-float') || label.dataset.noFloat || label.closest('[data-no-float]')) return null;
     if (label.querySelector('input, select, textarea')) return null;             // a label wrapped around a checkbox or radio
     const nxt = label.nextElementSibling;
     if (!nxt) return null;

@@ -127,6 +127,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
                 const rg = document.createRange(); rg.selectNodeContents(l); const a = rg.getBoundingClientRect(), f = c.getBoundingClientRect();
                 if (a.width && (a.left < f.left - 0.5 || a.right > f.right + 0.5 || a.top < f.top - 0.5 || a.bottom > f.bottom + 0.5)) bad.push((l.textContent.trim().slice(0, 30)) + ' [' + Math.round(a.top - f.top) + ',' + Math.round(f.bottom - a.bottom) + ',' + Math.round(a.left - f.left) + ',' + Math.round(f.right - a.right) + ']');
             });
+            document.querySelectorAll('label.sr-only[data-fl], label.sr-only + input[data-flc], label.sr-only + textarea[data-flc]').forEach(n => bad.push('screen-reader-only label turned into a floating label: ' + (n.htmlFor || n.id || n.textContent.trim().slice(0, 30))));
             document.querySelectorAll('input').forEach(i => {
                 if (!i.getClientRects().length) return;
                 const ic = i.parentElement && i.parentElement.querySelector(':scope > i.absolute, :scope > svg.absolute'); if (!ic) return;
