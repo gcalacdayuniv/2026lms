@@ -12,6 +12,7 @@ import { AppState, apiFetch, apiPost, fileToBase64 } from './globals.js';
 import { saveFromApi } from './file-save.js';
 import { Bulletin } from './bulletin.js';
 import { Colleagues } from './colleagues.js';
+import { Push } from './push.js';
 
 const MAX_FILE = 4 * 1024 * 1024, MAX_FILES = 3;
 const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip';
@@ -143,7 +144,9 @@ const showList = async () => {
             ${isLecturer() ? '<button type="button" id="colBtn" aria-label="Colleagues" class="relative min-w-[44px] min-h-[44px] rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 shrink-0"><i class="fa-solid fa-user-group" aria-hidden="true"></i><span id="colBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-[18px] text-center"></span></button>' : ''}
             ${isLecturer() ? '<button type="button" id="annCompose" aria-label="New announcement" class="min-w-[44px] min-h-[44px] rounded-full bg-blue-600 hover:bg-blue-700 text-white shrink-0"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></button>' : ''}
         </div>
+        <div id="pushRow" class="shrink-0"></div>
         <div id="inboxBody" class="flex-1 overflow-y-auto" aria-live="polite"><p class="text-sm text-gray-500 p-4 text-center">Loading...</p></div>`;
+    Push.row(q('#pushRow'));
     if (isLecturer()) apiFetch('/api/inbox-unread').then(d => { const b = q('#colBadge'); if (b && d.requests) { b.textContent = String(d.requests); b.classList.remove('hidden'); b.parentElement.setAttribute('aria-label', `Colleagues, ${d.requests} request${d.requests === 1 ? '' : 's'}`); } }).catch(() => {});
     await loadList(false);
     stopList();

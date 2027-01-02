@@ -19,6 +19,7 @@ import { isLecturerRole } from './roles.js';
 import { bulletinUnread } from './announcements.js';
 import { syncGroupChatsFor } from './group-chats.js';
 import { canChat } from './connections.js';
+import { sendPush } from './push.js';
 import { setRows } from './groups.js';
 import { ensureMessaging, ensureCourseRoom, ensureConnections } from './schema.js';
 
@@ -327,6 +328,10 @@ export async function handleMessages(request, env, path, url, corsHeaders, user)
             env.DB.prepare("UPDATE Conv_Members SET Last_Read_Msg_ID = ? WHERE Conv_ID = ? AND User_ID = ?").bind(msgId, conv.Conv_ID, me));
         if (planShareWith) ops.push(env.DB.prepare("INSERT OR IGNORE INTO Plan_Shares (Template_ID, Lecturer_ID) VALUES (?, ?)").bind(planId, planShareWith));
         await env.DB.batch(ops);
+        // notify the other members (not me, not the silent observer, not someone who left or muted); the text is never sent
+        const others = ((await env.DB.prepare("SELECT User_ID FROM Conv_Members WHERE Conv_ID = ? AND User_ID <> ? AND Role = 'member' AND Left_At IS NULL AND COALESCE(Muted, 0) = 0").bind(conv.Conv_ID, me).all()).results || []).map(r => r.User_ID);
+        const given = String(meRow && meRow.Name || '').split(',').reverse().map(x => x.trim()).filter(Boolean).join(' ') || 'Someone';
+        await sendPush(env, others, { title: conv.Kind === 'group' ? `${given} in ${conv.Group_Name || 'your group'}` : given, body: planId ? 'Shared a Course Plan' : 'Sent you a message', url: './', tag: 'conv-' + conv.Conv_ID });
         return json(corsHeaders, { success: true, id: msgId, at: now, files: stored.map(f => ({ fileId: f.fileId, name: f.name, mimeType: f.mime, size: f.size })) }, 201);
     }
 

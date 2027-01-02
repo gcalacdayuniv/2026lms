@@ -62,6 +62,7 @@ const api = (url, req) => { const p = new URL(url).pathname; if (req.method() ==
         { courseId: 'C1', unitId: 'U1', date: '2026-11-09', courseCode: 'IT101', courseTitle: 'IT Fundamentals 1', section: 'BSIT 1-A', time: '9:00 AM - 12:00 PM', meetId: '', hasProof: false, topics: [], attendanceTaken: false }] };
     if (p === '/api/class-mode-link') return req.method() === 'POST' ? { success: true, meetId: 'abc-defg-hij' } : { success: true, link: 'https://meet.google.com/abc-defg-hij', meetId: 'abc-defg-hij' };
     if (p === '/api/inbox-unread') return { success: true, unread: 4, messages: 2, bulletin: 1, requests: 1, conversations: 1 };
+    if (p === '/api/push-key') return { success: true, enabled: true, key: 'BAMJclvzsA4kqb7dA0bJ2mQ8nD1o0N9o4mQx1z3v9w1c2k5l8p0r3t6u9x2z5B8E1H4K7N0Q3T6W9Z2c5f8i1l4o7r0u3x6' };
     if (p === '/api/colleagues') return { success: true, colleagues: [{ id: 'L2', name: 'Santos, Maria', avatar: '' }], incoming: [{ id: 'L3', name: 'Dela Cruz, Juan', avatar: '' }], outgoing: [], blocked: [] };
     if (p === '/api/colleague-search') return { success: true, people: [{ id: 'L4', name: 'Lim, Rosa', avatar: '', relation: 'none' }] };
     if (p === '/api/plan-lecturers') return { success: true, lecturers: [{ id: 'L2', name: 'Santos, Maria' }, { id: 'L4', name: 'Lim, Rosa' }] };
@@ -174,6 +175,7 @@ const UTILITY = /^((sm|md|lg|xl|hover|focus|dark|disabled|group-hover|active):)*
         await click('#annCompose', 500);
         if (!(await page.evaluate(() => !!document.getElementById('annForm')))) errors.push('messages: compose icon does not open the announcement form');
         await click('#annCancel', 500);
+        if (!(await page.evaluate(() => !!document.getElementById('pushRow')))) errors.push('messages: notification row container missing');
         // colleagues screen (lecturer)
         await click('#colBtn', 600); await look('colleagues');
         const co = await page.evaluate(() => { const m = document.getElementById('inboxPage'); const s = m.querySelector('#colSearch'); return { search: !!s, size: s && parseFloat(getComputedStyle(s).fontSize), pad: s && parseFloat(getComputedStyle(s).paddingLeft), rows: m.querySelectorAll('[data-person]').length, accept: !!m.querySelector('[data-act="accept"]'), msg: !!m.querySelector('[data-act="message"]'), small: [...m.querySelectorAll('button')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43).length }; });

@@ -11,6 +11,7 @@ import { handlePlanTemplates } from './plan-templates.js';
 import { handlePrograms } from './programs.js';
 import { handleMessages } from './messages.js';
 import { handleConnections } from './connections.js';
+import { handlePush } from './push.js';
 import { handleAnnouncements } from './announcements.js';
 import { handleGroupChats } from './group-chats.js';
 import { handleCourseDelete } from './course-delete.js';
@@ -138,6 +139,9 @@ export default {
 
             const messagesResponse = await handleMessages(request, env, path, url, corsHeaders, gate.user);
             if (messagesResponse) return messagesResponse;
+
+            const pushResponse = await handlePush(request, env, path, url, corsHeaders, gate.user);
+            if (pushResponse) return pushResponse;
 
             const connResponse = await handleConnections(request, env, path, url, corsHeaders, gate.user);
             if (connResponse) return connResponse;

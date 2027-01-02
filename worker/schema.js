@@ -327,6 +327,14 @@ export const ensureBulletin = once(async (env) => {
     ]);
 });
 
+// Web Push subscriptions: one row per device (Endpoint), see worker/push.js
+export const ensurePush = once(async (env) => {
+    await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS Push_Subscriptions (Endpoint TEXT PRIMARY KEY, User_ID TEXT NOT NULL, P256dh TEXT NOT NULL, Auth TEXT NOT NULL, Created_At TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_push_user ON Push_Subscriptions (User_ID)")
+    ]);
+});
+
 // Colleagues (lecturer to lecturer): one row per pair. Status pending (Requester_ID asked Addressee_ID), accepted, or blocked (Blocked_By).
 export const ensureConnections = once(async (env) => {
     await env.DB.batch([
